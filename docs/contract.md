@@ -42,6 +42,42 @@ decides the same way and runs no write. `DecisionTableTests.TheStateByVerbTable`
 this table. For Codex, a register whose entry is kept becomes `updated` when one of its
 settings was written and reads back; see [Codex settings](#codex-settings).
 
+## Finding a client
+
+RegisterAI runs the client's own executable and finds it in this order: the file
+`--client-exe` names; `claude.exe` or `codex.exe` in each PATH folder, then in
+`%USERPROFILE%\.local\bin`; then, for Codex, where the Codex desktop app records its
+command-line tool and in a global npm install, and for Claude Code, in a global npm
+install and in the VS Code extension. `describe` lists every place. When a client is not
+found, the error names every place looked and, for Claude Code, each file passed over
+with its product name.
+
+- **A machine that found Claude Code before finds the same file.** `--client-exe`, PATH
+  and `%USERPROFILE%\.local\bin` take a `claude.exe` by its name, as they always did, and
+  the new places come after them.
+- **A file in the new places has to say it is Claude Code.** Its version resource must
+  name the product `Claude Code`, compared exactly, or the file is passed over and the
+  search goes on. Not every `claude.exe` is the client: the Claude desktop app ships one
+  whose product is `Claude` and which opens a window, and npm leaves a shell script as the
+  package's `bin\claude.exe` until the package's install script replaces it. The resource
+  is read out of the file, so the check starts no process.
+- **Never `claude.cmd`.** npm's shim for the command is a batch file. Running it would
+  make the process cmd.exe and not the client, and cmd.exe reads the arguments a second
+  time, expanding `%NAME%` even inside double quotes, so an argument would not always
+  reach Claude Code as written. RegisterAI takes a `claude.cmd` on PATH only as the sign
+  of an npm prefix, and runs the `claude.exe` the shim would run, or the platform
+  package's while the package's own is still npm's shell script.
+- **The extension folder VS Code uses.** VS Code keeps the folder of a replaced version
+  until it deletes it, and lists such folders in `.obsolete`. RegisterAI takes the folder
+  `extensions.json` names for `anthropic.claude-code`, which is the version VS Code has
+  installed, and only when that folder lies inside the extensions folder. When
+  `extensions.json` is missing or cannot be read, names no such folder, or names one whose
+  `claude.exe` is missing or not Claude Code, it takes the highest version that
+  `.obsolete` does not list, comparing versions as numbers, so 2.1.346 is above 2.1.81.
+  The order in which a folder listing comes back never decides.
+
+What each place holds, measured, is in [the client notes](clients.md#where-claude-code-is-found).
+
 ## Confirming a write
 
 Every write is followed by the same read that preceded it. A register counts only

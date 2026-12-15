@@ -248,8 +248,11 @@ RegisterAI reads them there.
 
 RegisterAI finds `claude.exe` and `codex.exe` on PATH, then in
 `%USERPROFILE%\.local\bin`. For Codex it also looks where the Codex desktop app records
-its command-line tool, and in a global npm install. `--client-exe` overrides the search.
-`describe` lists every place.
+its command-line tool, and in a global npm install. For Claude Code it also looks in a
+global npm install and in the VS Code extension, and takes a file from those two only when
+its version resource names the product Claude Code. `--client-exe` overrides the search.
+`describe` lists every place, and [the contract](docs/contract.md#finding-a-client) says
+why the search is what it is.
 
 [docs/clients.md](docs/clients.md) lists what RegisterAI relies on in each client, with
 the version it was last measured at.

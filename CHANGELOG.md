@@ -56,6 +56,20 @@ lines in this file.
   read. It is null for Claude Code, a foreign entry, no entry, `unregister`, and after a
   failed write. `describe` gives its schema, and the schema number stays 1.
 
+- ✨ **Claude Code is found in an npm global install and in the VS Code extension as well.**
+  Where neither PATH nor `%USERPROFILE%\.local\bin` holds `claude.exe`, RegisterAI looks
+  in the npm package beside each `claude.cmd` on PATH and then in `%APPDATA%\npm`, and
+  after that in `%USERPROFILE%\.vscode\extensions`: the folder `extensions.json` names for
+  the extension, else the highest version by number that `.obsolete` does not list. A file
+  in these places counts only when its version resource, read without starting the file,
+  names the product Claude Code, which the Claude desktop app's `claude.exe` does not. npm
+  leaves a shell script as the package's `bin\claude.exe` until the package's install
+  script runs; RegisterAI then takes the platform package's `claude.exe`, and it never runs
+  `claude.cmd`. A machine that found Claude Code before finds the same file: `--client-exe`
+  and the two places before take a file by its name, as they did. When Claude Code is not
+  found, the error names every place looked and each file passed over with its product
+  name. `describe` lists the new places.
+
 ### Changed
 
 - 🔧 **An entry names the caller's command when it is the same full path spelled another way.**
@@ -71,6 +85,14 @@ lines in this file.
   `docs/contract.md` says why each rule is what it is. The help puts an option too long
   for its column on a line of its own. `SECURITY.md` names the settings among what
   RegisterAI can change.
+
+- 📝 **The client notes record where npm and the VS Code extension put Claude Code.**
+  `docs/clients.md` gives the layouts, the version resources and what npm does with the
+  package's install script, measured on 2026-12-15 with Claude Code 2.1.347, npm 11.20.0,
+  Node.js 26.12.1 and VS Code 1.150.0, and what was not covered: other editors, a moved
+  extensions folder, other package managers and Windows on Arm. `docs/contract.md` says why
+  the new places check the product name and the two before them do not, and the README
+  names the new places.
 
 - ⬆️ **The NativeAOT compiler packages are 10.0.16, the version the .NET 11 SDK restores.**
   `Microsoft.DotNet.ILCompiler` and `Microsoft.NET.ILLink.Tasks` are referenced by the

@@ -8,6 +8,21 @@ namespace RegisterAI.Tests.Harness;
 /// <param name="Codex">The fake as <c>codex.exe</c>.</param>
 internal sealed record FakeClients(string Claude, string Codex)
 {
+    /// <summary>
+    /// The fake's build folder. bin\&lt;configuration&gt;\&lt;framework&gt;\ of the test host
+    /// names the configuration the fake was built in, because the test project builds it first.
+    /// </summary>
+    public static string Build { get; } = Path.Combine(
+        RepositoryTree.Root,
+        "tests",
+        "FakeClient",
+        "bin",
+        new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name,
+        new DirectoryInfo(AppContext.BaseDirectory).Name);
+
+    /// <summary>The fake's executable in its build folder.</summary>
+    public static string Executable { get; } = Path.Combine(Build, "FakeClient.exe");
+
     /// <summary>The <c>--client-exe</c> arguments that point the tool at both fakes.</summary>
     public string[] Arguments => ["--client-exe", "claude-code=" + Claude, "--client-exe", "codex=" + Codex];
 
@@ -18,28 +33,18 @@ internal sealed record FakeClients(string Claude, string Codex)
     {
         ArgumentNullException.ThrowIfNull(scratch);
 
-        // bin\<configuration>\<framework>\ of the test host names the configuration
-        // the fake was built in, because the test project builds it first.
-        var framework = new DirectoryInfo(AppContext.BaseDirectory);
-        var build = Path.Combine(
-            RepositoryTree.Root,
-            "tests",
-            "FakeClient",
-            "bin",
-            framework.Parent!.Name,
-            framework.Name);
         var target = Directory.CreateDirectory(scratch.In("clients")).FullName;
 
         foreach (var file in new[] { "FakeClient.dll", "FakeClient.runtimeconfig.json", "FakeClient.deps.json" })
         {
-            File.Copy(Path.Combine(build, file), Path.Combine(target, file));
+            File.Copy(Path.Combine(Build, file), Path.Combine(target, file));
         }
 
         var claude = Path.Combine(target, "claude.exe");
         var codex = Path.Combine(target, "codex.exe");
 
-        File.Copy(Path.Combine(build, "FakeClient.exe"), claude);
-        File.Copy(Path.Combine(build, "FakeClient.exe"), codex);
+        File.Copy(Executable, claude);
+        File.Copy(Executable, codex);
 
         return new FakeClients(claude, codex);
     }

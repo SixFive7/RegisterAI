@@ -1,10 +1,11 @@
 # The clients, as measured
 
 What RegisterAI relies on in each client, with the version it was measured at. Every
-fact here is held by a test in `RealClientTests`, which runs this machine's own clients,
-copied into scratch, with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE` and `HOME`
-pointed into scratch. To re-establish all of it, publish and run the suite; to see one
-fact, run its test.
+fact in a table here is held by a test in `RealClientTests`, which runs this machine's
+own clients, copied into scratch, with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE`
+and `HOME` pointed into scratch. To re-establish all of it, publish and run the suite; to
+see one fact, run its test. A fact in a list is not held by a test, and says how it was
+measured.
 
 Measured 2026-10-04 at Claude Code 2.1.289 and codex-cli 0.159.0-alpha.12.1, on
 Windows 11 x64.
@@ -77,3 +78,99 @@ These are not held by a test:
   server table does not refuse a key it does not know. The fake client plays such a
   Codex, and one whose app-server is missing, lacks `config/value/write`, never answers,
   crashes, or writes a line that is not JSON before its answers.
+
+## Where Claude Code is found
+
+Measured 2026-12-15 at Claude Code 2.1.347, npm 11.20.0, Node.js 26.12.1 and VS Code
+1.150.0, on Windows 11 x64. No test reads a real install for these facts:
+`ClaudeCodeSearchTests` holds the search against the same layouts built in scratch, with
+copies of the fake client that carry a version resource. To check one again, run a client
+only with `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pointed into scratch, and never run the
+Claude desktop app's `claude.exe`, which opens a window.
+
+- **The version resources.** Read with `(Get-Item <file>).VersionInfo`, which runs
+  nothing. The `claude.exe` in `%USERPROFILE%\.local\bin`, the VS Code extension's and the
+  one npm installs each name the product `Claude Code`, the company `Anthropic PBC` and the
+  file version `2.1.347.0`, and the three are the same 315,126,432 bytes. The Claude
+  desktop app's `claude.exe`, in its package folder under `%ProgramFiles%\WindowsApps`,
+  names the product `Claude`, the company `Anthropic` and the file version `19.9903.1`.
+  The shell script npm leaves in the package, below, has no version resource.
+- **The desktop app puts no `claude.exe` on PATH.** Its App Execution Aliases in
+  `%LOCALAPPDATA%\Microsoft\WindowsApps` are `claude-desktop.exe`,
+  `claude-make-data-folder.exe`, `claude-ssh-askpass.exe` and `claude-ssh-proxy.exe`.
+  Listed with `Get-ChildItem`.
+- **A NativeAOT build reads the resource.** A probe built with the native settings of
+  `src/RegisterAI/RegisterAI.csproj` and `Directory.Build.props` around RegisterAI's
+  `VersionResource.cs` read `Claude Code` from the three files above and from both npm
+  files below, `Claude` from the desktop app's file, and no product name from npm's shell
+  script or from a file that does not exist. The published `RegisterAI.exe` imports
+  `GetFileVersionInfoExW`, `GetFileVersionInfoSizeExW` and `VerQueryValueW` from
+  `VERSION.dll`, read with `dumpbin -imports`. The published RegisterAI itself could not
+  be pointed at the new places on this machine: it takes the profile folder from the
+  account, not from `USERPROFILE`, and finds `%USERPROFILE%\.local\bin\claude.exe` first.
+  To check it there, run `registerai status --client claude-code` on a machine with no
+  `claude.exe` on PATH or in `%USERPROFILE%\.local\bin`; `clientPath` names the file
+  found.
+- **An npm global install.** Installed with
+  `npm i -g --prefix <scratch folder> @anthropic-ai/claude-code@2.1.347`, once as is and
+  once with `--ignore-scripts`, and listed. npm puts the shims `claude`, `claude.cmd` and
+  `claude.ps1` in the prefix folder, each running
+  `node_modules\@anthropic-ai\claude-code\bin\claude.exe`, and the platform package
+  inside the package:
+  `node_modules\@anthropic-ai\claude-code\node_modules\@anthropic-ai\claude-code-win32-x64\claude.exe`.
+  As published, the package's `bin\claude.exe` is a 1,078-byte shell script that says the
+  binary is not installed and exits 126. The package's install script, `install.cjs`,
+  links the platform package's `claude.exe` over it, or copies it where a link fails. npm
+  11.20.0 ran the install script by default and warned that it is not covered by
+  `allowScripts`; with `--ignore-scripts` the shell script stayed. npm's documentation,
+  `docs\content\commands\npm-approve-scripts.md` in its install folder, says a future
+  release will block install scripts not reviewed, and the shell script says npm 12 and
+  later skip them by default.
+- **Where the install script looks for the platform package.** `resolvePlatformPackageDir`
+  in `install.cjs` reads two places, beside the package in the enclosing `node_modules`
+  and then in the package's own `node_modules`. It takes a copy only when its
+  `package.json` names the platform package at the package's own version, refuses to
+  choose when both places hold one, and with neither asks Node's module resolution. It
+  picks the platform from the architecture Node reports. RegisterAI looks in the same two
+  places in the same order, x64 before Arm, reads no `package.json`, and takes the first
+  `claude.exe` whose product name is Claude Code. Read in the 2.1.347 package, not run.
+- **npm's default prefix is `%APPDATA%\npm`.** npm's built-in `npmrc`, in
+  `%ProgramFiles%\nodejs\node_modules\npm`, holds `prefix=${APPDATA}\npm`.
+- **The VS Code extension.** VS Code installs it in
+  `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-<version>-win32-x64`, and the
+  folder's `resources\native-binary\claude.exe` is Claude Code. `extensions.json` in the
+  extensions folder is an array with an entry per extension; Claude Code's has the
+  `identifier.id` `anthropic.claude-code`, the `version` `2.1.347` and the
+  `relativeLocation` `anthropic.claude-code-2.1.347-win32-x64`. A replaced version's folder
+  stays until VS Code deletes it, and `.obsolete` is an object that names each such folder
+  with the value `true`. Here it named seven Claude Code folders, 2.1.81 and 2.1.346 among
+  them, and the 2.1.346 folder was still there with its `claude.exe`; in string order
+  2.1.81 would rank above 2.1.346. Read from the two files.
+- **The extension's `claude.exe` speaks `claude mcp`.** With `CLAUDE_CONFIG_DIR`,
+  `CODEX_HOME`, `USERPROFILE`, `HOME`, `APPDATA` and `LOCALAPPDATA` in scratch and
+  `DISABLE_AUTOUPDATER=1`, it printed `2.1.347 (Claude Code)` for `--version`, and
+  `mcp add --scope user demo -- C:\Apps\Demo\demo.exe`, `mcp get demo` and
+  `mcp remove --scope user demo` each exited 0 and changed only the scratch
+  `.claude.json`. `mcp get` starts the server to see whether it connects, and wrote its
+  log under the scratch `LOCALAPPDATA`; RegisterAI does not run it. RegisterAI's
+  `register`, `status` and `unregister`, given that `claude.exe` with `--client-exe`,
+  added the entry, read it back as `ours` and removed it. Over the run, the names, sizes
+  and times of the real `%USERPROFILE%\.claude.json`, `%USERPROFILE%\.local\bin\claude.exe`,
+  `%USERPROFILE%\.local\share\claude` and the extension folder did not change, and in
+  `%USERPROFILE%\.claude` only the files of the sessions running on the machine did, as
+  they did over a control pair of readings with nothing run.
+- **VS Code's extensions folder.** VS Code 1.150.0 takes the folder from its
+  `--extensions-dir` option, else from `VSCODE_EXTENSIONS`, else the `extensions` folder
+  in `VSCODE_PORTABLE`, else `%USERPROFILE%\.vscode\extensions`, `.vscode` being the
+  `dataFolderName` in its `product.json`. Read in its `resources\app\out\mainImpl.js`.
+
+Not covered: RegisterAI looks for the extension only in `%USERPROFILE%\.vscode\extensions`
+and reads neither `VSCODE_EXTENSIONS` nor `VSCODE_PORTABLE`. No other editor or VS Code
+build was there to measure: no `extensions` folder was in `.vscode-insiders`, `.cursor`,
+`.windsurf`, `.vscode-oss` or `.vscodium` under the profile, and `VSCODE_EXTENSIONS` was
+not set. A global install through pnpm, Yarn, Bun or Volta was not measured, none of them
+being on PATH, and neither was an npm install with `--omit=optional`, which the shell
+script names among the cases it points to a fix for. Where the platform package is
+missing, RegisterAI finds only the shell script and names it as passed over. No Windows on
+Arm machine was measured; RegisterAI takes `claude-code-win32-arm64` where no
+`claude-code-win32-x64` is found.

@@ -64,7 +64,12 @@ internal static class Clients
             ["${NAME}", "${NAME:-default}"],
             "%CLAUDE_CONFIG_DIR%\\.claude.json when that variable is set, else %USERPROFILE%\\.claude.json",
             "<project>\\.mcp.json",
-            ["PATH", "%USERPROFILE%\\.local\\bin"]),
+            [
+                "PATH",
+                "%USERPROFILE%\\.local\\bin",
+                "an npm global install, <prefix>\\node_modules\\@anthropic-ai\\claude-code for each PATH folder holding claude.cmd and then %APPDATA%\\npm: bin\\claude.exe, else the claude.exe of the platform package claude-code-win32-x64 or claude-code-win32-arm64 beside or inside it, a file whose product name is Claude Code",
+                "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list, a file whose product name is Claude Code",
+            ]),
         new(
             ClientId.Codex,
             "codex",
