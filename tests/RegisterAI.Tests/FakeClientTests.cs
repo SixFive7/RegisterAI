@@ -92,4 +92,20 @@ internal sealed class FakeClientTests
 
     private static Task<ChildResult> RunAsync(string client, IReadOnlyDictionary<string, string?> environment, string directory, params string[] arguments) =>
         Child.RunAsync(client, arguments, TimeSpan.FromSeconds(60), directory, environment);
+
+    /// <summary>
+    /// Codex's settings: written through app-server, which refuses a bad word, a server
+    /// that does not exist and a method it does not have; printed by mcp get, with the
+    /// override refused for a name that has no entry; and dropped by an add of the same
+    /// name. The real-client tests hold the real Codex to the same line.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCodexDialectTakesSettingsThroughAppServerAndPrintsThemInGet()
+    {
+        using var scratch = Scratch.Create("fake-settings");
+        var fakes = FakeClients.Install(scratch);
+
+        await Assert.That(await CodexDialect.SettingsHeardAsync(fakes.Codex, scratch)).IsEqualTo(CodexDialect.Expected);
+    }
 }

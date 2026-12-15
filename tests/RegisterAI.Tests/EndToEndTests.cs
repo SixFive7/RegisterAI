@@ -81,7 +81,84 @@ internal sealed class EndToEndTests
         await Assert.That(results[0].GetProperty("action").GetString()).IsEqualTo("none");
         await Assert.That(results[1].GetProperty("action").GetString()).IsEqualTo("none");
         await Assert.That(results[0].GetProperty("ran").GetArrayLength()).IsEqualTo(0);
-        await Assert.That(results[1].GetProperty("ran").GetArrayLength()).IsEqualTo(1);
+
+        // Codex: its list, and the settings of the caller's own entry. No app-server.
+        await Assert.That(string.Join(' ', results[1].GetProperty("ran").EnumerateArray().Select(ran => ran.GetProperty("argv").EnumerateArray().Last().GetString())))
+            .IsEqualTo("--json demo");
+    }
+
+    /// <summary>
+    /// The Codex settings through the published executable and the fake client as a
+    /// process: written in one conversation with app-server over its pipes, read back,
+    /// reported by status, and left alone by a repeat that starts no app-server. The
+    /// executable's output ends when it exits: an app-server started with plugins on
+    /// would leave the stand-in for its plugin sync's git holding that output, and every
+    /// run here would then fail on the suite's budget. An app-server that never answers
+    /// is stopped when the budget is spent, and one that is not there exits at once; in
+    /// both the entry stays registered and the run succeeds.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCodexSettingsAreWrittenOverAppServersPipesAndReadBack()
+    {
+        using var scratch = Scratch.Create("settings");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
+        await File.WriteAllTextAsync(server, "a server");
+
+        string[] register(params string[] options) => ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, .. options, "--", server];
+
+        var first = await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700"));
+
+        await Assert.That(first.ExitCode).IsEqualTo(0);
+
+        using (var document = Tool.Document(first))
+        {
+            var result = document.RootElement.GetProperty("results")[0];
+
+            await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
+            await Assert.That(ResultText.Codex(result.GetProperty("after"))).IsEqualTo("approve 60 700");
+            await Assert.That(ResultText.Ran(result)).IsEqualTo("list add list get app-server get");
+            await Assert.That(result.GetProperty("said").GetString()!).Contains("config/value/write mcp_servers.demo.tool_timeout_sec = 700: ok");
+        }
+
+        using (var status = Tool.Document(await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "codex", .. fakes.Arguments, "--", server])))
+        {
+            await Assert.That(ResultText.Codex(status.RootElement.GetProperty("results")[0])).IsEqualTo("approve 60 700");
+        }
+
+        using (var again = Tool.Document(await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700"))))
+        {
+            var result = again.RootElement.GetProperty("results")[0];
+
+            await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("none");
+            await Assert.That(ResultText.Ran(result)).IsEqualTo("list get");
+        }
+
+        foreach (var (mode, why) in new[]
+        {
+            ("silent", "tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped"),
+            ("absent", "tool_timeout_sec asked 800, reads 700: 'codex app-server' exited 1"),
+        })
+        {
+            sandbox["FAKECLIENT_APPSERVER"] = mode;
+
+            var clock = Stopwatch.StartNew();
+            var run = await Tool.RunAsync(sandbox, register("--codex-tool-timeout", "800", "--timeout", "3"));
+            clock.Stop();
+
+            using var document = Tool.Document(run);
+            var result = document.RootElement.GetProperty("results")[0];
+            var appServer = result.GetProperty("ran").EnumerateArray().Single(ran => ran.GetProperty("argv").EnumerateArray().Last().GetString() is "app-server");
+
+            await Assert.That(run.ExitCode).IsEqualTo(0);
+            await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("none");
+            await Assert.That(result.GetProperty("after").GetProperty("state").GetString()).IsEqualTo("ours");
+            await Assert.That(ResultText.Advice(result, "codex-settings-not-set")!).Contains(why);
+            await Assert.That(appServer.GetProperty("timedOut").GetBoolean()).IsEqualTo(mode is "silent");
+            await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(50));
+        }
     }
 
     /// <summary>

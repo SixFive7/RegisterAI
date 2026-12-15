@@ -11,10 +11,20 @@ namespace RegisterAI;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An entry is the caller's own when it names exactly the caller's command, or when
-/// its command resolves to a file under one of the caller's owned roots. Every other
-/// entry is foreign, and no verb changes it. With neither a command nor an owned root
-/// every entry is foreign, which is the reading that touches nothing.
+/// An entry is the caller's own when it names the caller's command, or when its
+/// command resolves to a file under one of the caller's owned roots. Every other entry
+/// is foreign, and no verb changes it. With neither a command nor an owned root every
+/// entry is foreign, which is the reading that touches nothing.
+/// </para>
+/// <para>
+/// Naming the command allows for spelling: two full paths name the same command when
+/// they are the same path once separators, case, doubled separators, <c>.</c> and
+/// <c>..</c> and 8.3 short names are set aside. A needless rewrite is not harmless:
+/// <c>codex mcp add</c> writes a fresh table and drops every setting a person added to
+/// the old one. A link or a junction that reaches the same file today is not the same
+/// path, because it can be pointed elsewhere tomorrow: an install that moves a link to
+/// a new version folder would leave an entry on the old one. A bare name and a command
+/// with a variable are compared as written, case aside.
 /// </para>
 /// <para>
 /// How a command becomes a file is each client's own: Claude Code expands
@@ -62,7 +72,7 @@ internal static class Ownership
         return State.Ours;
     }
 
-    /// <summary>Whether an entry names exactly the caller's command, case aside.</summary>
+    /// <summary>Whether an entry names the caller's command: as written, case aside, or as the same full path spelled another way.</summary>
     /// <param name="entry">The entry.</param>
     /// <param name="request">The request.</param>
     /// <returns>Whether it does.</returns>
@@ -70,7 +80,44 @@ internal static class Ownership
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        return entry?.Command is { } command && request.Command is { } wanted && string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase);
+        return entry?.Command is { } command
+            && request.Command is { } wanted
+            && (string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase) || SamePath(command, wanted));
+    }
+
+    /// <summary>
+    /// Whether two full paths are the same path once spelling is set aside: separators,
+    /// case, doubled separators, <c>.</c> and <c>..</c>, and 8.3 short names. A path that
+    /// is not fully qualified is the same as nothing.
+    /// </summary>
+    /// <param name="first">One path.</param>
+    /// <param name="second">The other.</param>
+    /// <returns>Whether they are the same path.</returns>
+    public static bool SamePath(string first, string second) =>
+        Spelled(first) is { } one && Spelled(second) is { } other && string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A full path in one spelling, or null when it is not fully qualified.
+    /// <see cref="Path.GetFullPath(string)"/> sets aside separators, doubled separators,
+    /// <c>.</c> and <c>..</c>, and puts the long name in place of each 8.3 short name of a
+    /// path that exists; case is set aside by the comparison.
+    /// </summary>
+    /// <remarks>
+    /// The long names are .NET's doing: GetFullPath expands the short names of a full path
+    /// with a <c>~</c> in it, read in PathHelper.Normalize on the release/10.0 branch of
+    /// dotnet/runtime. Measured 2026-12-15 on .NET 10: the tests of the 8.3 spelling pass
+    /// with GetFullPath alone, as they did with GetLongPathNameW called after it.
+    /// </remarks>
+    private static string? Spelled(string path)
+    {
+        try
+        {
+            return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : null;
+        }
+        catch (Exception failure) when (failure is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The file a client would start for a command.</summary>

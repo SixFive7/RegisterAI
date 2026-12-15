@@ -80,14 +80,31 @@ internal static class Describe
             },
             "entry": {
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "codex"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" }, "description": "Variable names only." },
-                "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the client's own expansion and a PATH search for a bare name." }
+                "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the client's own expansion and a PATH search for a bare name." },
+                "codex": { "$ref": "#/$defs/codexSettings" }
               }
+            },
+            "codexSettings": {
+              "description": "The settings of the caller's own Codex entry, read with codex mcp get by status and register. null for Claude Code, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "required": ["toolApproval", "startupTimeout", "toolTimeout", "error"],
+                  "properties": {
+                    "toolApproval": { "type": ["string", "null"], "description": "default_tools_approval_mode: auto, prompt, writes or approve, or null when it is not set. A word a newer Codex adds is passed on as it is." },
+                    "startupTimeout": { "type": ["number", "null"], "description": "startup_timeout_sec in seconds, or null when it is not set." },
+                    "toolTimeout": { "type": ["number", "null"], "description": "tool_timeout_sec in seconds, or null when it is not set." },
+                    "error": { "type": ["string", "null"], "description": "Why the settings could not be read; the three values are then null and mean not known." }
+                  }
+                }
+              ]
             },
             "advice": {
               "type": "object",
@@ -121,13 +138,14 @@ internal static class Describe
             "statusResult": {
               "allOf": [{ "$ref": "#/$defs/place" }],
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "advice", "error"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "codex", "advice", "error"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" } },
                 "resolvesTo": { "type": ["string", "null"] },
+                "codex": { "$ref": "#/$defs/codexSettings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "error": { "type": ["string", "null"] }
               }
@@ -172,7 +190,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");
-            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It never edits an agent's configuration file, never prompts, and never reads stdin. It changes the user PATH only when asked to, with path add and path remove.");
+            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It never edits an agent's configuration file, never prompts, and never reads stdin. A Codex entry's settings are written through Codex's own app-server and read back. It changes the user PATH only when asked to, with path add and path remove.");
 
             writer.WriteStartArray("verbs");
             foreach (var verb in CommandLine.Verbs)

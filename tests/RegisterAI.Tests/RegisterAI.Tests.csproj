@@ -8,6 +8,9 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>RegisterAI.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- Harness/FileNames.cs asks Windows for a file's short name and makes a hard
+         link through LibraryImport, whose marshalling code needs this. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +25,7 @@
          codex.exe. Its model is also compiled in here, for the decision tests. -->
     <ProjectReference Include="..\FakeClient\FakeClient.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\FakeClient\ClientModel.cs" Link="Harness\ClientModel.cs" />
+    <Compile Include="..\FakeClient\AppServerModel.cs" Link="Harness\AppServerModel.cs" />
   </ItemGroup>
 
 </Project>

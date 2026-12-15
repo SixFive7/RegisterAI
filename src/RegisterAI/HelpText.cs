@@ -20,6 +20,7 @@ internal static class HelpText
         _ = text.Append("RegisterAI ").Append(ToolVersion.Text).Append('\n')
             .Append("Registers a local MCP server with coding agents by running each agent's own command.\n")
             .Append("It never edits an agent's configuration file, never prompts, and never reads stdin.\n")
+            .Append("A Codex entry's settings are written through Codex's own app-server, and read back.\n")
             .Append("It changes the user PATH only when asked to, with path add and path remove.\n");
 
         Section(text, "USAGE");
@@ -157,7 +158,17 @@ internal static class HelpText
         {
             var left = Placeholder(option) is { Length: > 0 } placeholder ? option.Name + " " + placeholder : option.Name;
 
-            Row(text, "  " + left.PadRight(OptionColumn - 2), option.Summary);
+            // An option too long for the column has a line of its own, and its summary
+            // starts on the next line at the column.
+            if (left.Length >= OptionColumn - 2)
+            {
+                _ = text.Append("  ").Append(left).Append('\n');
+                Paragraph(text, option.Summary, new string(' ', OptionColumn));
+            }
+            else
+            {
+                Row(text, "  " + left.PadRight(OptionColumn - 2), option.Summary);
+            }
         }
 
         if (withTail)

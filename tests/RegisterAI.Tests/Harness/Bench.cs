@@ -8,13 +8,17 @@ namespace RegisterAI.Tests.Harness;
 
 /// <summary>
 /// The in-process fake: the client model answers every call the engine makes, against
-/// files in the test's scratch folder, and every call is recorded.
+/// files in the test's scratch folder, and every call is recorded. It also stands in for
+/// <c>codex app-server</c>, through <see cref="AppServerModel"/>.
 /// </summary>
 /// <param name="variables">The environment the clients see, before a call's own variables.</param>
-internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables) : IRunner
+internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables) : IRunner, IConverser
 {
-    /// <summary>Every call, in order.</summary>
+    /// <summary>Every call, a conversation included, in order.</summary>
     public List<(string Executable, List<string> Arguments, string Directory, Dictionary<string, string> Environment)> Calls { get; } = [];
+
+    /// <summary>The lines sent in each conversation with the app-server, in order.</summary>
+    public List<List<string>> Conversations { get; } = [];
 
     /// <summary>An answer that replaces the model's for the calls it returns one for.</summary>
     public Func<IReadOnlyList<string>, RunOutcome?>? Answer { get; set; }
@@ -22,8 +26,13 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <summary>Whether every call throws, the way a runner fails when a client cannot be started.</summary>
     public bool Throws { get; set; }
 
-    /// <summary>The verb of each call: add, remove or list.</summary>
-    public List<string> Verbs => [.. Calls.Select(call => call.Arguments.Count > 1 ? call.Arguments[1] : "?")];
+    /// <summary>The verb of each call: add, remove, list, get or app-server.</summary>
+    public List<string> Verbs => [.. Calls.Select(call => ClientModel.Overrides(call.Arguments).Command switch
+    {
+        ["app-server", ..] => "app-server",
+        [_, var verb, ..] => verb,
+        _ => "?",
+    })];
 
     /// <inheritdoc/>
     public Task<RunOutcome> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, TimeSpan budget)
@@ -47,6 +56,105 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
             name => environment.TryGetValue(name, out var forced) ? forced : variables.GetValueOrDefault(name));
 
         return Task.FromResult(new RunOutcome(outcome.ExitCode, (outcome.Output + outcome.Error).Trim(), false, null));
+    }
+
+    /// <inheritdoc/>
+    public async Task<RunOutcome> ConverseAsync(
+        string executable,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string> environment,
+        TimeSpan budget,
+        Func<IConversation, CancellationToken, Task> talk)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(talk);
+
+        Calls.Add((executable, [.. arguments], workingDirectory, new Dictionary<string, string>(environment, StringComparer.OrdinalIgnoreCase)));
+
+        if (Throws)
+        {
+            throw new InvalidOperationException("The fake runner was asked to fail the way a client that cannot be started does.");
+        }
+
+        var server = AppServerModel.Start(
+            executable,
+            arguments,
+            workingDirectory,
+            name => environment.TryGetValue(name, out var forced) ? forced : variables.GetValueOrDefault(name),
+            out var refused);
+
+        if (server is null)
+        {
+            return new RunOutcome(refused!.ExitCode, (refused.Output + refused.Error).Trim(), false, null);
+        }
+
+        var conversation = new ModelConversation(server);
+        Conversations.Add(conversation.Sent);
+
+        using (var limit = new CancellationTokenSource(budget))
+        {
+            try
+            {
+                await talk(conversation, limit.Token).WaitAsync(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return new RunOutcome(null, server.Error.Trim(), true, null);
+            }
+        }
+
+        server.EndOfInput();
+
+        return new RunOutcome(server.ExitCode, server.Error.Trim(), false, null);
+    }
+}
+
+/// <summary>A conversation with the app-server model, in process: each line sent is answered at once, and a read with nothing to read waits the way a pipe does.</summary>
+/// <param name="server">The model.</param>
+internal sealed class ModelConversation(AppServerModel server) : IConversation
+{
+    private readonly Queue<string> _pending = new();
+
+    /// <summary>Every line sent, in order.</summary>
+    public List<string> Sent { get; } = [];
+
+    /// <inheritdoc/>
+    public Task<bool> SendAsync(string line, CancellationToken cancellationToken)
+    {
+        if (server.Ended)
+        {
+            return Task.FromResult(false);
+        }
+
+        Sent.Add(line);
+
+        foreach (var answer in server.Answer(line))
+        {
+            _pending.Enqueue(answer);
+        }
+
+        return Task.FromResult(true);
+    }
+
+    /// <inheritdoc/>
+    public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
+    {
+        if (_pending.TryDequeue(out var line))
+        {
+            return line;
+        }
+
+        if (server.Ended)
+        {
+            return null;
+        }
+
+        // A real app-server with nothing to say keeps its output open, so the read
+        // waits until the budget ends it.
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+
+        return null;
     }
 }
 
@@ -85,6 +193,7 @@ internal sealed class Bench : IDisposable
             AppData = Path.Combine(Profile, "AppData", "Roaming"),
             NewProgramPath = () => NewProgramPath,
             Runner = Runner,
+            Converser = Runner,
             UserPath = UserPath,
         };
     }
@@ -179,6 +288,41 @@ internal sealed class Bench : IDisposable
             throw new InvalidOperationException(outcome.Error);
         }
     }
+
+    /// <summary>The Codex user home.</summary>
+    public string CodexHome => Variables["CODEX_HOME"]!;
+
+    /// <summary>Sets keys of the Codex model's entry directly, as a person editing config.toml would, null to remove one.</summary>
+    /// <param name="home">The Codex home.</param>
+    /// <param name="settings">The keys and their values.</param>
+    public static void SetCodexKeys(string home, params (string Key, JsonNode? Value)[] settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var servers = ClientModel.LoadServers(home);
+        var server = servers["demo"]!.AsObject();
+
+        foreach (var (key, value) in settings)
+        {
+            if (value is null)
+            {
+                _ = server.Remove(key);
+            }
+            else
+            {
+                server[key] = value.DeepClone();
+            }
+        }
+
+        ClientModel.SaveServers(home, servers);
+    }
+
+    /// <summary>The keys the Codex model's entry holds, beside its command, arguments and environment.</summary>
+    /// <returns>The keys and their values as JSON.</returns>
+    public Dictionary<string, string> CodexKeys() =>
+        ClientModel.LoadServers(CodexHome)["demo"] is JsonObject server
+            ? server.Where(pair => pair.Key is not ("command" or "args" or "env")).ToDictionary(pair => pair.Key, pair => pair.Value?.ToJsonString() ?? "null", StringComparer.Ordinal)
+            : [];
 
     /// <inheritdoc/>
     public void Dispose() => Scratch.Dispose();

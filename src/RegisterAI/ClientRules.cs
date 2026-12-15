@@ -165,7 +165,7 @@ internal static class ClientRules
     public static IReadOnlyDictionary<string, string> Environment(ClientId client, Scope scope, string? project) =>
         client is ClientId.Codex && scope is Scope.Project
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [CodexHome] = ProjectHome(project!) }
-            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            : [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The arguments that write the entry.</summary>
     /// <param name="client">The client.</param>
@@ -212,6 +212,17 @@ internal static class ClientRules
     /// <summary>Codex's read: every server, as JSON.</summary>
     /// <returns>The arguments.</returns>
     public static List<string> ListArguments() => ["mcp", "list", "--json"];
+
+    /// <summary>
+    /// Codex's read of one entry's settings: <c>mcp get &lt;name&gt;</c> as text, the only
+    /// read that prints <c>default_tools_approval_mode</c>, with the entry switched on for
+    /// this one run by an override that is not saved, because a disabled entry prints
+    /// only its name. The override fails for a name that has no entry, so it is asked
+    /// only after the list showed one. Measured 2026-12-15 at codex-cli 0.178.0-alpha.5.
+    /// </summary>
+    /// <param name="name">The server's name, which the name rule keeps to letters, digits, '-' and '_'.</param>
+    /// <returns>The arguments.</returns>
+    public static List<string> SettingsArguments(string name) => ["-c", $"mcp_servers.{name}.enabled=true", "mcp", "get", name];
 
     /// <summary>The PowerShell line that makes the same change by hand, with environment values as <c>&lt;value&gt;</c>.</summary>
     /// <param name="client">The client.</param>

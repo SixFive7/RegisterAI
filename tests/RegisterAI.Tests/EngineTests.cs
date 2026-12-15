@@ -15,9 +15,10 @@ namespace RegisterAI.Tests;
 internal sealed class EngineTests
 {
     private const string RemoveAdd = "remove add";
-    private const string AddList = "add list";
-    private const string ListAddList = "list add list";
-    private const string ListRemoveAddList = "list remove add list";
+    private const string AddListGet = "add list get";
+    private const string ListAddListGet = "list add list get";
+    private const string ListGetRemoveAddListGet = "list get remove add list get";
+    private const string ListGet = "list get";
     private const string ListOnly = "list";
 
     /// <summary>
@@ -41,20 +42,21 @@ internal sealed class EngineTests
         await Assert.That(Sequence(bench.Runner.Verbs.Skip(1))).IsEqualTo(RemoveAdd);
         await Assert.That(JsonNode.Parse(await File.ReadAllTextAsync(bench.ClaudeUserFile))!["mcpServers"]!.AsObject().Count).IsEqualTo(1);
 
-        // Codex, read through its own list command.
+        // Codex, read through its own list command, and the settings of the caller's own
+        // entry through its get command.
         bench.Runner.Calls.Clear();
         string[] codex = ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         await Assert.That((await bench.RunAsync(codex)).Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListAddList);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListAddListGet);
 
         bench.Runner.Calls.Clear();
         await Assert.That((await bench.RunAsync(codex)).Results[0].Action).IsEqualTo(Change.None);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListGet);
 
         bench.Runner.Calls.Clear();
         await Assert.That((await bench.RunAsync(With(codex, "--replace"))).Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListRemoveAddList);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListGetRemoveAddListGet);
     }
 
     /// <summary>
@@ -317,6 +319,10 @@ internal sealed class EngineTests
         await Assert.That(removed.Results.Select(item => item.After.State)).IsEquivalentTo([State.Absent, State.Absent]);
         await Assert.That(removed.ExitCode).IsEqualTo(0);
 
+        // Claude Code is read from its file and Codex through its list; unregister reads
+        // no settings.
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("remove list remove list");
+
         bench.Runner.Calls.Clear();
         var again = await bench.RunAsync("unregister", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", bench.Root);
 
@@ -458,7 +464,7 @@ internal sealed class EngineTests
         // A project with no home holds no entry and Codex refuses to be asked about one,
         // so the first call is the write.
         await Assert.That(first.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(AddList);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(AddListGet);
         await Assert.That(Directory.Exists(home)).IsTrue();
         await Assert.That(File.Exists(Path.Combine(bench.Variables["CODEX_HOME"]!, "fake-codex-servers.json"))).IsFalse();
 
@@ -533,7 +539,8 @@ internal sealed class EngineTests
 
         _ = await bench.RunAsync(register);
 
-        // The model leaves tmp\arg0 behind on every call, as the client was measured to.
+        // The model leaves tmp\arg0 and tmp\arg0-windows behind on every call, as the
+        // clients were measured to: codex-cli 0.159 the first and 0.178 the second.
         await Assert.That(Directory.Exists(tmp)).IsFalse();
         await Assert.That(Directory.Exists(home)).IsTrue();
 
@@ -720,6 +727,83 @@ internal sealed class EngineTests
         await Assert.That(result.Results.Select(item => item.After.State)).IsEquivalentTo([State.Ours, State.Ours]);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
         await Assert.That(File.Exists(bench.ClaudeUserFile)).IsFalse();
+    }
+
+    /// <summary>
+    /// An own entry that names the asked command spelled another way, with forward
+    /// slashes, in other case, with a doubled separator, '.' or '..', is current and is not
+    /// rewritten, for both clients. A hard link reaches the same file today and is another
+    /// path, which an update can point at another file, so that entry is rewritten.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnOwnEntrySpellingTheCommandAnotherWayIsCurrent()
+    {
+        using var bench = Bench.Create("spelling");
+        var folder = Path.GetDirectoryName(bench.Server)!;
+        var file = Path.GetFileName(bench.Server);
+        string[] spellings =
+        [
+            bench.Server.Replace('\\', '/'),
+            bench.Server.ToUpperInvariant().Replace('\\', '/'),
+            folder + @"\\" + file,
+            folder + @"\..\Demo\" + file,
+            folder + @"\.\" + file,
+        ];
+
+        foreach (var client in new[] { "codex", "claude-code" })
+        {
+            string[] register = ["register", "--name", "demo", "--client", client, "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+
+            foreach (var spelled in spellings)
+            {
+                if (client is "codex")
+                {
+                    bench.WriteCodexEntry(bench.CodexHome, spelled);
+                }
+                else
+                {
+                    Bench.WriteClaudeEntry(bench.ClaudeUserFile, spelled);
+                }
+
+                bench.Runner.Calls.Clear();
+
+                var result = (await bench.RunAsync(register)).Results[0];
+
+                await Assert.That(result.Before.State).IsEqualTo(State.Ours).Because($"{client} names {spelled}");
+                await Assert.That(result.Action).IsEqualTo(Change.None).Because($"{client} names {spelled}");
+                await Assert.That(bench.Runner.Verbs).DoesNotContain("add");
+            }
+        }
+
+        var link = Path.Combine(folder, "linked-" + file);
+
+        FileNames.HardLink(link, bench.Server);
+        bench.WriteCodexEntry(bench.CodexHome, link);
+
+        var relinked = (await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+
+        await Assert.That(relinked.Before.State).IsEqualTo(State.OursStale);
+        await Assert.That(relinked.Action).IsEqualTo(Change.Replaced);
+    }
+
+    /// <summary>An own entry that names the asked command by its 8.3 short name is current and is not rewritten.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnOwnEntryNamingTheCommandByItsShortNameIsCurrent()
+    {
+        using var bench = Bench.Create("shortname");
+        var shortName = FileNames.Short(bench.Server);
+
+        await Assert.That(shortName).IsNotEqualTo(bench.Server)
+            .Because("this row needs the repository on a volume that makes 8.3 names, as its volume did when the row was written; on one that makes none, no short spelling exists to test");
+
+        bench.WriteCodexEntry(bench.CodexHome, shortName);
+
+        var result = (await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+
+        await Assert.That(result.Before.State).IsEqualTo(State.Ours);
+        await Assert.That(result.Action).IsEqualTo(Change.None);
     }
 
     /// <summary>A sequence as one string, so an assertion on it holds the order too.</summary>

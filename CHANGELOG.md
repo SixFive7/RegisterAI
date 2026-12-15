@@ -28,6 +28,63 @@ lines in this file.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ **`register` sets three settings of a Codex entry through Codex's app-server, and reads them back.**
+  `--codex-tool-approval`, `--codex-startup-timeout` and `--codex-tool-timeout` set the
+  entry's `default_tools_approval_mode` (`auto`, `prompt`, `writes` or `approve`),
+  `startup_timeout_sec` and `tool_timeout_sec` (whole seconds from 1 to 86400), at user
+  scope; `unset` removes a key, and an option left out leaves its key alone. Codex has no
+  `mcp` command for them, so they go as `config/value/write` requests to one
+  `codex app-server` per run, started with plugins switched off, and each counts only
+  once `codex mcp get` prints it back. Only the settings that differ are written. A
+  rewrite of the caller's own entry writes back the settings the old one had, because
+  `codex mcp add` drops them; an entry taken over passes none on. A kept entry whose
+  settings were written is reported with the new action `updated`.
+
+- ✨ **A Codex setting that does not take is reported, and the entry stays registered.**
+  The new advice `codex-settings-not-set` names each setting asked for or carried over
+  that does not read back as asked, what it reads and why: Codex refused the write, the
+  app-server could not be started or stopped answering, the read failed, a layer above
+  the user configuration overrides the key, or Codex took the write and does not print
+  it back, which is how a version without the key answers. The entry's action and the
+  exit code are what they would be without the settings.
+
+- ✨ **`status` and `register` report the settings of the caller's own Codex entry.**
+  A `status` result, and the entry `before` and `after` in every other result, carry
+  `codex`: the three settings as `codex mcp get` printed them, or why they could not be
+  read. It is null for Claude Code, a foreign entry, no entry, `unregister`, and after a
+  failed write. `describe` gives its schema, and the schema number stays 1.
+
+### Changed
+
+- 🔧 **An entry names the caller's command when it is the same full path spelled another way.**
+  Forward slashes, case, a doubled separator, `.` and `..`, and 8.3 short names are set
+  aside when an entry's command is compared with the caller's, so `register` keeps such
+  an entry instead of rewriting it, which for Codex would drop every setting a person
+  added. A link or a junction to the same file still names another command, because it
+  can be pointed elsewhere.
+
+- 📝 **The help, the README, the contract and the client notes describe the Codex settings.**
+  `docs/clients.md` lists what RegisterAI relies on in `codex app-server` and
+  `codex mcp get`, measured on 2026-12-15 at codex-cli 0.178.0-alpha.5, and
+  `docs/contract.md` says why each rule is what it is. The help puts an option too long
+  for its column on a line of its own. `SECURITY.md` names the settings among what
+  RegisterAI can change.
+
+- ⬆️ **The NativeAOT compiler packages are 10.0.16, the version the .NET 11 SDK restores.**
+  `Microsoft.DotNet.ILCompiler` and `Microsoft.NET.ILLink.Tasks` are referenced by the
+  SDK, and a restore under SDK 11.0.101 records 10.0.16 in
+  `src/RegisterAI/packages.lock.json`, where 10.0.12 stood.
+
+### Fixed
+
+- 🐛 **The source builds with the .NET 11 SDK, whose analyzers refused one dictionary.**
+  `global.json` rolls forward to the newest SDK installed, and under SDK 11.0.101 IDE0028
+  refused the `new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)` in
+  `ClientRules.Environment`, so 0.3.0's source did not build there. It is a collection
+  expression with the comparer as its argument now.
+
 ## [0.3.0] - 2026-10-04
 
 RegisterAI registers a local MCP server with Claude Code and Codex by running each

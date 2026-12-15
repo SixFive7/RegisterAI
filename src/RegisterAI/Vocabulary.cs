@@ -37,6 +37,9 @@ internal enum Change
     /// <summary>The entry was removed and written again.</summary>
     Replaced,
 
+    /// <summary>The entry was kept, and a Codex setting of it was written and reads back.</summary>
+    Updated,
+
     /// <summary>The entry was removed.</summary>
     Removed,
 
@@ -79,9 +82,10 @@ internal static class Vocabulary
     /// <summary>Each action's word and meaning.</summary>
     public static IReadOnlyList<(Change Change, string Word, string Meaning)> Actions { get; } =
     [
-        (Change.None, "none", "Nothing needed doing, so nothing was run."),
+        (Change.None, "none", "Nothing needed doing, so nothing was written; or a Codex setting that differed could not be set, which codex-settings-not-set reports."),
         (Change.Added, "added", "The entry was written where there was none."),
         (Change.Replaced, "replaced", "The entry was removed and written again."),
+        (Change.Updated, "updated", "The entry was kept, and a Codex setting of it was written through codex app-server and reads back."),
         (Change.Removed, "removed", "The entry was removed."),
         (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
         (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was run."),
@@ -97,6 +101,7 @@ internal static class Vocabulary
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
         ("codex-trust-project", "Codex reads a project's own configuration only in a project that has been trusted."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
+        ("codex-settings-not-set", "A Codex setting that was asked for, or carried over from the entry it replaced, does not read back as written. The entry itself is registered."),
         ("path-missing", "The folder --path-folder names is not on the PATH a newly started program gets, or without it a bare command is found in no folder there."),
     ];
 

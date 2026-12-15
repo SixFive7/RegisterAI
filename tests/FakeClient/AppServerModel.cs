@@ -1,0 +1,291 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace RegisterAI.FakeClient;
+
+/// <summary>
+/// A model of <c>codex app-server</c> as far as RegisterAI talks to it: one JSON message
+/// per line without a <c>jsonrpc</c> member, <c>initialize</c> first, then
+/// <c>config/value/write</c> into the servers the Codex model of
+/// <see cref="ClientModel"/> keeps. It answers the way codex-cli 0.178.0-alpha.5 does,
+/// measured 2026-12-15: a request before <c>initialize</c> is refused with
+/// <c>Not initialized</c>, a write into a server that does not exist or of a value the
+/// key does not take is refused with code -32600 and leaves the servers as they were,
+/// a value of null removes the key, and a method it does not have is answered with
+/// code -32600 and the words <c>unknown variant</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <c>FAKECLIENT_APPSERVER</c> makes it misbehave: <c>absent</c> exits at once the way a
+/// Codex without the subcommand does, taking the word for a prompt and finding no
+/// terminal; <c>no-value-write</c> does not have <c>config/value/write</c>;
+/// <c>silent</c> never answers; <c>crash</c> answers <c>initialize</c> and exits 101 at
+/// the first write; <c>noisy</c> prints a line that is not JSON before each answer, the
+/// way a warning written to its output would arrive.
+/// </para>
+/// <para>
+/// Unless it is started with <c>-c features.plugins=false</c>, it syncs Codex's curated
+/// plugins at its start, the way the real one does: it takes the sync's lock under
+/// <c>.tmp</c> in the home, and the fake client's process starts a stand-in for the git
+/// the real sync starts, which inherits the app-server's handles and holds them for
+/// <see cref="PluginSyncHold"/> after the app-server is gone. Measured at codex-cli
+/// 0.178.0-alpha.5 on 2026-12-15: in each of 4 starts without the override that git was
+/// still running 45 s after the app-server exited.
+/// </para>
+/// </remarks>
+internal sealed class AppServerModel
+{
+    /// <summary>The variable that makes it misbehave.</summary>
+    public const string ModeVariable = "FAKECLIENT_APPSERVER";
+
+    /// <summary>The argument the fake client's process starts its stand-in for the plugin sync's git with.</summary>
+    public const string StandInArgument = "--fake-plugin-sync-git";
+
+    private readonly string _home;
+    private readonly string _mode;
+    private readonly Func<string, string?> _variable;
+    private readonly StringBuilder _error = new();
+    private bool _initialized;
+
+    private AppServerModel(string home, string mode, Func<string, string?> variable, bool pluginSync)
+    {
+        _home = home;
+        _mode = mode;
+        _variable = variable;
+        PluginSync = pluginSync;
+    }
+
+    /// <summary>
+    /// How long the stand-in for the plugin sync's git holds the handles it inherited:
+    /// longer than the suite gives one run of the tool, so a run it holds open fails on
+    /// that budget, and it ends by itself after that.
+    /// </summary>
+    public static TimeSpan PluginSyncHold { get; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>Whether it started the plugin sync, which it does unless plugins are switched off for it.</summary>
+    public bool PluginSync { get; }
+
+    /// <summary>Whether it has closed its output and exited.</summary>
+    public bool Ended { get; private set; }
+
+    /// <summary>Its exit code once its input ends or it ends by itself.</summary>
+    public int ExitCode { get; private set; }
+
+    /// <summary>What it wrote to stderr.</summary>
+    public string Error => _error.ToString();
+
+    /// <summary>Whether it reads its input and never answers.</summary>
+    public bool Silent => _mode is "silent";
+
+    /// <summary>
+    /// Starts it for one invocation, or returns what the invocation printed and exited
+    /// with when it does not start.
+    /// </summary>
+    /// <param name="executable">The executable's file name.</param>
+    /// <param name="arguments">The argument vector.</param>
+    /// <param name="workingDirectory">Where it runs.</param>
+    /// <param name="variable">Reads the environment it runs with.</param>
+    /// <param name="refused">What it printed and exited with, when it did not start.</param>
+    /// <returns>The app-server, or null.</returns>
+    public static AppServerModel? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable, out ModelOutcome? refused)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+
+        ClientModel.Log(executable, arguments, workingDirectory, variable);
+
+        var mode = variable(ModeVariable) ?? string.Empty;
+
+        if (mode is "absent")
+        {
+            refused = new ModelOutcome(1, string.Empty, "Error: stdin is not a terminal\n");
+            return null;
+        }
+
+        if (ClientModel.OpenHome(variable) is not { } home)
+        {
+            refused = ClientModel.HomeRefused(variable);
+            return null;
+        }
+
+        refused = null;
+
+        var pluginSync = !ClientModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
+
+        if (pluginSync)
+        {
+            var lockFile = Path.Combine(Directory.CreateDirectory(Path.Combine(home, ".tmp")).FullName, "plugins.sync.lock");
+            File.WriteAllText(lockFile, string.Empty);
+        }
+
+        return new AppServerModel(home, mode, variable, pluginSync);
+    }
+
+    /// <summary>Whether an invocation of the Codex dialect starts the app-server.</summary>
+    /// <param name="executable">The executable's file name.</param>
+    /// <param name="arguments">The argument vector.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool IsAppServer(string executable, IReadOnlyList<string> arguments) =>
+        Path.GetFileNameWithoutExtension(executable).Equals("codex", StringComparison.OrdinalIgnoreCase)
+        && ClientModel.Overrides(arguments).Command is ["app-server", ..];
+
+    /// <summary>The lines it writes in answer to one line of input.</summary>
+    /// <param name="line">The line, without its line feed.</param>
+    /// <returns>The lines, each without its line feed.</returns>
+    public IReadOnlyList<string> Answer(string line)
+    {
+        var answer = Answered(line);
+
+        return _mode is "noisy" && answer.Count > 0 ? ["WARN codex_core::config: unknown feature key in config: plugins", .. answer] : answer;
+    }
+
+    /// <summary>Its answer to one line of input, before <c>noisy</c> adds to it.</summary>
+    private IReadOnlyList<string> Answered(string line)
+    {
+        if (Ended || Silent)
+        {
+            return [];
+        }
+
+        JsonObject message;
+
+        try
+        {
+            message = JsonNode.Parse(line) as JsonObject ?? [];
+        }
+        catch (JsonException)
+        {
+            _ = _error.Append("failed to parse a message: ").Append(line).Append('\n');
+            return [];
+        }
+
+        var method = message["method"]?.GetValue<string>() ?? string.Empty;
+
+        // A notification, such as initialized, gets no answer.
+        if (message["id"] is not { } id)
+        {
+            return [];
+        }
+
+        if (method is "initialize")
+        {
+            _initialized = true;
+
+            return
+            [
+                "{\"method\":\"remoteControl/status/changed\",\"params\":{\"status\":\"disabled\"}}",
+                Result(id, new JsonObject
+                {
+                    ["userAgent"] = "fake/0.999.0",
+                    ["codexHome"] = _home,
+                    ["platformFamily"] = "windows",
+                    ["platformOs"] = "windows",
+                }),
+            ];
+        }
+
+        if (!_initialized)
+        {
+            return [Refusal(id, "Not initialized", null)];
+        }
+
+        if (method is not "config/value/write" || _mode is "no-value-write")
+        {
+            return [Refusal(id, $"Invalid request: unknown variant `{method}`, expected one of `initialize`, `thread/start`, `config/read`", null)];
+        }
+
+        if (_mode is "crash")
+        {
+            Ended = true;
+            ExitCode = 101;
+            _ = _error.Append("thread 'main' panicked at app-server/src/config.rs:1:1:\nthe fake app-server was told to crash\n");
+
+            return [];
+        }
+
+        return [Write(id, message["params"] as JsonObject ?? [])];
+    }
+
+    /// <summary>Its input has ended: it exits.</summary>
+    public void EndOfInput() => Ended = true;
+
+    private string Write(JsonNode id, JsonObject parameters)
+    {
+        var keyPath = parameters["keyPath"]?.GetValue<string>() ?? string.Empty;
+        var value = parameters["value"];
+
+        if (keyPath.Split('.') is not ["mcp_servers", var name, var key])
+        {
+            return Refusal(id, $"The fake app-server writes mcp_servers.<name>.<key> only, not '{keyPath}'.", "configValidationError");
+        }
+
+        var servers = ClientModel.LoadServers(_home);
+
+        if (servers[name] is not JsonObject server)
+        {
+            return Refusal(id, $"Invalid configuration: invalid transport\nin `mcp_servers.{name}`\n", "configValidationError");
+        }
+
+        if (value is not null && !ClientModel.Lacks(_variable).Contains(key) && Invalid(key, value) is { } invalid)
+        {
+            return Refusal(id, $"Invalid configuration: {invalid}\nin `mcp_servers.{name}.{key}`\n", "configValidationError");
+        }
+
+        if (value is null)
+        {
+            _ = server.Remove(key);
+        }
+        else
+        {
+            server[key] = value.DeepClone();
+        }
+
+        ClientModel.SaveServers(_home, servers);
+
+        var managed = ClientModel.Managed(_variable).ContainsKey(key);
+
+        return Result(id, new JsonObject
+        {
+            ["status"] = managed ? "okOverridden" : "ok",
+            ["version"] = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(servers.ToJsonString()))),
+            ["filePath"] = Path.Combine(_home, "config.toml"),
+            ["overriddenMetadata"] = managed ? new JsonObject { ["message"] = "Managed configuration sets this key." } : null,
+        });
+    }
+
+    /// <summary>Why a key does not take a value, in Codex's words, or null when it does.</summary>
+    private static string? Invalid(string key, JsonNode value) => key switch
+    {
+        "default_tools_approval_mode" => value.GetValueKind() is JsonValueKind.String && value.GetValue<string>() is "auto" or "prompt" or "writes" or "approve"
+            ? null
+            : $"unknown variant `{Text(value)}`, expected one of `auto`, `prompt`, `writes`, `approve`",
+        "startup_timeout_sec" or "tool_timeout_sec" => value.GetValueKind() is not JsonValueKind.Number
+            ? $"invalid type: {Text(value)}, expected f64"
+            : value.GetValue<double>() < 0 ? "cannot convert float seconds to Duration: value is negative" : null,
+        "startup_timeout_ms" => value.GetValueKind() is JsonValueKind.Number ? null : $"invalid type: {Text(value)}, expected u64",
+        "enabled" => value.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? null : $"invalid type: {Text(value)}, expected a boolean",
+        _ => null,
+    };
+
+    private static string Text(JsonNode value) =>
+        value.GetValueKind() is JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString();
+
+    private static string Result(JsonNode id, JsonObject result) =>
+        new JsonObject { ["id"] = id.DeepClone(), ["result"] = result }.ToJsonString();
+
+    private static string Refusal(JsonNode id, string message, string? code) =>
+        new JsonObject
+        {
+            ["error"] = new JsonObject
+            {
+                ["code"] = -32600,
+                ["data"] = code is null ? null : new JsonObject { ["config_write_error_code"] = code },
+                ["message"] = message,
+            },
+            ["id"] = id.DeepClone(),
+        }.ToJsonString();
+}

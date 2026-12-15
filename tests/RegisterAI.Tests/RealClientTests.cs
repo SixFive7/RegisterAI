@@ -35,6 +35,87 @@ internal sealed class RealClientTests
     }
 
     /// <summary>
+    /// The real Codex takes the three settings through app-server and prints them in get
+    /// the way the fake models it, and an add of the same name drops them.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem()
+    {
+        var real = await RealClients.RequireAsync();
+
+        using var scratch = Scratch.Create("settings-real");
+        using var fakeScratch = Scratch.Create("settings-fake");
+        var fake = FakeClients.Install(fakeScratch);
+
+        var spokenByReal = await CodexDialect.SettingsHeardAsync(real.Codex, scratch);
+        var spokenByFake = await CodexDialect.SettingsHeardAsync(fake.Codex, fakeScratch);
+
+        await Assert.That(spokenByReal).IsEqualTo(CodexDialect.Expected);
+        await Assert.That(spokenByFake).IsEqualTo(spokenByReal);
+    }
+
+    /// <summary>
+    /// The published executable sets, changes, carries over and clears the three settings
+    /// on the real Codex in scratch homes, and starts no app-server when they already read
+    /// as asked. No app-server it starts begins the plugin sync, whose git would hold the
+    /// executable's output open after it exits. At project scope it writes no setting, and
+    /// nothing but the configuration file is left in the project's .codex folder.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex()
+    {
+        var real = await RealClients.RequireAsync();
+
+        using var scratch = Scratch.Create("settings-e2e");
+        var sandbox = Tool.Sandbox(scratch);
+        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
+        var server = Path.Combine(root, "demo-mcp.exe");
+        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
+        await File.WriteAllTextAsync(server, "a server");
+
+        string[] register(params string[] options) =>
+            ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options, "--", server];
+
+        async Task<(string Action, string Codex, string Ran)> run(params string[] arguments)
+        {
+            var done = await Tool.RunAsync(sandbox, arguments);
+
+            using var document = Tool.Document(done);
+            var result = document.RootElement.GetProperty("results")[0];
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
+            await Assert.That(ResultText.Advice(result, "codex-settings-not-set")).IsNull().Because(done.Output);
+
+            // A status result has no action and no record of what ran.
+            return (
+                result.TryGetProperty("action", out var action) ? action.GetString()! : "status",
+                ResultText.Codex(result.TryGetProperty("after", out var after) ? after : result),
+                result.TryGetProperty("ran", out _) ? ResultText.Ran(result) : "-");
+        }
+
+        await Assert.That(await run(register("--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700")))
+            .IsEqualTo(("added", "approve 60 700", "list add list get app-server get"));
+        await Assert.That(await run(register("--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700")))
+            .IsEqualTo(("none", "approve 60 700", "list get"));
+        await Assert.That(await run(register("--codex-tool-approval", "prompt")))
+            .IsEqualTo(("updated", "prompt 60 700", "list get app-server get"));
+        await Assert.That(await run(register("--replace")))
+            .IsEqualTo(("replaced", "prompt 60 700", "list get remove add list get app-server get"));
+        await Assert.That(await run(register("--codex-startup-timeout", "unset", "--codex-tool-timeout", "unset")))
+            .IsEqualTo(("updated", "prompt - -", "list get app-server get"));
+        await Assert.That(await run(["status", "--name", "demo", "--client", "codex", "--owned-root", root, "--client-exe", "codex=" + real.Codex, "--", server]))
+            .IsEqualTo(("status", "prompt - -", "-"));
+        await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
+
+        await Assert.That(await run(["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", project, "--owned-root", root, "--client-exe", "codex=" + real.Codex, "--", server]))
+            .IsEqualTo(("added", "- - -", "add list get"));
+        await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex"), "*", SearchOption.AllDirectories).Select(Path.GetFileName)))
+            .IsEqualTo("config.toml");
+    }
+
+    /// <summary>
     /// What one pair of clients answers to the commands the fake models, as one line: the
     /// exit code of each, and the words that mark the outcome where the outcome has words.
     /// </summary>

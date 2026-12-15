@@ -13,6 +13,9 @@ namespace RegisterAI.Tests;
 /// </summary>
 internal sealed partial class ContractTests
 {
+    /// <summary>Stands in a row for the row's own scratch folder, which the test puts in its place.</summary>
+    private const string RowScratch = "<row scratch>";
+
     /// <summary>Command lines that are not understood, and the verb each error names.</summary>
     /// <returns>The rows.</returns>
     public static IEnumerable<Func<(string[] Arguments, string? Verb)>> UsageErrors()
@@ -39,6 +42,26 @@ internal sealed partial class ContractTests
         yield return () => (["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--take-over"], "unregister");
         yield return () => (["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--path-folder", @"X:\Demo"], "unregister");
         yield return () => (["status", "--name", "demo", "--path-folder", "relative"], "status");
+
+        // The Codex settings: a word or a whole number of seconds, by register only, for a
+        // run that includes Codex, at --scope user. Each client a row names is an
+        // executable no machine has, so not even a parser that let the row through could
+        // run a client.
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "never", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "Approve", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-startup-timeout", "0", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-startup-timeout", "86401", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "1.5", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "60s", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600", "--codex-tool-timeout", "700", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
+
+        // The project is the row's own scratch folder and both clients are executables no
+        // machine has, so not even a parser that let the row through could register
+        // anything anywhere.
+        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "project", "--project", RowScratch, "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600", "--", "x.exe"], "register");
+        yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve"], "status");
+        yield return () => (["unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600"], "unregister");
         yield return () => (["describe", "--name", "demo"], "describe");
         yield return () => (["license", "--", "x"], "license");
 
@@ -83,7 +106,7 @@ internal sealed partial class ContractTests
     public async Task EveryUsageErrorIsOneJsonDocumentWithExitCode2((string[] Arguments, string? Verb) row)
     {
         using var scratch = Scratch.Create("usage");
-        var run = await Tool.RunAsync(Tool.Sandbox(scratch), row.Arguments);
+        var run = await Tool.RunAsync(Tool.Sandbox(scratch), [.. row.Arguments.Select(argument => argument is RowScratch ? scratch.Folder : argument)]);
 
         await Assert.That(run.ExitCode).IsEqualTo(2);
 
@@ -131,7 +154,9 @@ internal sealed partial class ContractTests
             {
                 var line = OptionLine(option);
 
-                await Assert.That(sections["OPTIONS"]).Contains("  " + line + " ");
+                // An option too long for the column ends its own line.
+                await Assert.That(sections["OPTIONS"].Contains("  " + line + " ", StringComparison.Ordinal) || sections["OPTIONS"].Contains("  " + line + "\n", StringComparison.Ordinal)).IsTrue()
+                    .Because($"help lists '{line}'");
             }
         }
 

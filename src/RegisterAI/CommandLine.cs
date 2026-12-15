@@ -131,6 +131,12 @@ internal sealed record Request
 
     /// <summary>The folder a bare command is found in, named with <c>--path-folder</c>.</summary>
     public string? PathFolder { get; init; }
+
+    /// <summary>
+    /// The Codex settings named with the <c>--codex-</c> options, by Codex's key: the value
+    /// as Codex prints it, or null to remove the key. A setting not named is not here.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> CodexAsked { get; init; } = new Dictionary<string, string?>();
 }
 
 /// <summary>What a command line asks for.</summary>
@@ -179,6 +185,9 @@ internal static partial class CommandLine
         new("--project", "dir", "The folder for --scope project. Required with it; never guessed."),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
+        new("--codex-tool-approval", "mode", "Codex only, --scope user: the entry's default_tools_approval_mode, one of auto, prompt, writes and approve, or unset to remove it. Not given, it is left as it is.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
+        new("--codex-startup-timeout", "seconds|unset", "Codex only, --scope user: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
+        new("--codex-tool-timeout", "seconds|unset", "Codex only, --scope user: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
@@ -207,7 +216,7 @@ internal static partial class CommandLine
             "Make the entry exist and name <command>. Safe to repeat.",
             "--name <server> --client <id> --scope <scope> [options] -- <command> [args...]",
             ["--name", "--client", "--scope"],
-            ["--project", "--owned-root", "--env", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
+            ["--project", "--owned-root", "--env", "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
             Tail.Required,
             [
                 ["register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
@@ -616,6 +625,53 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
+        var asked = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var setting in CodexSetting.All)
+        {
+            if (one(setting.Option) is not { } value)
+            {
+                continue;
+            }
+
+            if (value is CodexSetting.Unset)
+            {
+                asked[setting.Key] = null;
+            }
+            else if (setting.Kind is SettingKind.Word)
+            {
+                if (!setting.Words.Contains(value))
+                {
+                    return Usage(spec, $"{setting.Option} '{value}' is not one of {string.Join(", ", setting.Words)} or {CodexSetting.Unset}.");
+                }
+
+                asked[setting.Key] = value;
+            }
+            else if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var whole) && whole is >= 1 and <= CodexSetting.MaximumSeconds)
+            {
+                asked[setting.Key] = whole.ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                return Usage(spec, $"{setting.Option} '{value}' is not a whole number of seconds from 1 to {CodexSetting.MaximumSeconds}, or {CodexSetting.Unset}.");
+            }
+        }
+
+        if (CodexSetting.All.FirstOrDefault(setting => given.ContainsKey(setting.Option)) is { } codexOption)
+        {
+            if (!clients.Contains(ClientId.Codex))
+            {
+                return Usage(spec, $"{codexOption.Option} sets a Codex setting, and --client names only Claude Code. Add --client codex, or leave {codexOption.Option} out.");
+            }
+
+            // Codex's app-server keeps state files in the home it is started with, and at
+            // project scope that home is the project's own .codex folder.
+            if (scope is Scope.Project)
+            {
+                return Usage(spec, $"{codexOption.Option} is for --scope user. Codex's settings are written through 'codex app-server', which at --scope project would put Codex's own state files into the project's .codex folder.");
+            }
+        }
+
         string? pathFolder = null;
 
         if (one("--path-folder") is { } named)
@@ -672,6 +728,7 @@ internal static partial class CommandLine
                 Command = tail.Count > 0 ? tail[0] : null,
                 Arguments = [.. tail.Skip(1)],
                 PathFolder = pathFolder,
+                CodexAsked = asked,
             },
             spec);
     }

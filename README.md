@@ -3,9 +3,10 @@
 RegisterAI adds a local MCP server to Claude Code and Codex from the command line, and
 takes it out again. It is one small executable for Windows x64.
 
-It makes every change through the client's own `mcp add` and `mcp remove` commands, and
-never edits a client's configuration file itself. After each change it reads the entry
-back, and it answers with one JSON document: what it found, what it did, and what a
+It makes every change through the client's own interface, and never edits a client's
+configuration file itself: an entry through `mcp add` and `mcp remove`, and three
+settings of a Codex entry through Codex's own app-server. After each change it reads the
+entry back, and it answers with one JSON document: what it found, what it did, and what a
 person still has to do. It never prompts and never reads from stdin, so an installer or
 an agent can run it unattended.
 
@@ -70,7 +71,7 @@ second time changes nothing, because the entry is already right.
 | Command | What it does | What it writes |
 |---|---|---|
 | `status` | Reports, per client, whether the server is registered and whose entry it is. | Nothing. |
-| `register` | Makes the entry exist and name your command. | The client's MCP entry. |
+| `register` | Makes the entry exist and name your command, with the Codex settings you ask for. | The client's MCP entry, and the settings of a Codex entry. |
 | `unregister` | Removes the entry, but only if it is yours. | The client's MCP entry. |
 | `path add` | Puts a folder on the user PATH. | The user PATH. |
 | `path remove` | Takes a folder off the user PATH. | The user PATH. |
@@ -126,8 +127,28 @@ registerai register --name demo --client claude-code --scope project --project '
 registerai register --name demo --client codex --scope user --env 'DEMO_HOME=C:\Apps\Demo' --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe' --stdio
 ```
 
+For a Codex entry at user scope, `register` also sets three of the entry's settings:
+`--codex-tool-approval` sets `default_tools_approval_mode`, and `--codex-startup-timeout`
+and `--codex-tool-timeout` set `startup_timeout_sec` and `tool_timeout_sec`. `unset`
+removes a setting, and an option you leave out leaves its setting as it is.
+
+```powershell
+registerai register --name demo --client codex --scope user --owned-root 'C:\Apps\Demo' --codex-tool-approval approve --codex-tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
+```
+
+RegisterAI reads the settings first and writes only those that differ, in one
+conversation with `codex app-server`, the interface Codex's own apps change its
+configuration through. A setting counts only once `codex mcp get` prints it back, and an
+entry that was kept but had a setting written is reported as `updated`. When `register`
+writes your own entry again, with `--replace` or for a new command, the settings it had
+are written back too, because `codex mcp add` writes the entry without them; an entry
+taken over with `--take-over` passes none on. A setting Codex does not take leaves the
+entry registered and the exit code as it was, and the advice `codex-settings-not-set`
+names the setting, what it reads and why.
+
 The full table of states and what each verb does about them is in
-[docs/contract.md](docs/contract.md#the-state-by-verb-table).
+[docs/contract.md](docs/contract.md#the-state-by-verb-table), and the rules for the Codex
+settings are in [docs/contract.md](docs/contract.md#codex-settings).
 
 ### unregister
 
@@ -194,6 +215,9 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--project <dir>` | status, register, unregister | The folder for `--scope project`: a full path to a folder that exists. It is never guessed. |
 | `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
 | `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
+| `--codex-tool-approval <mode>` | register | Codex only, at `--scope user`: the entry's `default_tools_approval_mode`, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. Left out, the setting stays as it is. |
+| `--codex-startup-timeout <seconds\|unset>` | register | Codex only, at `--scope user`: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
+| `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
 | `--dry-run` | register, unregister, path add, path remove | Decide and report, and change nothing. |
@@ -213,6 +237,11 @@ takes.
 | Codex | user | `codex mcp add <name>` | `codex mcp list --json` |
 | Codex | project | the same with `CODEX_HOME` set to `<project>\.codex` | `codex mcp list --json`, with the same variable |
 
+The settings of a Codex entry are written with `codex -c features.plugins=false
+app-server` and read with `codex -c mcp_servers.<name>.enabled=true mcp get <name>`, at
+user scope only: at project scope the app-server would put its own state files into the
+project's `.codex` folder.
+
 Claude Code keeps its user entries in `.config.json` in its configuration folder
 (`%CLAUDE_CONFIG_DIR%`, else `%USERPROFILE%\.claude`) when that file exists, and
 RegisterAI reads them there.
@@ -228,9 +257,12 @@ the version it was last measured at.
 ## Whose entry it is
 
 RegisterAI changes an entry only when it is yours, unless `register` is given
-`--take-over`. An entry is yours when it names exactly your command, case aside, or when
-its command resolves to a file under one of your `--owned-root` folders. Every other
-entry is someone else's.
+`--take-over`. An entry is yours when it names your command, or when its command
+resolves to a file under one of your `--owned-root` folders. Every other entry is
+someone else's. An entry names your command when it is the same text, case aside, or
+the same full path spelled another way: with forward slashes, a doubled separator, `.`
+or `..`, or an 8.3 short name. A link or a junction that reaches the same file does not
+count, because it can be pointed elsewhere later.
 
 To resolve a command, RegisterAI follows each client's own rules. Claude Code expands
 `${NAME}` and `${NAME:-default}`, so RegisterAI does the same for its entries; Codex
@@ -285,6 +317,7 @@ This is `status` for one client, with an entry that is yours:
       "args": [],
       "env": [],
       "resolvesTo": "C:\\Apps\\Demo\\demo-mcp.exe",
+      "codex": null,
       "advice": [],
       "error": null
     }
@@ -305,6 +338,13 @@ For `register` and `unregister`, each result carries the entry `before` and `aft
 `said`, and the `manual` PowerShell line that makes the same change by hand. `describe`
 prints the schema of every document.
 
+A `status` result, and the entry `before` and `after` in every other result, also carry
+`codex`: the three settings of your own Codex entry as `codex mcp get` printed them, as
+`toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
+`error`, which says why they could not be read. `codex` is null for Claude Code, for an
+entry that is not yours, where there is no entry, for `unregister`, and after a write
+that failed.
+
 Each result's `advice` lists what a person still has to do:
 
 | Code | When |
@@ -314,6 +354,7 @@ Each result's `advice` lists what a person still has to do:
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-trust-project` | After writing a Codex project entry: Codex reads it only in a project it trusts. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
+| `codex-settings-not-set` | A Codex setting asked for, or carried over from your old entry, does not read back as asked. It names each setting, what it reads and why. The entry stays registered and the exit code does not change. |
 | `path-missing` | An entry names a bare command and the folder it needs is not on the PATH a new program gets. With `--path-folder`, the advice carries the `registerai path add` line for it. |
 
 ## Exit codes
@@ -328,7 +369,9 @@ Each result's `advice` lists what a person still has to do:
 | 5 | The client was not found. With `--client all`, only when neither client was found. |
 
 With more than one client, the exit code is the first of 1, 4, 3, 5 and 0 that applies.
-A dry run of `register` or `unregister` returns 0, 3, 4 or 5 and never 1. `path add` and
+A dry run of `register` or `unregister` returns 0, 3, 4 or 5 and never 1. A Codex
+setting that could not be set does not change the exit code; `codex-settings-not-set`
+reports it. `path add` and
 `path remove` return 0, 2, or 1 when the PATH could not be read, written or confirmed.
 
 ## What it changes, and what it never touches
@@ -336,13 +379,16 @@ A dry run of `register` or `unregister` returns 0, 3, 4 or 5 and never 1. `path 
 RegisterAI changes these, and nothing else:
 
 - **A client's MCP entries**, only through that client's own `mcp add` and `mcp remove`.
+- **The settings of a Codex entry**, at user scope, only through `codex app-server`, and
+  only those you ask for or that your own old entry had.
 - **The user PATH**, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
   `path remove`.
 - **A project's `.codex` folder.** Codex refuses a configuration folder that does not
   exist, so before writing a Codex entry at project scope RegisterAI creates
   `<project>\.codex` when it is missing, and removes it again if the write fails and the
   folder is still empty. After each Codex run in a project it also removes the empty
-  `tmp\arg0` and `tmp` folders Codex leaves there, only while they are empty.
+  `tmp\arg0`, `tmp\arg0-windows` and `tmp` folders Codex leaves there, only while they
+  are empty.
 
 It never:
 
@@ -350,7 +396,8 @@ It never:
 - changes an entry that is not yours, unless you pass `register --take-over`;
 - changes the PATH as a side effect of another command, or touches the machine PATH,
   which it only reads;
-- prompts or reads stdin (a client it runs gets end of input at once);
+- prompts or reads stdin (a client it runs gets end of input at once, and
+  `codex app-server` gets RegisterAI's requests and then end of input);
 - makes a network call of its own;
 - needs administrator rights;
 - keeps files, settings or registry values of its own.
@@ -367,6 +414,8 @@ ran them yourself.
 - Show the `manual` line when a change fails: it is the PowerShell line that makes the
   same change by hand.
 - `--timeout` bounds the whole run; the default is 30 seconds.
+- When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
+  setting Codex does not take does not fail the run.
 - Use `--take-over` only when a person has just asked to replace an entry that is not
   yours.
 

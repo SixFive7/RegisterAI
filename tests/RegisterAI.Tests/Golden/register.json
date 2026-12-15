@@ -28,7 +28,8 @@
         "command": null,
         "args": [],
         "env": [],
-        "resolvesTo": null
+        "resolvesTo": null,
+        "codex": null
       },
       "action": "added",
       "after": {
@@ -40,7 +41,8 @@
         "env": [
           "DEMO_HOME"
         ],
-        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe"
+        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "codex": null
       },
       "ran": [
         {
@@ -83,7 +85,8 @@
         "command": null,
         "args": [],
         "env": [],
-        "resolvesTo": null
+        "resolvesTo": null,
+        "codex": null
       },
       "action": "added",
       "after": {
@@ -95,7 +98,13 @@
         "env": [
           "DEMO_HOME"
         ],
-        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe"
+        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "codex": {
+          "toolApproval": null,
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
       },
       "ran": [
         {
@@ -129,6 +138,18 @@
             "mcp",
             "list",
             "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\clients\\codex.exe",
+            "-c",
+            "mcp_servers.demo.enabled=true",
+            "mcp",
+            "get",
+            "demo"
           ],
           "exitCode": 0,
           "timedOut": false

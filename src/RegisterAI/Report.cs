@@ -247,6 +247,45 @@ internal static class Report
         writer.WriteStrings("args", entry.Arguments);
         writer.WriteStrings("env", entry.EnvironmentNames);
         writer.WriteNullableString("resolvesTo", entry.ResolvesTo);
+        WriteCodex(writer, entry.Codex);
+    }
+
+    /// <summary>
+    /// The settings of the caller's own Codex entry: each value as a word or a number of
+    /// seconds, null where the key is not set or the settings could not be read, and why
+    /// they could not be. Null as a whole where they were not read: for Claude Code, a
+    /// foreign entry, no entry, unregister, and after a write that failed.
+    /// </summary>
+    private static void WriteCodex(Utf8JsonWriter writer, CodexSettings? settings)
+    {
+        if (settings is null)
+        {
+            writer.WriteNull("codex");
+            return;
+        }
+
+        writer.WriteStartObject("codex");
+
+        foreach (var setting in CodexSetting.All)
+        {
+            var value = settings.Error is null ? settings[setting] : null;
+
+            if (value is null)
+            {
+                writer.WriteNull(setting.Member);
+            }
+            else if (setting.Kind is SettingKind.Seconds)
+            {
+                writer.WriteNumber(setting.Member, CodexSetting.Seconds(value) ?? 0);
+            }
+            else
+            {
+                writer.WriteString(setting.Member, value);
+            }
+        }
+
+        writer.WriteNullableString("error", settings.Error);
+        writer.WriteEndObject();
     }
 
     /// <summary>A verb's word.</summary>

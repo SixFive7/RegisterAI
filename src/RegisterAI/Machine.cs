@@ -33,6 +33,9 @@ internal sealed class Machine
     /// <summary>Runs a client.</summary>
     public required IRunner Runner { get; init; }
 
+    /// <summary>Starts a client that is talked to over its standard input and output: <c>codex app-server</c>.</summary>
+    public required IConverser Converser { get; init; }
+
     /// <summary>
     /// The user PATH that <c>path add</c> and <c>path remove</c> change and status reads.
     /// Only <see cref="Real"/> hands out the real one.
@@ -49,6 +52,7 @@ internal sealed class Machine
         AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         NewProgramPath = RegistryPath,
         Runner = new ProcessRunner(),
+        Converser = new ProcessConverser(),
         UserPath = RegistryUserPathStore.User,
     };
 

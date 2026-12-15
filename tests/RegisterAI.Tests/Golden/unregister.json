@@ -28,7 +28,8 @@
         "env": [
           "DEMO_HOME"
         ],
-        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe"
+        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "codex": null
       },
       "action": "removed",
       "after": {
@@ -36,7 +37,8 @@
         "command": null,
         "args": [],
         "env": [],
-        "resolvesTo": null
+        "resolvesTo": null,
+        "codex": null
       },
       "ran": [
         {
@@ -78,7 +80,8 @@
         "env": [
           "DEMO_HOME"
         ],
-        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe"
+        "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "codex": null
       },
       "action": "removed",
       "after": {
@@ -86,7 +89,8 @@
         "command": null,
         "args": [],
         "env": [],
-        "resolvesTo": null
+        "resolvesTo": null,
+        "codex": null
       },
       "ran": [
         {
