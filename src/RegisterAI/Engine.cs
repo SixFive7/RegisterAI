@@ -649,10 +649,20 @@ internal static class Engine
 
         /// <summary>
         /// Writes one of Claude Code's settings files with the time that is left: the one
-        /// place every settings write of a run goes through.
+        /// place every settings write of a run goes through. It is started only with what a
+        /// client command that writes needs, because a write cut off half way leaves Claude
+        /// Code's lock folder behind as well; too late, it is not started, and the reason is
+        /// the problem an advice names.
         /// </summary>
-        private Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool locked) =>
-            SettingsFile.WriteAsync(file, plan, Left, locked);
+        private async Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool locked)
+        {
+            var left = Left;
+            var needed = Needed(1);
+
+            return left < needed
+                ? new Wrote(false, TooLate($"writing '{file}'", needed, left))
+                : await SettingsFile.WriteAsync(file, plan, left, locked).ConfigureAwait(false);
+        }
 
         /// <summary>
         /// Takes out what register wrote once the entry is gone, so that no later server of

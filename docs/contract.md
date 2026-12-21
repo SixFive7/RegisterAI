@@ -212,7 +212,12 @@ each setting that is gone. A read starts while anything is left.
 A write that is not started for this fails with the exit code 1 and changes nothing. Its
 command stands in `ran` with no exit code, and the error says how much was left, how much
 is needed and that a larger `--timeout` gives it. For the Codex settings the entry stays
-as it is, and `codex-settings-not-set` says the same. The 3 s are above every whole write
+as it is, and `codex-settings-not-set` says the same. Claude Code's settings files are
+written under the same rule, because a write of `settings.json` cut off in the middle
+leaves Claude Code's lock folder behind: too late for one, the entry stays registered,
+that file is not written, and `claude-settings-not-set` says what was left and what is
+needed. At Codex's project scope the copy is put back with the time left after the
+conversation, which was started with what it needs. The 3 s are above every whole write
 measured on an idle machine and below what one took on a busy one; see
 [the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests` holds
 both sides of each limit, with a clock that stands still.

@@ -382,6 +382,83 @@ internal sealed class ClaudeApprovalTests
 
     private static string[] List(string rules) => rules.Split(',', StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>
+    /// Claude Code's settings files are written only with the time a write needs, as a
+    /// client command is: 3 s, or half of --timeout when that is less. Too late, the entry
+    /// is registered all the same with exit code 0, neither file is written, and the
+    /// advice says what was left and what is needed, at both scopes and for unregister.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("user")]
+    [Arguments("project")]
+    public async Task TheSettingsFilesAreWrittenOnlyWithTheTimeAWriteNeeds(string scope)
+    {
+        async Task<(EngineResult Run, bool Rule, bool Answer)> run(double left, string verb)
+        {
+            var clock = new StoppedClock();
+            using var bench = Bench.Create("claude-time");
+            var settings = ClaudeSettings.UserFile(bench.Machine);
+            var local = ClaudeSettings.LocalFile(bench.Project);
+
+            if (verb is "remove")
+            {
+                _ = await bench.RunAsync(Register(bench, scope));
+            }
+
+            bench.Clock = clock;
+            Spend(bench, clock, verb, 30 - left);
+
+            var result = await bench.RunAsync(verb is "remove" ? Unregister(bench, scope) : Register(bench, scope));
+
+            return (
+                result,
+                File.Exists(settings) && (await File.ReadAllTextAsync(settings)).Contains("mcp__demo__*", StringComparison.Ordinal),
+                File.Exists(local) && (await File.ReadAllTextAsync(local)).Contains("\"demo\"", StringComparison.Ordinal));
+        }
+
+        var (enough, rule, answer) = await run(3, "add");
+
+        await Assert.That(enough.Results[0].After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(rule).IsTrue();
+        await Assert.That(answer).IsEqualTo(scope is "project");
+
+        var (late, noRule, noAnswer) = await run(2.99, "add");
+
+        await Assert.That(late.ExitCode).IsEqualTo(0);
+        await Assert.That(late.Results[0].Action).IsEqualTo(Change.Added);
+        await Assert.That(late.Results[0].Error).IsNull();
+        await Assert.That(noRule || noAnswer).IsFalse();
+        await Assert.That(late.Results[0].Advice.Single(item => item.Code == NotSet).Text).Contains(
+            "needs 3 s, and 2.9 s of the run's --timeout of 30 s was left");
+
+        var (gone, kept, keptAnswer) = await run(2.99, "remove");
+
+        await Assert.That(gone.ExitCode).IsEqualTo(0);
+        await Assert.That(gone.Results[0].Action).IsEqualTo(Change.Removed);
+        await Assert.That(kept).IsTrue();
+        await Assert.That(keptAnswer).IsEqualTo(scope is "project");
+        await Assert.That(gone.Results[0].Advice.Any(item => item.Code == NotSet && item.Text.Contains("needs 3 s, and 2.9 s of the run's --timeout of 30 s was left", StringComparison.Ordinal))).IsTrue();
+    }
+
+    /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>
+    private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds)
+    {
+        var spent = false;
+
+        bench.Runner.Answer = _ =>
+        {
+            if (!spent && bench.Runner.Verbs[^1] == verb)
+            {
+                spent = true;
+                clock.Pass(seconds);
+            }
+
+            return null;
+        };
+    }
+
     private static string[] Register(Bench bench, string scope, params string[] options) =>
         ["register", "--name", "demo", "--client", "claude-code", .. Where(bench, scope), "--owned-root", bench.Root, .. options, "--", bench.Server];
 
