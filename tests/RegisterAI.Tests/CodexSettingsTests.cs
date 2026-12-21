@@ -590,7 +590,11 @@ internal sealed class CodexSettingsTests
 
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var result = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700", "--timeout", "3"));
+        // A talk starts only while what a write needs is left: 3 s of a --timeout of 10, so
+        // the calls before it may take 7 s, where of a --timeout of 3 they may take 1.5 s.
+        // The silent app-server is stopped when the budget is spent, so its arm takes the
+        // whole 10 s; the others end at once.
+        var result = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700", "--timeout", "10"));
         var codex = result.Results[0];
         var appServer = codex.Ran.Single(ran => ran.Argv[^1] is "app-server");
 

@@ -136,16 +136,21 @@ internal sealed class EndToEndTests
             await Assert.That(ResultText.Ran(result)).IsEqualTo("list get");
         }
 
-        foreach (var (mode, why) in new[]
+        // A talk starts only while what a write needs is left: 3 s of a --timeout of 10, or
+        // of the default 30. On a loaded machine on 2026-12-21 the list and the get before
+        // it left 1.2 s of a --timeout of 3, where 1.5 s was needed. The silent app-server is
+        // stopped when the budget is spent, so its arm takes its whole --timeout; the absent
+        // one exits at once and keeps the default.
+        foreach (var (mode, timeout, why) in new (string, string[], string)[]
         {
-            ("silent", "tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped"),
-            ("absent", "tool_timeout_sec asked 800, reads 700: 'codex app-server' exited 1"),
+            ("silent", ["--timeout", "10"], "tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped"),
+            ("absent", [], "tool_timeout_sec asked 800, reads 700: 'codex app-server' exited 1"),
         })
         {
             sandbox["FAKECLIENT_APPSERVER"] = mode;
 
             var clock = Stopwatch.StartNew();
-            var run = await Tool.RunAsync(sandbox, register("--codex-tool-timeout", "800", "--timeout", "3"));
+            var run = await Tool.RunAsync(sandbox, register(["--codex-tool-timeout", "800", .. timeout]));
             clock.Stop();
 
             using var document = Tool.Document(run);
