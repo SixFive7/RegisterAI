@@ -344,13 +344,13 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// A register for Claude Code takes the option at both scopes, and this version sets
-    /// nothing with it there: no error, no advice, no other command, and the entry's
-    /// approval reported as not known.
+    /// A register for Claude Code takes the option at both scopes and sets Claude Code's
+    /// approval with it, in the user's settings.json: approve writes the rule and unset takes
+    /// it out, with no error, no app-server, and no advice beyond the usual.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task ForClaudeCodeTheGeneralOptionIsTakenAndSetsNothingInThisVersion()
+    public async Task ForClaudeCodeTheGeneralOptionSetsTheApprovalAtBothScopes()
     {
         using var bench = Bench.Create("generalclaude");
 
@@ -367,7 +367,8 @@ internal sealed class CodexSettingsTests
 
                 await Assert.That(run.ExitCode).IsEqualTo(0);
                 await Assert.That(result.Action).IsEqualTo(mode is "approve" ? Change.Added : Change.Replaced);
-                await Assert.That(result.After.ToolApproval).IsNull();
+                await Assert.That(result.After.ToolApproval).IsEqualTo(mode is "approve" ? "approve" : "none");
+                await Assert.That((await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*", StringComparison.Ordinal)).IsEqualTo(mode is "approve");
                 await Assert.That(result.Error).IsNull();
                 await Assert.That(result.Advice.Select(item => item.Code)).IsEquivalentTo(usual);
                 await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");

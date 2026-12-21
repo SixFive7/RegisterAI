@@ -121,7 +121,8 @@ internal sealed class RealClientTests
     /// written by default where the entry has none, left where it has a word, written over
     /// one when asked, taken away by the general unset only where it is approve and kept
     /// across a rewrite where it is not, the option for Codex alone deciding when both are
-    /// given, and a call for Claude Code alone taking the option and changing nothing.
+    /// given, and a call for Claude Code writing the rule into the user's settings.json,
+    /// which the real Claude Code keeps when it next writes that file itself.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -176,8 +177,36 @@ internal sealed class RealClientTests
 
             await Assert.That(claude.ExitCode).IsEqualTo(0).Because(claude.Output);
             await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
-            await Assert.That(result.GetProperty("after").GetProperty("toolApproval").ValueKind).IsEqualTo(JsonValueKind.Null);
+            await Assert.That(result.GetProperty("after").GetProperty("toolApproval").GetString()).IsEqualTo("approve");
             await Assert.That(string.Join(' ', result.GetProperty("advice").EnumerateArray().Select(advice => advice.GetProperty("code").GetString()))).IsEqualTo("claude-restart-session");
+        }
+
+        // The real Claude Code writes the file as well while it adds the entry, moving its own
+        // settings into it, so what is held is the rule beside whatever that put there.
+        var settings = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, "settings.json");
+        var written = await File.ReadAllTextAsync(settings);
+
+        using (var document = JsonDocument.Parse(written))
+        {
+            await Assert.That(string.Join(' ', document.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(rule => rule.GetString()))).IsEqualTo("mcp__demo__*").Because(written);
+        }
+
+        // Claude Code writes the file itself next, with a local plugin marketplace, which
+        // asks nothing of the network, and keeps the rule.
+        var market = Directory.CreateDirectory(scratch.In("market", ".claude-plugin")).Parent!.FullName;
+        await File.WriteAllTextAsync(Path.Combine(market, ".claude-plugin", "marketplace.json"), "{\"name\":\"localmarket\",\"owner\":{\"name\":\"Demo\"},\"plugins\":[]}");
+        var marketplace = await Child.RunAsync(real.Claude, ["plugin", "marketplace", "add", market], TimeSpan.FromSeconds(60), scratch.Folder, sandbox);
+        var rewritten = await File.ReadAllTextAsync(settings);
+
+        await Assert.That(marketplace.ExitCode).IsEqualTo(0).Because(marketplace.Output + marketplace.Error);
+        await Assert.That(rewritten).Contains("extraKnownMarketplaces");
+        await Assert.That(rewritten).Contains("\"mcp__demo__*\"");
+
+        var status = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", root, "--client-exe", "claude-code=" + real.Claude, "--", server]);
+
+        using (var document = Tool.Document(status))
+        {
+            await Assert.That(document.RootElement.GetProperty("results")[0].GetProperty("toolApproval").GetString()).IsEqualTo("approve").Because(status.Output);
         }
 
         await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);

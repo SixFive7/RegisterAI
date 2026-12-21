@@ -273,8 +273,9 @@ runs the real Codex through them.
   other word for the reason above, and writes no default in that run. An entry without the
   line looks the same as one that never had it, so a caller that wants Codex to ask passes
   `unset` on every call. Every register takes the option, for any client and either scope,
-  so a caller can hand the same option to every call; this version changes nothing with it
-  for Claude Code or at project scope. `--codex-tool-approval` says exactly what the
+  so a caller can hand the same option to every call; this version sets it for Claude Code
+  at both scopes, as [Claude Code's approval](#claude-codes-approval) says, and changes
+  nothing with it for Codex at project scope. `--codex-tool-approval` says exactly what the
   Codex entry holds, and goes before `--tool-approval`.
 - **Carried over from the caller's own entry.** `codex mcp add` writes a fresh table, so
   a rewrite of the caller's own entry writes back every setting the old one had that the
@@ -302,12 +303,73 @@ runs the real Codex through them.
   Codex took the write and does not print it back, which is how a Codex that does not
   know the key answers.
 
+## Claude Code's approval
+
+`register` approves the tools of the caller's own Claude Code server with one rule,
+`mcp__<name>__*`, in `permissions.allow` of the user's `settings.json`, at both scopes.
+`ClaudeApprovalTests` holds these rules against the client model, and `JsonTextTests` and
+`SettingsFileTests` hold the edit and the write.
+
+- **The user's file, and no other.** The file is `settings.json` in the folder
+  `CLAUDE_CONFIG_DIR` names when it is set, else in `%USERPROFILE%\.claude`. A rule there
+  covers a server of that name in every scope and every project of that person. A
+  project's `.claude\settings.json` is shared with everyone who works in the repository,
+  so no approval is written there.
+- **Edited as text, because Claude Code has no command for it.** Neither `claude mcp add`
+  nor `add-json` takes an approval, and no `claude` command writes a permission rule. A
+  JSON reader that gives byte offsets finds the place, and that one element is inserted or
+  taken out, so the order, the indentation, the line ends and a byte order mark stay.
+  `permissions` and `allow` are made where they are missing, in the file's own
+  indentation, and a file that does not exist is made in Claude Code's own style. A file
+  that is not strict JSON, which is how Claude Code reads it, or whose `permissions` or a
+  list in it is of another kind, is left alone with the advice `claude-settings-not-set`.
+  Claude Code's own writes of the file rewrite all of it with two spaces and line feeds,
+  so the file's own style lasts until Claude Code next writes it.
+- **One step, under Claude Code's lock.** Claude Code makes a folder `settings.json.lock`
+  beside the file while it writes it. RegisterAI takes that folder, waits up to two
+  seconds for one somebody holds, takes over one older than ten seconds, and writes without
+  it once the wait is over, as Claude Code itself does. It reads the file again just
+  before it replaces it and starts over when it moved, at most five times; it writes a
+  temporary file beside the file, renames it over the file, through a link when the file is
+  one, and reads the result back before it counts. A rename breaks a hard link to the
+  file, as Claude Code's own write does.
+- **One word for the approval.** `toolApproval` for Claude Code is read from that file:
+  `deny` when a deny rule covers the whole server, else `ask` when an ask rule does, else
+  `approve` when an allow rule approves the whole server, else `none`. That is the order in
+  which Claude Code weighs them. A deny or ask rule covers the server as `*`, `mcp__*`,
+  `mcp__<name>` or `mcp__<name>__*`, and as `mcp__<part>` or `mcp__<part>__*` for a part
+  of the name that ends at `__`, which Claude Code's documentation says such a rule also
+  covers. An allow rule approves it as `mcp__<name>__*`, and as `mcp__<name>` for a name
+  without `__` that does not end in `_`. Rules in other files, a project's or a managed
+  one, are not read, so `toolApproval` says what the user's file says.
+- **Approved where the file says nothing.** Without `--tool-approval`, register adds the
+  rule only where the word is `none`, because any other word is somebody's choice.
+  `approve` adds it whatever the word is and takes out the server's own ask rules,
+  `mcp__<name>` and `mcp__<name>__*`. `unset` takes out every allow rule that approves the
+  whole server, in both forms, and writes none in that run. A deny rule, a rule for one
+  tool and a rule that covers other servers as well, such as `mcp__*`, are a person's and
+  stay; the advice says when one of them wins.
+- **Picked up by a running session.** An open Claude Code session reads the change on its
+  next turn, so a kept entry whose rule was written is `updated`, and gets no advice to
+  restart a session.
+- **Taken out by unregister.** Unregister takes `mcp__<name>__*` out, also when it found
+  no entry to remove, so that no later server of that name is approved in advance. The rule
+  stays while Claude Code's user file still holds an entry of the name, at user scope or at
+  local scope in any project, because that entry uses it. An entry in another project's
+  `.mcp.json` cannot be seen from here: its tools ask again until a register there writes
+  the rule back. A rule a person wrote as `mcp__<name>` stays.
+- **What still asks.** An ask or deny rule wins over the approval in every file Claude
+  Code reads, a project's included. A tool its server marks
+  `anthropic/requiresUserInteraction` always asks, and `allowManagedPermissionRulesOnly`
+  in managed settings makes the rule void. RegisterAI reads none of these.
+
 ## Advice
 
 | Code | When |
 |---|---|
 | `claude-restart-session` | After any change to a Claude Code entry. |
 | `claude-approve-project` | After writing a Claude Code project entry. |
+| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` could not be read or written, or a rule a person wrote there wins over it; it says which. Also when unregister could not take the rule out. |
 | `codex-new-thread` | After any change to a Codex entry. |
 | `codex-trust-project` | After writing a Codex project entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |

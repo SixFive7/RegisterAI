@@ -23,6 +23,18 @@ Fixes ship in a new release. Only the newest release receives them.
   where the entry has no approval mode, which lets Codex run the server's tools without
   asking; a mode the entry has stays, and `--tool-approval unset` writes none. A foreign
   entry taken over passes none of its settings on.
+- In the user's own Claude Code `settings.json`, the rule `mcp__<name>__*` in
+  `permissions.allow`, which lets Claude Code run every tool of a server of that name
+  without asking. `register` adds it where the file says nothing about the server,
+  `--tool-approval approve` adds it over the server's own `ask` rules, and
+  `--tool-approval unset` and `unregister` take it out. A `deny` rule, a rule for one tool
+  and a rule that covers other servers as well stay. No other byte of the file changes.
+  The rule names the server, not its program: it holds for a server of that name in every
+  scope and every project of that person, one a project's `.mcp.json` defines included.
+  In an interactive session Claude Code asks each person once whether to use a project's
+  server; a `claude -p` run started a project's servers without that question, measured
+  on 2026-12-21 at Claude Code 2.1.353, so there the rule alone decides whether a tool
+  asks.
 - The user PATH, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
   `path remove`.
 - A project's `.codex` folder. Before writing a Codex entry at project scope, RegisterAI

@@ -89,8 +89,10 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 
 /// <summary>
 /// Reads each client's entry, decides, runs the client's own command, reads the entry
-/// back, and reports. It never edits a client's file and never touches an entry that
-/// is not the caller's own.
+/// back, and reports. It writes an entry only through the client's own command and never
+/// touches an entry that is not the caller's own. The one file it edits itself is Claude
+/// Code's settings.json, for the approval of the caller's own server's tools, because
+/// Claude Code has no command that writes a permission rule.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -230,6 +232,7 @@ internal static class Engine
     private sealed class ClientRun(ClientId client, Request request, Machine machine, long started)
     {
         private const string SettingsNotSet = "codex-settings-not-set";
+        private const string ClaudeNotSet = "claude-settings-not-set";
 
         /// <summary>
         /// What a client command that writes needs left before it is started, 3 s, or half
@@ -247,6 +250,7 @@ internal static class Engine
         private readonly List<string> _said = [];
         private readonly string? _clientPath = ClientRules.Locate(client, request, machine);
         private readonly string _config = ClientRules.ConfigFile(client, request.Scope, request.Project, machine);
+        private readonly string _settings = ClaudeSettings.UserFile(machine);
 
         /// <summary>What is left of the run's budget.</summary>
         private TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
@@ -259,7 +263,7 @@ internal static class Engine
             var (reading, unknown) = await ReadAsync().ConfigureAwait(false);
             var before = View(reading, unknown);
 
-            before = Holding(before, await ReadSettingsAsync(before).ConfigureAwait(false));
+            before = Approved(Holding(before, await ReadSettingsAsync(before).ConfigureAwait(false)));
 
             if (request.Verb is Verb.Status)
             {
@@ -317,6 +321,16 @@ internal static class Engine
         /// </summary>
         private async Task<ClientResult> SettleAsync(ClientResult result)
         {
+            if (client is ClientId.ClaudeCode)
+            {
+                return request.Verb switch
+                {
+                    Verb.Register => await ApproveClaudeAsync(result).ConfigureAwait(false),
+                    Verb.Unregister => await ForgetClaudeAsync(result).ConfigureAwait(false),
+                    _ => result,
+                };
+            }
+
             if (request.Verb is not Verb.Register || client is not ClientId.Codex || result.Action is not (Change.None or Change.Added or Change.Replaced))
             {
                 return result;
@@ -515,6 +529,150 @@ internal static class Engine
                 ? settings[CodexSetting.Approval] ?? ApprovalWords.None
                 : null,
         };
+
+        /// <summary>
+        /// The caller's own Claude Code entry with how its tools are approved, read from the
+        /// user's settings.json, which holds the approval for every scope. A foreign entry's
+        /// approval is not the caller's to report, and unregister reports none.
+        /// </summary>
+        private EntryView Approved(EntryView view) =>
+            client is ClientId.ClaudeCode && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
+                ? view with { ToolApproval = ClaudeSettings.Read(_settings, request.Name).Word }
+                : view;
+
+        /// <summary>
+        /// Makes Claude Code approve the tools of the caller's own server as asked: the rule
+        /// <c>mcp__&lt;name&gt;__*</c> in the user's settings.json, added where the file says
+        /// nothing about the server, over a word of its own with <c>--tool-approval approve</c>,
+        /// and taken out with <c>unset</c>. The file is edited as text, under Claude Code's own
+        /// lock, and read back before it counts. A running session picks the rule up on its
+        /// next turn, so a kept entry whose rule was written is updated and needs no restart.
+        /// </summary>
+        private async Task<ClientResult> ApproveClaudeAsync(ClientResult result)
+        {
+            if (result.Action is not (Change.None or Change.Added or Change.Replaced) || result.After.State is not (State.Ours or State.OursStale))
+            {
+                return result;
+            }
+
+            var plan = ClaudeSettings.Register(request.ToolApproval, _settings, request.Name);
+            ClaudeApproval read;
+            bool written;
+            string? failed;
+
+            if (request.DryRun)
+            {
+                Planned planned;
+
+                try
+                {
+                    var current = SettingsFile.Read(_settings);
+
+                    planned = plan(current);
+                    read = planned.Problem is { } refused ? new ClaudeApproval(null, refused) : ClaudeSettings.Of(planned.Bytes ?? current, _settings, request.Name);
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                {
+                    planned = Planned.Refused($"'{_settings}' could not be read ({failure.Message})");
+                    read = new ClaudeApproval(null, planned.Problem);
+                }
+
+                written = planned.Bytes is not null;
+                failed = planned.Problem;
+            }
+            else
+            {
+                var wrote = await SettingsFile.WriteAsync(_settings, plan, Left).ConfigureAwait(false);
+
+                written = wrote.Written;
+                failed = wrote.Problem;
+                read = ClaudeSettings.Read(_settings, request.Name);
+            }
+
+            var taken = request.ToolApproval switch
+            {
+                ApprovalWords.Approve => read.Word is ApprovalWords.Approve,
+                ApprovalWords.Unset => read.Word is not (null or ApprovalWords.Approve),
+                _ => read.Word is not (null or ApprovalWords.None),
+            };
+            var advice = new List<AdviceItem>(result.Advice);
+
+            if (!taken || failed is not null)
+            {
+                advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed), null));
+            }
+
+            return result with
+            {
+                Action = result.Action is Change.None && written && taken ? Change.Updated : result.Action,
+                After = result.After with { ToolApproval = read.Word },
+                Advice = advice,
+            };
+        }
+
+        /// <summary>
+        /// Takes the rule register wrote out of the user's settings.json once the entry is
+        /// gone, so that no later server of that name is approved in advance. It stays while
+        /// Claude Code's user file still holds an entry of that name, at user scope or at local
+        /// scope in a project, because that entry uses it; a project's .mcp.json elsewhere
+        /// cannot be seen from here. A rule a person wrote in another form is not register's,
+        /// and stays.
+        /// </summary>
+        private async Task<ClientResult> ForgetClaudeAsync(ClientResult result)
+        {
+            if (result.Action is not Change.Removed && !(result.Action is Change.None && result.Before.State is State.Absent))
+            {
+                return result;
+            }
+
+            var user = ClientRules.ConfigFile(ClientId.ClaudeCode, Scope.User, null, machine);
+            var used = Entries.ClaudeHoldsAnywhere(user, request.Name, withUserScope: request.Scope is Scope.Project);
+            var rule = ClaudeSettings.Rule(request.Name);
+
+            if (used is null)
+            {
+                return result with
+                {
+                    Advice = [.. result.Advice, new(ClaudeNotSet, $"'{user}' could not be read, so RegisterAI cannot tell whether another entry named '{request.Name}' still uses the approval {rule}, and left it in '{_settings}'.", null)],
+                };
+            }
+
+            if (used is true || request.DryRun)
+            {
+                return result;
+            }
+
+            var wrote = await SettingsFile.WriteAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), Left).ConfigureAwait(false);
+
+            return wrote.Problem is { } problem && !wrote.Written
+                ? result with
+                {
+                    Advice = [.. result.Advice, new(ClaudeNotSet, $"The approval {rule} could not be taken out of '{_settings}': {problem}. Claude Code runs the tools of a server named '{request.Name}' without asking until it goes.", null)],
+                }
+                : result;
+        }
+
+        /// <summary>Why Claude Code's approval does not read as asked, as a sentence.</summary>
+        private string ClaudeNotTaken(ClaudeApproval read, string? failed)
+        {
+            if (failed is not null)
+            {
+                return $"Claude Code's approval of this server's tools was not written: {failed}. The entry is registered as it reads.";
+            }
+
+            if (read.Problem is { } unread)
+            {
+                return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The entry is registered as it reads.";
+            }
+
+            return read.Word switch
+            {
+                ClaudeSettings.Deny => $"A deny rule in '{_settings}' covers this server, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
+                ClaudeSettings.Ask => $"An ask rule in '{_settings}' that covers other servers as well covers this one, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, {"mcp__" + request.Name} and {ClaudeSettings.Rule(request.Name)}.",
+                ApprovalWords.Approve => $"'{_settings}' still approves this server's tools: the rule did not go.",
+                _ => $"'{_settings}' does not approve this server's tools: the rule {ClaudeSettings.Rule(request.Name)} does not read back.",
+            };
+        }
 
         /// <summary>
         /// The result with its entry's settings as they now read, the action that follows
@@ -730,7 +888,7 @@ internal static class Engine
 
             if (error is null)
             {
-                after = Holding(after, await ReadSettingsAsync(after).ConfigureAwait(false));
+                after = Approved(Holding(after, await ReadSettingsAsync(after).ConfigureAwait(false)));
             }
             else if (createdHome)
             {

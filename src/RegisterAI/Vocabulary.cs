@@ -37,7 +37,7 @@ internal enum Change
     /// <summary>The entry was removed and written again.</summary>
     Replaced,
 
-    /// <summary>The entry was kept, and a Codex setting of it was written and reads back.</summary>
+    /// <summary>The entry was kept, and a setting of it was written and reads back: a Codex setting, or Claude Code's approval of its tools.</summary>
     Updated,
 
     /// <summary>The entry was removed.</summary>
@@ -85,7 +85,7 @@ internal static class Vocabulary
         (Change.None, "none", "Nothing needed doing, so nothing was written; or a Codex setting that differed could not be set, which codex-settings-not-set reports."),
         (Change.Added, "added", "The entry was written where there was none."),
         (Change.Replaced, "replaced", "The entry was removed and written again."),
-        (Change.Updated, "updated", "The entry was kept, and a Codex setting of it was written through codex app-server and reads back."),
+        (Change.Updated, "updated", "The entry was kept, and a setting of it was written and reads back: a Codex setting through codex app-server, or Claude Code's approval of the server's tools in its settings."),
         (Change.Removed, "removed", "The entry was removed."),
         (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
         (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was run."),
@@ -98,6 +98,7 @@ internal static class Vocabulary
     [
         ("claude-restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
         ("claude-approve-project", "Claude Code asks each person to approve a project's server the first time a session opens there."),
+        ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or its settings file could not be read or written, or a rule a person wrote there wins over it. The entry itself is registered."),
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
         ("codex-trust-project", "Codex reads a project's own configuration only in a project that has been trusted."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),

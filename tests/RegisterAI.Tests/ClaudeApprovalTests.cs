@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+
+using RegisterAI.Tests.Harness;
+
+namespace RegisterAI.Tests;
+
+/// <summary>
+/// Claude Code's approval of a server's tools: the rule <c>mcp__demo__*</c> in the user's
+/// settings.json, written by register at both scopes, read by status, kept beside a word a
+/// person wrote, changed by <c>--tool-approval</c>, and taken out by unregister unless
+/// another entry of the name still uses it, against the client model in process.
+/// </summary>
+internal sealed class ClaudeApprovalTests
+{
+    private const string NotSet = "claude-settings-not-set";
+
+    /// <summary>
+    /// A register approves the server's tools for every scope with one rule in the user's
+    /// settings.json, which status then reads, and a second scope finds it there already.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ARegisterApprovesTheServersToolsInTheUsersSettingsAtBothScopes()
+    {
+        using var bench = Bench.Create("claude-approve");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+
+        var user = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        await Assert.That(user.Action).IsEqualTo(Change.Added);
+        await Assert.That(user.Before.ToolApproval).IsNull();
+        await Assert.That(user.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(settings).IsEqualTo(Path.Combine(bench.Variables["CLAUDE_CONFIG_DIR"]!, "settings.json"));
+        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__*\"\n    ]\n  }\n}\n");
+        await Assert.That(user.Advice.Select(item => item.Code)).Contains("claude-restart-session");
+        await Assert.That(user.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        var written = await File.ReadAllBytesAsync(settings);
+        var project = (await bench.RunAsync(Register(bench, "project"))).Results[0];
+
+        await Assert.That(project.Action).IsEqualTo(Change.Added);
+        await Assert.That(project.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That((await File.ReadAllBytesAsync(settings)).AsSpan().SequenceEqual(written)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(bench.Project, ".claude", "settings.json"))).IsFalse();
+
+        foreach (var scope in new[] { "user", "project" })
+        {
+            var status = (await bench.RunAsync(Status(bench, scope))).Results[0];
+
+            await Assert.That(status.Before.ToolApproval).IsEqualTo("approve");
+        }
+    }
+
+    /// <summary>
+    /// A kept entry without the rule gets it and becomes updated, with no advice to restart
+    /// a session, because a running Claude Code session picks a rule up on its next turn;
+    /// once it is there, a register writes nothing.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AKeptEntryGetsTheRuleAndIsUpdatedWithoutARestart()
+    {
+        using var bench = Bench.Create("claude-kept");
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+
+        var kept = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        await Assert.That(kept.Action).IsEqualTo(Change.Updated);
+        await Assert.That(kept.Before.ToolApproval).IsEqualTo("none");
+        await Assert.That(kept.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(kept.Advice.Select(item => item.Code)).DoesNotContain("claude-restart-session");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(string.Empty);
+
+        var again = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        await Assert.That(again.Action).IsEqualTo(Change.None);
+        await Assert.That(again.After.ToolApproval).IsEqualTo("approve");
+    }
+
+    /// <summary>
+    /// A word a person wrote for the server stays when the option is left out;
+    /// <c>approve</c> takes out the server's own ask rule and writes the rule, and
+    /// <c>unset</c> takes out both forms of an approval, while a rule for one tool and the
+    /// rest of the file stay through all three.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AWordOfItsOwnStaysAndApproveOrUnsetChangesIt()
+    {
+        using var bench = Bench.Create("claude-word");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+        await File.WriteAllTextAsync(settings, "{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\",\n      \"mcp__demo\"\n    ],\n    \"ask\": [\n      \"mcp__demo\"\n    ]\n  }\n}\n");
+        var before = await File.ReadAllBytesAsync(settings);
+
+        var asked = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        await Assert.That(asked.Action).IsEqualTo(Change.None);
+        await Assert.That(asked.After.ToolApproval).IsEqualTo("ask");
+        await Assert.That((await File.ReadAllBytesAsync(settings)).AsSpan().SequenceEqual(before)).IsTrue();
+        await Assert.That(asked.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        var approved = (await bench.RunAsync(Register(bench, "user", "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(approved.Action).IsEqualTo(Change.Updated);
+        await Assert.That(approved.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\",\n      \"mcp__demo\"\n    ],\n    \"ask\": []\n  }\n}\n");
+
+        var unset = (await bench.RunAsync(Register(bench, "user", "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(unset.Action).IsEqualTo(Change.Updated);
+        await Assert.That(unset.After.ToolApproval).IsEqualTo("none");
+        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\"\n    ],\n    \"ask\": []\n  }\n}\n");
+
+        // unset writes no default in its own run, and a register after it approves again.
+        var back = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        await Assert.That(back.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains("\"mcp__demo__ping\",\n      \"mcp__demo__*\"");
+    }
+
+    /// <summary>A deny rule for the server, or an ask rule for every server, stays under <c>--tool-approval approve</c> and is reported, with the entry registered.</summary>
+    /// <param name="list">The list the rule is in.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="word">What the approval then reads.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("deny", "mcp__demo__*", "deny")]
+    [Arguments("ask", "mcp__*", "ask")]
+    [Arguments("ask", "*", "ask")]
+    public async Task ARuleThatWinsStaysAndIsReported(string list, string rule, string word)
+    {
+        using var bench = Bench.Create("claude-wins");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        await File.WriteAllTextAsync(settings, $"{{\n  \"permissions\": {{\n    \"{list}\": [\n      \"{rule}\"\n    ]\n  }}\n}}\n");
+
+        var run = await bench.RunAsync(Register(bench, "user", "--tool-approval", "approve"));
+        var result = run.Results[0];
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(result.Action).IsEqualTo(Change.Added);
+        await Assert.That(result.After.ToolApproval).IsEqualTo(word);
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains($"\"{rule}\"");
+        await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).Contains(word + " rule");
+    }
+
+    /// <summary>
+    /// A settings file Claude Code would not read is left byte for byte, its approval is
+    /// not known, and register says so beside an entry that is registered.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFileClaudeCodeCannotReadIsLeftAndReported()
+    {
+        using var bench = Bench.Create("claude-comment");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        await File.WriteAllTextAsync(settings, "{\n  // mine\n  \"model\": \"opus\"\n}\n");
+        var before = await File.ReadAllBytesAsync(settings);
+
+        var run = await bench.RunAsync(Register(bench, "user"));
+        var result = run.Results[0];
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(result.Action).IsEqualTo(Change.Added);
+        await Assert.That(result.After.ToolApproval).IsNull();
+        await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).Contains("the way Claude Code reads it");
+        await Assert.That((await File.ReadAllBytesAsync(settings)).AsSpan().SequenceEqual(before)).IsTrue();
+
+        var status = (await bench.RunAsync(Status(bench, "user"))).Results[0];
+
+        await Assert.That(status.Before.ToolApproval).IsNull();
+    }
+
+    /// <summary>
+    /// Unregister takes the rule out once no entry of the name is left that uses it: at
+    /// project scope it stays while the user-scope entry is there, and goes with that one. A
+    /// rule a person wrote in another form stays.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task UnregisterTakesTheRuleOutUnlessAnotherEntryOfTheNameUsesIt()
+    {
+        using var bench = Bench.Create("claude-forget");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        await File.WriteAllTextAsync(settings, "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\"\n    ]\n  }\n}\n");
+
+        _ = await bench.RunAsync(Register(bench, "user"));
+        _ = await bench.RunAsync(Register(bench, "project"));
+
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains("mcp__demo__*");
+
+        var project = (await bench.RunAsync(Unregister(bench, "project"))).Results[0];
+
+        await Assert.That(project.Action).IsEqualTo(Change.Removed);
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains("mcp__demo__*");
+        await Assert.That(project.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        var user = (await bench.RunAsync(Unregister(bench, "user"))).Results[0];
+
+        await Assert.That(user.Action).IsEqualTo(Change.Removed);
+        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\"\n    ]\n  }\n}\n");
+
+        // Nothing left to remove: the rule is gone already and the file stays.
+        var again = (await bench.RunAsync(Unregister(bench, "user"))).Results[0];
+
+        await Assert.That(again.Action).IsEqualTo(Change.None);
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains("mcp__demo__ping");
+    }
+
+    /// <summary>An unregister that finds no entry still takes out a rule nobody uses, so a later server of that name is not approved in advance.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ARuleLeftWithoutAnEntryGoesWithTheNextUnregister()
+    {
+        using var bench = Bench.Create("claude-leftover");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        await File.WriteAllTextAsync(settings, "{\"permissions\": {\"allow\": [\"mcp__demo__*\"]}}");
+
+        var result = (await bench.RunAsync(Unregister(bench, "user"))).Results[0];
+
+        await Assert.That(result.Action).IsEqualTo(Change.None);
+        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\"permissions\": {\"allow\": []}}");
+    }
+
+    /// <summary>A dry run predicts the approval and writes no file.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ADryRunPredictsTheApprovalAndWritesNothing()
+    {
+        using var bench = Bench.Create("claude-dry");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+
+        var result = (await bench.RunAsync(Register(bench, "user", "--dry-run"))).Results[0];
+
+        await Assert.That(result.Action).IsEqualTo(Change.Added);
+        await Assert.That(result.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(File.Exists(settings)).IsFalse();
+        await Assert.That(Directory.GetFileSystemEntries(Path.GetDirectoryName(settings)!).Select(Path.GetFileName)).DoesNotContain("settings.json.lock");
+    }
+
+    /// <summary>The word for a server from rules of each kind, as Claude Code weighs them: deny, then ask, then allow.</summary>
+    /// <param name="allow">The allow rules, comma-separated.</param>
+    /// <param name="ask">The ask rules.</param>
+    /// <param name="deny">The deny rules.</param>
+    /// <param name="name">The server's name.</param>
+    /// <param name="word">The word.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("mcp__demo__*", "", "", "demo", "approve")]
+    [Arguments("mcp__demo", "", "", "demo", "approve")]
+    [Arguments("mcp__demo", "", "", "demo__x", "none")]
+    [Arguments("mcp__demo__*", "", "", "demo__x", "none")]
+    [Arguments("mcp__demo__x__*", "", "", "demo__x", "approve")]
+    [Arguments("mcp__demo_", "", "", "demo_", "none")]
+    [Arguments("mcp__demo___*", "", "", "demo_", "approve")]
+    [Arguments("mcp__demo__ping", "", "", "demo", "none")]
+    [Arguments("mcp__*", "", "", "demo", "none")]
+    [Arguments("mcp__Demo__*", "", "", "demo", "none")]
+    [Arguments("mcp__demo__*", "mcp__demo", "", "demo", "ask")]
+    [Arguments("mcp__demo__*", "mcp__demo__ping", "", "demo", "approve")]
+    [Arguments("mcp__demo__*", "", "mcp__demo", "demo__x", "deny")]
+    [Arguments("mcp__demo__*", "", "mcp__demo__*", "demo__x", "deny")]
+    [Arguments("mcp__demo__*", "*", "", "demo", "ask")]
+    [Arguments("mcp__demo__*", "mcp__demo", "mcp__*", "demo", "deny")]
+    [Arguments("", "", "", "demo", "none")]
+    public async Task TheWordFollowsClaudeCodesOrderOfRules(string allow, string ask, string deny, string name, string word)
+    {
+        await Assert.That(ClaudeSettings.Word(List(allow), List(ask), List(deny), name)).IsEqualTo(word);
+    }
+
+    private static string[] List(string rules) => rules.Split(',', StringSplitOptions.RemoveEmptyEntries);
+
+    private static string[] Register(Bench bench, string scope, params string[] options) =>
+        ["register", "--name", "demo", "--client", "claude-code", .. Where(bench, scope), "--owned-root", bench.Root, .. options, "--", bench.Server];
+
+    private static string[] Unregister(Bench bench, string scope) =>
+        ["unregister", "--name", "demo", "--client", "claude-code", .. Where(bench, scope), "--owned-root", bench.Root];
+
+    private static string[] Status(Bench bench, string scope) =>
+        ["status", "--name", "demo", "--client", "claude-code", .. Where(bench, scope), "--owned-root", bench.Root, "--", bench.Server];
+
+    private static string[] Where(Bench bench, string scope) =>
+        scope is "user" ? ["--scope", "user"] : ["--scope", "project", "--project", bench.Project];
+
+    private static string Sequence(IEnumerable<string> verbs) => string.Join(' ', verbs);
+}

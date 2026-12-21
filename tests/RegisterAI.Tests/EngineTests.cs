@@ -113,6 +113,9 @@ internal sealed class EngineTests
 
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, ["--added-by-a-person"]);
 
+        // The approval register writes is there, so the entry is all that could change.
+        bench.ApproveInClaude();
+
         var kept = (await bench.RunAsync(register)).Results[0];
 
         await Assert.That(kept.Before.State).IsEqualTo(State.Ours);
@@ -853,6 +856,7 @@ internal sealed class EngineTests
                 else
                 {
                     Bench.WriteClaudeEntry(bench.ClaudeUserFile, spelled);
+                    bench.ApproveInClaude();
                 }
 
                 bench.Runner.Calls.Clear();

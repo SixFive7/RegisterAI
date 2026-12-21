@@ -43,7 +43,7 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
-        "toolApproval": null,
+        "toolApproval": "approve",
         "codex": null
       },
       "ran": [

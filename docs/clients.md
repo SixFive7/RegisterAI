@@ -284,6 +284,45 @@ of RegisterAI for each command in turn, against copies of the clients with
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `HOME` and `USERPROFILE` in scratch, and times each
 call with a stopwatch.
 
+## Claude Code's approval
+
+Measured 2026-12-21 at Claude Code 2.1.353, on Windows 11 x64, in scratch configuration
+folders. These are not held by a test:
+
+- With `claude -p` against a stand-in for the API on 127.0.0.1, which answered every turn
+  with one call of a scratch server's tool, the call was refused for want of permission
+  without a rule, and ran with `mcp__demo__*` in `permissions.allow` of `settings.json`.
+  The same held for a server at project scope in `.mcp.json`, and for servers named
+  `demo__x`, `demo_` and `Demo-X`, each with its own rule. `mcp__demo` approved `demo`
+  too. Neither `mcp__demo__*` nor `mcp__demo` approved `demo__x`, and `mcp__demo-x__*`
+  did not approve `Demo-X`. A server named `demo.dot` was approved by `mcp__demo_dot__*`
+  and not by `mcp__demo.dot__*`; RegisterAI takes no name with a dot.
+- An `ask` rule for the tool or for the server, in `settings.json` or in a project's
+  `settings.local.json`, refused the call beside the allow rule, and a `deny` rule kept the
+  tool from the model. A tool its server marked `anthropic/requiresUserInteraction` was
+  refused with the rule.
+- A session started with `--input-format stream-json` picked up the rule on its next turn,
+  added in place, renamed over the file or in a `settings.json` made after the session
+  started, and its removal the same way, within a second of the change.
+- Claude Code's own write of `settings.json`, made by `claude plugin install` and
+  `claude plugin disable`, made a folder `settings.json.lock`, wrote
+  `settings.json.tmp.<pid>.<12 hex>`, renamed it over the file and removed the folder. It
+  rewrote the whole file with two spaces, line feeds and no byte order mark, known keys
+  first and the rest after, and kept every key it did not know. It refused a file with a
+  comment or a trailing comma, with `Invalid JSON syntax in settings file`, and left it
+  byte for byte. With the lock folder held and its time kept fresh, its temporary file
+  came 0.93 to 1.18 s after its start, against 0.41 to 0.47 s without the folder, and it
+  wrote without the lock; a folder 3 or 8 s old was left in place and written past, and
+  one 12, 20 or 40 s old was removed and taken over. A file named `settings.json.lock` was
+  written past and left. The rename broke a hard link to the file.
+- Read in the program text of 2.1.289, which still carries readable source, and not run:
+  the settings writer merges its cached settings with the change, writes them with two
+  spaces, renames a temporary file beside the file, and writes through a link to its
+  target for the user's settings. The program text of 2.1.347 and 2.1.353 is compiled,
+  and only its messages can be read; they include the same ones.
+- Not measured: a `settings.json` that is a symbolic link, because the account the
+  measurement ran under may not make one.
+
 ## Where Claude Code is found
 
 Measured 2026-12-15 at Claude Code 2.1.347, npm 11.20.0, Node.js 26.12.1 and VS Code

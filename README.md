@@ -3,10 +3,11 @@
 RegisterAI adds a local MCP server to Claude Code and Codex from the command line, and
 takes it out again. It is one small executable for Windows x64.
 
-It makes every change through the client's own interface, and never edits a client's
-configuration file itself: an entry through `mcp add` and `mcp remove`, and three
-settings of a Codex entry through Codex's own app-server. After each change it reads the
-entry back, and it answers with one JSON document: what it found, what it did, and what a
+It writes each entry through the client's own interface: `mcp add` and `mcp remove`, and
+three settings of a Codex entry through Codex's own app-server. Claude Code has no command
+that approves a server's tools, so for that one rule RegisterAI adds a line to Claude
+Code's `settings.json` itself and leaves the rest of the file as it was. After each
+change it reads the entry back, and it answers with one JSON document: what it found, what it did, and what a
 person still has to do. It never prompts and never reads from stdin, so an installer or
 an agent can run it unattended.
 
@@ -143,8 +144,26 @@ it again: to be asked, set `prompt`, with `--codex-tool-approval prompt` or in
 `config.toml`. `--tool-approval` says the same for every client: `approve` approves, also
 over another mode, and `unset` takes an approval away and writes none in that run, so a
 caller that wants Codex to ask passes it on every call. Every `register` takes it; this version
-sets it for Codex at user scope and changes nothing for Claude Code or at project scope.
-Given both, `--codex-tool-approval` decides for Codex.
+sets it for Codex at user scope and for Claude Code at both scopes, and changes nothing for
+Codex at project scope. Given both, `--codex-tool-approval` decides for Codex.
+
+In Claude Code, `register` approves the server's tools at both scopes with one rule,
+`mcp__<name>__*`, in the `permissions.allow` list of your own `settings.json`:
+`%USERPROFILE%\.claude\settings.json`, or `settings.json` in the folder `CLAUDE_CONFIG_DIR`
+names. The rule covers a server of that name in every scope and every project of yours,
+and stays out of the files a repository shares. Claude Code has no command that writes
+it, so RegisterAI adds that one element to the file and leaves every other byte as it
+was. It writes the file in one step, under the lock Claude Code takes for its own writes,
+and reads it back; a Claude Code session that is running picks the rule up on its next
+turn. A rule the file already has for the server is a person's choice, and stays: an
+`ask` or `deny` rule for it, or `mcp__<name>` written by hand. `--tool-approval approve`
+writes the rule over an `ask` rule of the server's own, and `unset` takes out every rule
+that approves the whole server. A `deny` rule, a rule for one tool, and a rule that covers
+other servers as well, such as `mcp__*`, stay whatever the option says; when one of them
+wins over the approval, the advice `claude-settings-not-set` says so. `unregister` takes
+out the rule `register` writes, unless Claude Code still holds an entry of that name at
+user scope or in a project's local scope, which uses it. A `settings.json` Claude Code
+would not read, such as one with a comment, is left as it is, and the advice says so.
 
 With neither timeout set, Codex gives a server 30 seconds to start and a tool 300 seconds
 to answer. When a tool's time is up, Codex cancels the call at the server and hands the
@@ -243,7 +262,7 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--project <dir>` | status, register, unregister | The folder for `--scope project`: a full path to a folder that exists. It is never guessed. |
 | `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
 | `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
-| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope; this version sets it for Codex at `--scope user`. |
+| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope; this version sets it for Codex at `--scope user` and for Claude Code at both scopes, as the rule `mcp__<name>__*` in your `settings.json`. |
 | `--codex-tool-approval <mode>` | register | Codex only, at `--scope user`: exactly what the entry's `default_tools_approval_mode` has to be, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. For Codex it goes before `--tool-approval`. |
 | `--codex-startup-timeout <seconds\|unset>` | register | Codex only, at `--scope user`: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
 | `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
@@ -374,8 +393,10 @@ prints the schema of every document.
 A `status` result, and the entry `before` and `after` in every other result, also carry
 `toolApproval`: how the server's tools are approved, in one word for every client.
 `approve` means they run without asking, `none` that the entry says nothing, and another
-word is the client's own, such as Codex's `prompt`. It is null where this version does not
-set it, which is for Claude Code and at project scope, and where it is not known. They
+word is the client's own: Codex's `prompt`, `writes` or `auto`, or Claude Code's `ask` or
+`deny` when a rule of that kind in your `settings.json` covers the server. For Claude Code
+it is read from that file at both scopes. It is null where this version does not set it,
+which is for Codex at project scope, and where it is not known. They
 carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
 `toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
 `error`, which says why they could not be read. `codex` is null for Claude Code, for an
@@ -416,6 +437,12 @@ reports it. `path add` and
 RegisterAI changes these, and nothing else:
 
 - **A client's MCP entries**, only through that client's own `mcp add` and `mcp remove`.
+- **Claude Code's `settings.json`**, your own, and in it only the rule `mcp__<name>__*` in
+  `permissions.allow`: `register` adds it, `unregister` takes it out,
+  `--tool-approval unset` takes it out together with `mcp__<name>`, and
+  `--tool-approval approve` also takes out the server's own `ask` rules. Every other byte
+  of the file stays. While it replaces the file, RegisterAI holds Claude Code's own lock
+  folder, `settings.json.lock`, and renames a temporary file beside it over it.
 - **The settings of a Codex entry**, at user scope, only through `codex app-server`, and
   only those you ask for, those your own old entry had, and the approval of its tools
   where the entry has none.
@@ -430,7 +457,8 @@ RegisterAI changes these, and nothing else:
 
 It never:
 
-- edits a client's configuration file itself;
+- edits a client's configuration file itself, apart from that rule in Claude Code's
+  `settings.json`, which no Claude Code command writes;
 - changes an entry that is not yours, unless you pass `register --take-over`;
 - changes the PATH as a side effect of another command, or touches the machine PATH,
   which it only reads;
@@ -465,9 +493,9 @@ ran them yourself.
   write back needs 9, and an entry RegisterAI approved by default has one.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
-- In Codex, `register` approves the server's tools unless told otherwise. When your user
-  wants to be asked, pass `--tool-approval unset` on every call; every client and scope
-  takes it.
+- In Claude Code, and in Codex at user scope, `register` approves the server's tools
+  unless told otherwise. When your user wants to be asked, pass `--tool-approval unset` on
+  every call; every client and scope takes it.
 - Use `--take-over` only when a person has just asked to replace an entry that is not
   yours.
 

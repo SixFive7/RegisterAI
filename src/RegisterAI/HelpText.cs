@@ -19,7 +19,9 @@ internal static class HelpText
 
         _ = text.Append("RegisterAI ").Append(ToolVersion.Text).Append('\n')
             .Append("Registers a local MCP server with coding agents by running each agent's own command.\n")
-            .Append("It never edits an agent's configuration file, never prompts, and never reads stdin.\n")
+            .Append("It writes every entry through the agent's own command, never prompts, and never reads stdin.\n")
+            .Append("Claude Code has no command that approves a server's tools, so RegisterAI adds that one\n")
+            .Append("rule to Claude Code's settings.json itself and leaves the rest of the file as it was.\n")
             .Append("A Codex entry's settings are written through Codex's own app-server, and read back.\n")
             .Append("It changes the user PATH only when asked to, with path add and path remove.\n");
 

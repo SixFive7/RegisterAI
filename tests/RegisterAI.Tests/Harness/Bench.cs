@@ -253,6 +253,13 @@ internal sealed class Bench : IDisposable
     /// <summary>Claude Code's user configuration file.</summary>
     public string ClaudeUserFile => Path.Combine(Variables["CLAUDE_CONFIG_DIR"]!, ".claude.json");
 
+    /// <summary>Claude Code's user settings file, which holds the approval of a server's tools.</summary>
+    public string ClaudeSettingsFile => Path.Combine(Variables["CLAUDE_CONFIG_DIR"]!, "settings.json");
+
+    /// <summary>Writes the approval register writes for <c>demo</c> into Claude Code's user settings, as a register before would have.</summary>
+    public void ApproveInClaude() =>
+        File.WriteAllText(ClaudeSettingsFile, "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__*\"\n    ]\n  }\n}\n");
+
     /// <summary>Creates a bench.</summary>
     /// <param name="label">A word that says which test made it.</param>
     /// <returns>The bench.</returns>

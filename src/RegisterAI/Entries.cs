@@ -108,6 +108,50 @@ internal static class Entries
         }
     }
 
+    /// <summary>
+    /// Whether Claude Code's user file still holds an entry of a name anywhere it keeps
+    /// one: at user scope, or at local scope in any project it lists.
+    /// </summary>
+    /// <param name="file">Claude Code's user file.</param>
+    /// <param name="name">The server's name.</param>
+    /// <param name="withUserScope">Whether an entry at user scope counts, which it does not when that is the entry being removed.</param>
+    /// <returns>Whether it does, or null when the file cannot be read.</returns>
+    public static bool? ClaudeHoldsAnywhere(string file, string name, bool withUserScope)
+    {
+        try
+        {
+            if (!File.Exists(file))
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var document = JsonDocument.Parse(stream);
+            var root = document.RootElement;
+
+            if (root.ValueKind is not JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            if (withUserScope && holds(root, name))
+            {
+                return true;
+            }
+
+            return root.TryGetProperty("projects", out var projects)
+                && projects.ValueKind is JsonValueKind.Object
+                && projects.EnumerateObject().Any(project => project.Value.ValueKind is JsonValueKind.Object && holds(project.Value, name));
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+
+        static bool holds(JsonElement owner, string name) =>
+            owner.TryGetProperty("mcpServers", out var servers) && servers.ValueKind is JsonValueKind.Object && servers.TryGetProperty(name, out _);
+    }
+
     /// <summary>Reads Codex's answer to <c>mcp list --json</c>.</summary>
     /// <param name="json">What Codex printed.</param>
     /// <param name="name">The server's name.</param>
