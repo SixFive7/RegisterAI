@@ -15,7 +15,9 @@ namespace RegisterAI.FakeClient;
 /// <param name="SleepMilliseconds">How long the process waits before exiting, to provoke a timeout.</param>
 /// <param name="ReadsInput">Whether the process reads its input to the end before it answers, and exits <see cref="ClientModel.InputHeldSomething"/> when that held anything.</param>
 /// <param name="Latin1">Whether it writes both streams in Latin-1, the way a program that writes in a code page of its own would, so that a letter beyond ASCII is not UTF-8.</param>
-internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false, bool Latin1 = false);
+/// <param name="OutputBytes">Bytes it writes to stdout as they are, in hex, in place of <paramref name="Output"/>; each <c>|</c> sends what came before it and waits <see cref="ClientModel.BytesPause"/>.</param>
+/// <param name="ErrorBytes">The same for stderr, in place of <paramref name="Error"/>.</param>
+internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false, bool Latin1 = false, string? OutputBytes = null, string? ErrorBytes = null);
 
 /// <summary>
 /// A model of the two clients' MCP commands, close enough to the real ones that the
@@ -32,7 +34,7 @@ internal sealed record ModelOutcome(int ExitCode, string Output, string Error, i
 /// </para>
 /// <para>
 /// Variables steer it. <c>FAKECLIENT_SCRIPT</c> names a JSON file of rules,
-/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false,"latin1":false}]}</c>;
+/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false,"latin1":false,"stdoutBytes":null,"stderrBytes":null}]}</c>;
 /// the first rule whose <c>args</c> begin the argument vector answers in place of the
 /// model. <c>FAKECLIENT_LOG</c> names a file that gets one JSON line per invocation.
 /// <c>FAKECLIENT_LOOK</c> names a file that gets each process's <see cref="FirstLook"/>,
@@ -61,6 +63,9 @@ internal static class ClientModel
 
     /// <summary>The exit code of a call that was told to read its input and found anything in it.</summary>
     public const int InputHeldSomething = 97;
+
+    /// <summary>How long a <c>|</c> in a rule's bytes waits after sending what came before it, so that a reader gets the bytes in more than one read.</summary>
+    public static TimeSpan BytesPause { get; } = TimeSpan.FromMilliseconds(400);
 
     /// <summary>The file the Codex model keeps its servers in, inside the home.</summary>
     public const string CodexStateFile = "fake-codex-servers.json";
@@ -548,7 +553,9 @@ internal static class ClientModel
                     rule["stderr"]?.GetValue<string>() ?? string.Empty,
                     rule["sleepMs"]?.GetValue<int>() ?? 0,
                     rule["readsInput"]?.GetValue<bool>() ?? false,
-                    rule["latin1"]?.GetValue<bool>() ?? false);
+                    rule["latin1"]?.GetValue<bool>() ?? false,
+                    rule["stdoutBytes"]?.GetValue<string>(),
+                    rule["stderrBytes"]?.GetValue<string>());
             }
         }
 

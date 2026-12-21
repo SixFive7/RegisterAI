@@ -55,7 +55,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
             workingDirectory,
             name => environment.TryGetValue(name, out var forced) ? forced : variables.GetValueOrDefault(name));
 
-        return Task.FromResult(new RunOutcome(outcome.ExitCode, (outcome.Output + outcome.Error).Trim(), false, null));
+        return Task.FromResult(new RunOutcome(outcome.ExitCode, (outcome.Output + outcome.Error).Trim(), false, null) { Printed = outcome.Output.Trim() });
     }
 
     /// <inheritdoc/>
@@ -86,7 +86,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
 
         if (server is null)
         {
-            return new RunOutcome(refused!.ExitCode, (refused.Output + refused.Error).Trim(), false, null);
+            return new RunOutcome(refused!.ExitCode, (refused.Output + refused.Error).Trim(), false, null) { Printed = string.Empty };
         }
 
         var conversation = new ModelConversation(server);
@@ -100,13 +100,13 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
             }
             catch (OperationCanceledException)
             {
-                return new RunOutcome(null, server.Error.Trim(), true, null);
+                return new RunOutcome(null, server.Error.Trim(), true, null) { Printed = string.Empty };
             }
         }
 
         server.EndOfInput();
 
-        return new RunOutcome(server.ExitCode, server.Error.Trim(), false, null);
+        return new RunOutcome(server.ExitCode, server.Error.Trim(), false, null) { Printed = string.Empty };
     }
 }
 

@@ -83,8 +83,8 @@ What each place holds, measured, is in [the client notes](clients.md#where-claud
 A client is started in one place, `ClientProcess`, directly and never through a shell.
 `ClientStartTests` holds each rule here, through the published executable against the
 fake client, which writes down what it was given before it does anything else. The
-alias's job, a job that cannot be made and the starts Windows is asked for are held in
-the test's own process.
+alias's job, a job that cannot be made, the starts Windows is asked for, byte order
+marks and where a conversation's output ends are held in the test's own process.
 
 - **No window, and the arguments as given.** The client is started with
   `CREATE_NO_WINDOW`. Each argument is quoted by the rules `ProcessStartInfo.ArgumentList`
@@ -116,17 +116,23 @@ the test's own process.
   and error are read at the same time, as UTF-8, to their end. A process the client left
   behind with them in hand gets 5 s after the client has gone, and what it still holds is
   not read.
-- **Output that is not UTF-8 fails the command that printed it**, whatever its exit code,
-  because what it said cannot be read as it was meant. It is still read to its end, with
-  U+FFFD for each byte that is not UTF-8, so a client never waits on a full pipe for it,
-  and that text is what `said` holds. The failure is reported where a failure of that
-  command is: a `codex mcp list` that fails leaves the entries `unreadable` and the run
-  is refused with exit code 4; an `mcp add` or `mcp remove` that fails is `failed` with
-  exit code 1; a `codex mcp get` that fails leaves the settings not known; and the talk
-  with `codex app-server` stops at the first line of output that is not UTF-8, so a
-  setting it did not answer gets `codex-settings-not-set`. Each message names the client
-  and says that its output was not UTF-8. A setting the app-server took before that line
-  and that reads back counts, because only what reads back counts.
+- **Standard output that is not UTF-8 fails the command that printed it**, whatever its
+  exit code, because what it printed cannot be read as it was meant. Only standard output
+  decides, because only standard output is read for an answer: what a client writes to
+  its standard error fails nothing and is said as it is. Both are read to their end, with
+  U+FFFD for each byte that is not UTF-8, so a client never waits on a full pipe, and
+  that text is what `said` holds. A byte order mark turns neither to another encoding: a
+  UTF-8 mark at the very start is skipped, and a mark for UTF-16 is two bytes that are
+  not UTF-8. The failure is reported where a failure of that command is: a
+  `codex mcp list` that fails leaves the entries `unreadable` and the run is refused with
+  exit code 4; an `mcp add` or `mcp remove` that fails is `failed` with exit code 1; a
+  `codex mcp get` that fails leaves the settings not known; and the talk with
+  `codex app-server` stops at the first line of output that is not UTF-8, so a setting it
+  did not answer gets `codex-settings-not-set`. Each message names the client and says
+  that its output was not UTF-8. The lines before that line are read as they came, also
+  those that came in the same read, but a U+FFFD the client wrote itself counts as a
+  byte that is not UTF-8 when one follows in the same read. A setting the app-server
+  took before that line and that reads back counts, because only what reads back counts.
 - **Three handles and no other.** The client gets its standard input, output and error
   through `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, and none of the other handles RegisterAI
   could pass on. A client given RegisterAI's own output would hand it on to whatever it

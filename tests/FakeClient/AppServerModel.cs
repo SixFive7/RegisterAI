@@ -29,7 +29,8 @@ namespace RegisterAI.FakeClient;
 /// the first write; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
-/// that the warning is not UTF-8.
+/// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
+/// Latin-1, and then does what <c>stuck</c> does.
 /// </para>
 /// <para>
 /// Unless it is started with <c>-c features.plugins=false</c>, it syncs Codex's curated
@@ -83,10 +84,13 @@ internal sealed class AppServerModel
     public string Error => _error.ToString();
 
     /// <summary>Whether it never answers.</summary>
-    public bool Silent => _mode is "silent" or "stuck";
+    public bool Silent => _mode is "silent" or "stuck" or "warn-stuck";
 
     /// <summary>Whether it does not read its input either, so only something that ends the process ends it.</summary>
-    public bool Stuck => _mode is "stuck";
+    public bool Stuck => _mode is "stuck" or "warn-stuck";
+
+    /// <summary>The warning it writes to stderr first, in Latin-1, or null.</summary>
+    public string? Warning => _mode is "warn-stuck" ? "WARN codex_core::config: unknown feature key in config: caf\u00E9\n" : null;
 
     /// <summary>Whether it writes its output in Latin-1.</summary>
     public bool Latin1 => _mode is "latin1";

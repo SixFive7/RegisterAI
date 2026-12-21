@@ -453,6 +453,190 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
+    /// A client's standard output is UTF-8 or it is not, whatever mark it starts with: a
+    /// UTF-8 mark at the very start is skipped, and a mark for UTF-16, at the start or in a
+    /// later read, is two bytes that are not UTF-8, so the command failed. Its standard
+    /// error decides nothing and is said as it is, a mark at its start skipped and U+FFFD for
+    /// each byte that is not UTF-8. What a reading parses is the standard output alone.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AMarkMakesNoOutputAnotherEncodingAndStandardErrorDecidesNothing()
+    {
+        using var scratch = Scratch.Create("start-marks");
+        var fakes = FakeClients.Install(scratch);
+        var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
+        var script = scratch.In("script.json");
+        var seen = new List<string>();
+        var meant = new List<string>();
+
+        static string hex(string text, Encoding encoding) => Convert.ToHexString(encoding.GetBytes(text));
+
+        environment[ClientModel.ScriptVariable] = script;
+
+        // The bytes each command writes to its two streams, in hex with a '|' where it
+        // pauses, then whether it printed UTF-8, what it printed and what it said.
+        foreach (var (output, error, utf8, printed, said) in new (string, string?, bool, string, string)[]
+        {
+            (hex("Demo\n", Encoding.UTF8), null, true, "Demo", "Demo"),
+            ("EFBBBF" + hex("Demo\n", Encoding.UTF8), null, true, "Demo", "Demo"),
+            ("EFBBBF44EB6D6F0A", null, false, "D\uFFFDmo", "D\uFFFDmo"),
+            ("FFFE" + hex("Demo", Encoding.Unicode), null, false, "\uFFFD\uFFFDD\0e\0m\0o\0", "\uFFFD\uFFFDD\0e\0m\0o\0"),
+            ("FEFF" + hex("Demo", Encoding.BigEndianUnicode), null, false, "\uFFFD\uFFFD\0D\0e\0m\0o", "\uFFFD\uFFFD\0D\0e\0m\0o"),
+            ("7B|FFFE" + hex("Demo", Encoding.Unicode), null, false, "{\uFFFD\uFFFDD\0e\0m\0o\0", "{\uFFFD\uFFFDD\0e\0m\0o\0"),
+            ("5B5D", "EFBBBF" + hex("warn\n", Encoding.UTF8), true, "[]", "[]\nwarn"),
+            ("5B5D", "636166E90A", true, "[]", "[]\ncaf\uFFFD"),
+            ("5B5D", "FFFE" + hex("hi", Encoding.Unicode), true, "[]", "[]\n\uFFFD\uFFFDh\0i\0"),
+        })
+        {
+            await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["exitCode"] = 0, ["stdoutBytes"] = output, ["stderrBytes"] = error }) }.ToJsonString());
+
+            var ran = await new ProcessRunner().RunAsync(fakes.Codex, ["mcp", "list"], scratch.Folder, environment, Tool.Budget);
+
+            seen.Add(Quoted([output, error ?? "-", ran.Succeeded ? "succeeded" : "failed", ran.NotUtf8 ? "not UTF-8" : "UTF-8", ran.Printed, ran.Output]));
+            meant.Add(Quoted([output, error ?? "-", utf8 ? "succeeded" : "failed", utf8 ? "UTF-8" : "not UTF-8", printed, said]));
+        }
+
+        await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
+    }
+
+    /// <summary>
+    /// A conversation's output ends at its first line that is not UTF-8, and not a line
+    /// before it, also when that line came in the same read as the lines before it. A line
+    /// is not UTF-8 when it holds U+FFFD for a byte that was not, a sequence its own line
+    /// feed cuts off among them; a U+FFFD the client wrote is a character like any other.
+    /// Once the output has ended it stays ended. A UTF-8 mark at the very start is skipped,
+    /// and a mark for UTF-16 is not UTF-8.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AConversationEndsAtItsFirstLineThatIsNotUtf8AndNotBefore()
+    {
+        using var scratch = Scratch.Create("start-lines");
+        var fakes = FakeClients.Install(scratch);
+        var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
+        var script = scratch.In("script.json");
+        var seen = new List<string>();
+        var meant = new List<string>();
+
+        static string hex(string text, Encoding encoding) => Convert.ToHexString(encoding.GetBytes(text));
+
+        environment[ClientModel.ScriptVariable] = script;
+
+        // The bytes each client writes in one go, then whether they were UTF-8 and the
+        // lines the talk gets before the end.
+        foreach (var (output, utf8, lines) in new (string, bool, string[])[]
+        {
+            (hex("line1\nD", Encoding.UTF8) + "EB" + hex("mo\nline3\n", Encoding.UTF8), false, ["line1"]),
+            (hex("line1\nD", Encoding.UTF8) + "C3" + hex("\nline3\n", Encoding.UTF8), false, ["line1"]),
+            (hex("line1\n", Encoding.UTF8) + "EFBFBD" + hex("\nline3\n", Encoding.UTF8), true, ["line1", "\uFFFD", "line3"]),
+            ("EFBBBF" + hex("line1\nline2\n", Encoding.UTF8), true, ["line1", "line2"]),
+            ("FFFE" + hex("line1\n", Encoding.Unicode), false, []),
+        })
+        {
+            await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["exitCode"] = 0, ["stdoutBytes"] = output }) }.ToJsonString());
+
+            var received = new List<string>();
+            var outcome = await new ProcessConverser().ConverseAsync(
+                fakes.Codex,
+                ["mcp", "list"],
+                scratch.Folder,
+                environment,
+                Tool.Budget,
+                async (conversation, token) =>
+                {
+                    // On past the end, to see that it stays there.
+                    for (var ends = 0; ends < 3 && received.Count < 10;)
+                    {
+                        var line = await conversation.ReceiveAsync(token);
+
+                        received.Add(line ?? "(end)");
+                        ends += line is null ? 1 : 0;
+                    }
+                });
+
+            seen.Add(Quoted([output, outcome.NotUtf8 ? "not UTF-8" : "UTF-8", .. received]));
+            meant.Add(Quoted([output, utf8 ? "UTF-8" : "not UTF-8", .. lines, "(end)", "(end)", "(end)"]));
+        }
+
+        await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
+    }
+
+    /// <summary>
+    /// What a client writes to its standard error fails none of its commands and answers
+    /// none of RegisterAI's questions, and it is said as it is. A list that warns there, in
+    /// UTF-8 or not, reads as the list it printed; a get that writes a line there that looks
+    /// like one of its settings is read from its standard output; and an app-server that
+    /// warns there in Latin-1 and then says nothing did not answer in time.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task WhatAClientWritesToItsStandardErrorFailsNothingAndAnswersNothing()
+    {
+        using var scratch = Scratch.Create("start-stderr");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var script = scratch.In("script.json");
+        var file = scratch.In("demo-mcp.exe");
+        var warning = "WARN codex_core::config: unknown feature key in config: caf\u00E9\n";
+        string[] codex = ["--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments];
+
+        // The run's one result, after a script that answers one command with this output
+        // and this error.
+        async Task<(int ExitCode, JsonElement Result)> run(string[] arguments, string[] command, string output, string error, bool latin1)
+        {
+            await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray([.. command.Select(part => JsonValue.Create(part))]), ["stdout"] = output, ["stderr"] = error, ["latin1"] = latin1 }) }.ToJsonString());
+
+            var done = await Tool.RunAsync(sandbox, arguments);
+            using var document = Tool.Document(done);
+            var results = document.RootElement.GetProperty("results");
+
+            await Assert.That(results.GetArrayLength()).IsEqualTo(1).Because(done.Output);
+
+            return (done.ExitCode, results[0].Clone());
+        }
+
+        await File.WriteAllTextAsync(file, "a server");
+        sandbox[ClientModel.ScriptVariable] = script;
+
+        // Each arm as one line, so that a failure shows all of them.
+        var seen = new List<string>();
+        var meant = new List<string>();
+
+        foreach (var latin1 in new[] { false, true })
+        {
+            var (listed, list) = await run(["status", .. codex], ["mcp", "list"], "[]\n", warning, latin1);
+
+            seen.Add(Quoted([$"list, {(latin1 ? "Latin-1" : "UTF-8")}", list.GetProperty("state").GetString()!, list.GetProperty("error").ToString(), $"exit {listed}"]));
+            meant.Add(Quoted([$"list, {(latin1 ? "Latin-1" : "UTF-8")}", "absent", string.Empty, "exit 0"]));
+        }
+
+        sandbox.Remove(ClientModel.ScriptVariable);
+
+        var (registered, _) = await run(["register", .. codex, "--codex-tool-timeout", "700", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
+
+        await Assert.That(registered).IsEqualTo(0);
+
+        sandbox[ClientModel.ScriptVariable] = script;
+
+        var shown = $"demo\n  enabled: true\n  transport: stdio\n  command: {file}\n  args: -\n  cwd: -\n  env: -\n  tool_timeout_sec: 700\n  default_tools_approval_mode: approve\n  remove: codex mcp remove demo\n";
+        var (read, get) = await run(["status", .. codex, "--", file], ["-c", "mcp_servers.demo.enabled=true", "mcp", "get"], shown, "WARN codex_core::config: an older value is ignored:\n  tool_timeout_sec: 5\n", latin1: false);
+
+        seen.Add(Quoted(["get", ResultText.Codex(get), $"exit {read}"]));
+        meant.Add(Quoted(["get", "approve - 700", "exit 0"]));
+
+        sandbox.Remove(ClientModel.ScriptVariable);
+        sandbox[AppServerModel.ModeVariable] = "warn-stuck";
+
+        var (talked, talk) = await run(["register", .. codex, "--codex-tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
+
+        seen.Add(Quoted(["app-server", ResultText.Advice(talk, "codex-settings-not-set") ?? "no advice", $"exit {talked}"]));
+        meant.Add(Quoted(["app-server", "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 0"]));
+
+        await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
+    }
+
+    /// <summary>
     /// A read in a conversation ends with its token while the client runs on and says
     /// nothing, and the conversation goes on from there: its input is ended, and the
     /// client exits by itself.
@@ -536,8 +720,8 @@ internal sealed class ClientStartTests
             var ran = await new ProcessRunner().RunAsync(executable, arguments, directory, new Dictionary<string, string>(), Tool.Budget);
             var talked = await new ProcessConverser().ConverseAsync(executable, arguments, directory, new Dictionary<string, string>(), Tool.Budget, (_, _) => Task.CompletedTask);
 
-            await Assert.That(ran).IsEqualTo(new RunOutcome(null, string.Empty, false, expected));
-            await Assert.That(talked).IsEqualTo(new RunOutcome(null, string.Empty, false, expected));
+            await Assert.That(ran).IsEqualTo(RunOutcome.NotStarted(expected));
+            await Assert.That(talked).IsEqualTo(RunOutcome.NotStarted(expected));
         }
     }
 
@@ -639,8 +823,8 @@ internal sealed class ClientStartTests
 
                 await Assert.That(starts).IsEmpty();
                 await Assert.That(failure).IsEqualTo(said);
-                await Assert.That(ran).IsEqualTo(new RunOutcome(null, string.Empty, false, said));
-                await Assert.That(talked).IsEqualTo(new RunOutcome(null, string.Empty, false, said));
+                await Assert.That(ran).IsEqualTo(RunOutcome.NotStarted(said));
+                await Assert.That(talked).IsEqualTo(RunOutcome.NotStarted(said));
             }
 
             await Assert.That((await start(program)).Starts).IsEqualTo("job job job");

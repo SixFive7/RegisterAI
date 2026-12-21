@@ -75,12 +75,12 @@ var written = outcome.Latin1 ? Encoding.Latin1 : utf8;
 
 using (var output = Console.OpenStandardOutput())
 {
-    output.Write(written.GetBytes(outcome.Output));
+    await writeAsync(output, outcome.OutputBytes, written.GetBytes(outcome.Output)).ConfigureAwait(false);
 }
 
 using (var error = Console.OpenStandardError())
 {
-    error.Write(written.GetBytes(outcome.Error));
+    await writeAsync(error, outcome.ErrorBytes, written.GetBytes(outcome.Error)).ConfigureAwait(false);
 }
 
 if (outcome.SleepMilliseconds > 0)
@@ -89,6 +89,29 @@ if (outcome.SleepMilliseconds > 0)
 }
 
 return outcome.ExitCode;
+
+// A stream's text, or the bytes a rule gives in hex in its place, sent in the parts its
+// '|' marks with a pause between them.
+static async Task writeAsync(Stream stream, string? bytes, byte[] text)
+{
+    if (bytes is null)
+    {
+        await stream.WriteAsync(text).ConfigureAwait(false);
+
+        return;
+    }
+
+    foreach (var (part, index) in bytes.Split('|').Select((part, index) => (part, index)))
+    {
+        if (index > 0)
+        {
+            await stream.FlushAsync().ConfigureAwait(false);
+            await Task.Delay(ClientModel.BytesPause).ConfigureAwait(false);
+        }
+
+        await stream.WriteAsync(Convert.FromHexString(part)).ConfigureAwait(false);
+    }
+}
 
 // codex app-server: a line in, its answers out, until the input ends or it ends itself.
 async Task<int> converseAsync()
@@ -106,6 +129,12 @@ async Task<int> converseAsync()
     if (server.PluginSync)
     {
         startStandIn(AppServerModel.StandInArgument);
+    }
+
+    if (server.Warning is { } warning)
+    {
+        using var first = Console.OpenStandardError();
+        await first.WriteAsync(Encoding.Latin1.GetBytes(warning)).ConfigureAwait(false);
     }
 
     if (server.Stuck)

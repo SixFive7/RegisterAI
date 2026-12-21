@@ -161,7 +161,7 @@ internal sealed class EngineTests
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
         // Codex: a list that fails, and a list that is not JSON.
-        foreach (var answer in new[] { new RunOutcome(1, "codex: something went wrong", false, null), new RunOutcome(0, "codex: unrecognized subcommand", false, null) })
+        foreach (var answer in new[] { new RunOutcome(1, "codex: something went wrong", false, null) { Printed = string.Empty }, new RunOutcome(0, "codex: unrecognized subcommand", false, null) { Printed = "codex: unrecognized subcommand" } })
         {
             bench.Runner.Calls.Clear();
             bench.Runner.Answer = arguments => arguments is ["mcp", "list", ..] ? answer : null;
@@ -433,7 +433,7 @@ internal sealed class EngineTests
         using var bench = Bench.Create("failing");
         string[] register = ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
-        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(2, "some other failure", false, null) : null;
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(2, "some other failure", false, null) { Printed = "some other failure" } : null;
         var refused = await bench.RunAsync(register);
 
         await Assert.That(refused.Results[0].Action).IsEqualTo(Change.Failed);
@@ -442,14 +442,14 @@ internal sealed class EngineTests
         await Assert.That(refused.Results[0].Said).IsEqualTo("some other failure");
         await Assert.That(refused.Results[0].Manual!).Contains("mcp add demo --scope user");
 
-        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(null, string.Empty, true, null) : null;
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(null, string.Empty, true, null) { Printed = string.Empty } : null;
         await Assert.That((await bench.RunAsync(register)).Results[0].Error!).Contains("did not finish in time");
 
-        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(null, string.Empty, false, "Access is denied") : null;
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? RunOutcome.NotStarted("Access is denied") : null;
         await Assert.That((await bench.RunAsync(register)).Results[0].Error!).Contains("Access is denied");
 
         // Exit 0 and nothing written: the read-back is what decides.
-        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(0, "Added", false, null) : null;
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(0, "Added", false, null) { Printed = "Added" } : null;
         var unconfirmed = await bench.RunAsync(register);
 
         await Assert.That(unconfirmed.Results[0].Action).IsEqualTo(Change.Failed);

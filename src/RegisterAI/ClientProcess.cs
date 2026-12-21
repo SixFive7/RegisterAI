@@ -61,13 +61,19 @@ internal sealed partial class ClientProcess : IDisposable
     private const int BadExeFormat = 193;
     private const int MachineTypeMismatch = 216;
 
+    /// <summary>
+    /// UTF-8 for the client's standard error, with U+FFFD for each byte that is not. Its
+    /// mark makes the reader skip a UTF-8 mark at the very start. Nothing on that stream
+    /// is read for an answer, so nothing on it fails a command, and it is said as it is.
+    /// </summary>
+    private static readonly UTF8Encoding LenientUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: false);
+
     private readonly JobHandle _job;
     private readonly ProcessEnd _process;
     private readonly AnonymousPipeServerStream _input;
     private readonly AnonymousPipeServerStream _output;
     private readonly AnonymousPipeServerStream _error;
     private readonly Utf8Check _outputCheck = new();
-    private readonly Utf8Check _errorCheck = new();
 
     private ClientProcess(JobHandle job, ProcessEnd process, AnonymousPipeServerStream input, AnonymousPipeServerStream output, AnonymousPipeServerStream error)
     {
@@ -86,9 +92,12 @@ internal sealed partial class ClientProcess : IDisposable
         // No byte order mark goes out: in front of the first line of a conversation it
         // would make that line unreadable. What comes in is UTF-8 whatever the console
         // code page is, or a non-ASCII path in an answer reads as somebody else's path.
+        // A mark coming in turns neither reader to another encoding, which would read
+        // output that is not UTF-8 as if it were: a UTF-8 mark at the very start is
+        // skipped, and any other is bytes that are not UTF-8.
         Input = new StreamWriter(input, Terminal.Utf8) { AutoFlush = true };
-        Output = new StreamReader(output, _outputCheck.Utf8);
-        Error = new StreamReader(error, _errorCheck.Utf8);
+        Output = new StreamReader(output, _outputCheck.Utf8, detectEncodingFromByteOrderMarks: false);
+        Error = new StreamReader(error, LenientUtf8, detectEncodingFromByteOrderMarks: false);
     }
 
     /// <summary>How long the client's streams, and a talk over them, get to end after the client has gone.</summary>
@@ -109,11 +118,11 @@ internal sealed partial class ClientProcess : IDisposable
     /// <summary>The client's standard error, UTF-8, with U+FFFD for each byte that is not.</summary>
     public StreamReader Error { get; }
 
-    /// <summary>Whether what was read of the client's standard output so far was UTF-8.</summary>
+    /// <summary>
+    /// Whether what was read of the client's standard output so far was UTF-8. Its standard
+    /// error decides nothing.
+    /// </summary>
     public bool OutputIsUtf8 => !_outputCheck.Met;
-
-    /// <summary>Whether what was read of both of the client's streams so far was UTF-8.</summary>
-    public bool PrintedUtf8 => !_outputCheck.Met && !_errorCheck.Met;
 
     /// <summary>Starts a client.</summary>
     /// <param name="executable">The client, a full path to a program. A batch file, whose arguments cmd.exe would change, and a file that is not a Windows program are refused before Windows is asked for them.</param>
@@ -560,7 +569,7 @@ internal sealed partial class ClientProcess : IDisposable
     }
 
     /// <summary>
-    /// UTF-8 for one of the client's streams that reads on past a byte that is not UTF-8,
+    /// UTF-8 for the client's standard output that reads on past a byte that is not UTF-8,
     /// with U+FFFD in its place, and remembers that it met one. A reading that stopped
     /// there would leave the rest in the pipe, and a client that writes on into a full pipe
     /// waits until the budget ends it.
@@ -575,7 +584,8 @@ internal sealed partial class ClientProcess : IDisposable
 
         public Utf8Check()
         {
-            var utf8 = (Encoding)new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).Clone();
+            // With the mark, the reader skips a UTF-8 mark at the very start.
+            var utf8 = (Encoding)new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).Clone();
             utf8.DecoderFallback = this;
             Utf8 = utf8;
         }

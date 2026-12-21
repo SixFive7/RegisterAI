@@ -62,7 +62,7 @@ internal sealed class ProcessConverser : IConverser
 
         if (client is null)
         {
-            return new RunOutcome(null, string.Empty, false, failure);
+            return RunOutcome.NotStarted(failure);
         }
 
         var error = client.Error.ReadToEndAsync();
@@ -98,7 +98,7 @@ internal sealed class ProcessConverser : IConverser
 
         var said = await ClientProcess.CollectAsync(error).ConfigureAwait(false);
 
-        return new RunOutcome(exitCode, said, exitCode is null, null) { NotUtf8 = !client.PrintedUtf8 };
+        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !client.OutputIsUtf8 };
     }
 
     /// <summary>Lets a talk or a drain that was cut off end, now that the client is gone, without its ending mattering.</summary>
@@ -126,6 +126,8 @@ internal sealed class ProcessConverser : IConverser
     /// </summary>
     private sealed class PipeConversation(ClientProcess client) : IConversation
     {
+        private bool _ended;
+
         public async Task<bool> SendAsync(string line, CancellationToken cancellationToken)
         {
             try
@@ -143,11 +145,27 @@ internal sealed class ProcessConverser : IConverser
 
         public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
         {
+            if (_ended)
+            {
+                return null;
+            }
+
             try
             {
                 var line = await client.Output.ReadLineAsync(cancellationToken).ConfigureAwait(false);
 
-                return client.OutputIsUtf8 ? line : null;
+                // The reader decodes ahead of the line it hands on, so a byte that is not
+                // UTF-8 may have been read behind this line. The line itself is not UTF-8
+                // when it holds the U+FFFD that stands for such a byte; a U+FFFD the client
+                // wrote itself cannot be told from it then.
+                if (line is not null && (client.OutputIsUtf8 || !line.Contains('\uFFFD', StringComparison.Ordinal)))
+                {
+                    return line;
+                }
+
+                _ended = true;
+
+                return null;
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {

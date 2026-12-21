@@ -612,7 +612,7 @@ internal static class Engine
 
             if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
             {
-                outcome = new RunOutcome(null, string.Empty, false, whateverIsLeft ? Spent() : TooLate("writing the settings", needed, remaining));
+                outcome = RunOutcome.NotStarted(whateverIsLeft ? Spent() : TooLate("writing the settings", needed, remaining));
             }
             else
             {
@@ -628,7 +628,7 @@ internal static class Engine
                 }
                 catch (Exception failure) when (failure is IOException or InvalidOperationException or UnauthorizedAccessException)
                 {
-                    outcome = new RunOutcome(null, string.Empty, false, failure.Message);
+                    outcome = RunOutcome.NotStarted(failure.Message);
                 }
             }
 
@@ -659,7 +659,7 @@ internal static class Engine
             var got = await RunAsync(ClientRules.SettingsArguments(request.Name), write: false).ConfigureAwait(false);
 
             return got.Succeeded
-                ? CodexSettings.FromGet(got.Output, request.Name)
+                ? CodexSettings.FromGet(got.Printed, request.Name)
                 : CodexSettings.Unread($"'codex mcp get {request.Name}' {got.Ending}{(got.Output.Length > 0 ? ", saying: " + Clip(got.Output) : string.Empty)}.");
         }
 
@@ -806,7 +806,7 @@ internal static class Engine
             var listed = await RunAsync(ClientRules.ListArguments(), write: false).ConfigureAwait(false);
 
             return listed.Succeeded
-                ? (Entries.FromCodexList(listed.Output, request.Name), false)
+                ? (Entries.FromCodexList(listed.Printed, request.Name), false)
                 : (new Reading(null, $"'codex mcp list --json' {listed.Ending}{(listed.Output.Length > 0 ? ", saying: " + Clip(listed.Output) : string.Empty)}, so what Codex has registered is not known."), false);
         }
 
@@ -833,7 +833,7 @@ internal static class Engine
 
             if (remaining <= TimeSpan.Zero)
             {
-                outcome = new RunOutcome(null, string.Empty, false, Spent());
+                outcome = RunOutcome.NotStarted(Spent());
             }
             else
             {
@@ -848,7 +848,7 @@ internal static class Engine
                 }
                 catch (Exception failure) when (failure is IOException or InvalidOperationException or UnauthorizedAccessException)
                 {
-                    outcome = new RunOutcome(null, string.Empty, false, failure.Message);
+                    outcome = RunOutcome.NotStarted(failure.Message);
                 }
             }
 

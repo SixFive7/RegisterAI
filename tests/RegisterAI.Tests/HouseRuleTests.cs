@@ -146,7 +146,8 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>
     /// Every process the tree starts is started without a console window and reads
-    /// the child's output as UTF-8. The product starts its clients in one place,
+    /// the child's output as UTF-8, and the product's readers turn to no other encoding
+    /// for a byte order mark. The product starts its clients in one place,
     /// <c>ClientProcess</c>, with the one <c>CreateProcessW</c> call in the tree, which
     /// passes <c>CREATE_NO_WINDOW</c> and stands beside the job list and the handle list.
     /// </summary>
@@ -213,7 +214,7 @@ internal sealed partial class HouseRuleTests
             "private const uint NoWindow = 0x08000000;",
             "private const nuint JobList = 0x0002000D;",
             "private const nuint HandleList = 0x00020002;",
-            "Output = new StreamReader(output, _outputCheck.Utf8);",
+            "Output = new StreamReader(output, _outputCheck.Utf8, detectEncodingFromByteOrderMarks: false);",
             "_ = UpdateProcThreadAttribute(attributes, 0, HandleList, handles, size, 0, 0);",
             "_ = UpdateProcThreadAttribute(attributes, 0, JobList, jobs, size, 0, 0);",
             "if (!Create" + "ProcessW(application, line, 0, 0, true,",
@@ -229,6 +230,8 @@ internal sealed partial class HouseRuleTests
         await Assert.That(without(OnePlace, "JobList, ")!).Contains("job");
         await Assert.That(without(OnePlace, "HandleList, ")!).Contains("three");
         await Assert.That(without(OnePlace, ", _outputCheck.Utf8")!).Contains("UTF-8");
+        await Assert.That(without(OnePlace, ", detectEncodingFromByteOrderMarks: false")!).Contains("byte order mark");
+        await Assert.That(LaunchOffences(OnePlace, [.. client.Select(line => line.Replace("ByteOrderMarks: false", "ByteOrderMarks: true", StringComparison.Ordinal))]).Single().Offence!).Contains("byte order mark");
         await Assert.That(without("src/RegisterAI/Runner.cs")!).Contains(OnePlace);
         await Assert.That(without("tests/A.cs", " | NoWindow")!).Contains("CREATE_NO_WINDOW");
         await Assert.That(without("tests/A.cs", "JobList, ")).IsNull();
@@ -305,7 +308,8 @@ internal sealed partial class HouseRuleTests
     /// lacks nothing. A <c>ProcessStartInfo</c>'s settings are read up to the end of its
     /// initializer. A <c>CreateProcess</c> call's flags are read up to the end of the
     /// call, and the job list, the handle list and the UTF-8 readers from the file it
-    /// stands in; a constant counts by the value the file gives it. In the product only
+    /// stands in, a byte order mark turning none of them to another encoding; a constant
+    /// counts by the value the file gives it. In the product only
     /// <see cref="OnePlace"/> starts a process.
     /// </summary>
     private static List<(int Line, string? Offence)> LaunchOffences(string file, string[] lines)
@@ -388,8 +392,13 @@ internal sealed partial class HouseRuleTests
                         return "starts a client without the handle list, so it gets more than its three handles";
                     }
 
-                    return readers.Count is 0 || readers.Any(each => !each.Contains(".Utf8)", StringComparison.Ordinal))
-                        ? "starts a client without reading its output as UTF-8"
+                    if (readers.Count is 0 || readers.Any(each => !each.Contains("Utf8", StringComparison.Ordinal)))
+                    {
+                        return "starts a client without reading its output as UTF-8";
+                    }
+
+                    return readers.Any(each => !each.Contains("detectEncodingFromByteOrderMarks: false)", StringComparison.Ordinal))
+                        ? "starts a client whose output a byte order mark would turn to another encoding"
                         : null;
                 }
 

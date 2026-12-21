@@ -5,15 +5,23 @@ namespace RegisterAI;
 
 /// <summary>What one client invocation did.</summary>
 /// <param name="ExitCode">The exit code, or null when it did not run to an exit.</param>
-/// <param name="Output">Both streams, interleaved as read, trimmed.</param>
+/// <param name="Output">What it said: both streams, each trimmed, standard output first. For a conversation, whose output the talk reads, its standard error alone.</param>
 /// <param name="TimedOut">Whether it ran past its budget and was stopped.</param>
 /// <param name="Failure">Why it could not be started, when that is what happened.</param>
 internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, string? Failure)
 {
     /// <summary>
-    /// Whether what it printed was not UTF-8, which makes it a command that failed whatever
-    /// its exit code: what it said cannot be read as it was meant. Each byte that is not
-    /// UTF-8 is U+FFFD in <see cref="Output"/>.
+    /// Its standard output alone, trimmed: the only text a reading parses, so that what a
+    /// client writes to its standard error never makes its answer unreadable. Empty for a
+    /// conversation, whose output the talk reads, and for a client that did not start.
+    /// </summary>
+    public required string Printed { get; init; }
+
+    /// <summary>
+    /// Whether its standard output was not UTF-8, which makes it a command that failed
+    /// whatever its exit code: what it printed cannot be read as it was meant. Its standard
+    /// error decides nothing. Each byte that is not UTF-8 is U+FFFD in <see cref="Output"/>,
+    /// from either stream.
     /// </summary>
     public bool NotUtf8 { get; init; }
 
@@ -28,6 +36,11 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
         { NotUtf8: true } => "printed output that is not UTF-8",
         _ => "exited " + ExitCode,
     };
+
+    /// <summary>A client that was not started, and why.</summary>
+    /// <param name="failure">Why.</param>
+    /// <returns>The outcome, with nothing said and no exit code.</returns>
+    public static RunOutcome NotStarted(string? failure) => new(null, string.Empty, false, failure) { Printed = string.Empty };
 }
 
 /// <summary>Starts a client and waits for it within a budget.</summary>
@@ -61,7 +74,7 @@ internal sealed class ProcessRunner : IRunner
 
         if (client is null)
         {
-            return new RunOutcome(null, string.Empty, false, failure);
+            return RunOutcome.NotStarted(failure);
         }
 
         // A client that asks a question gets end of input at once.
@@ -85,6 +98,10 @@ internal sealed class ProcessRunner : IRunner
 
         var said = await ClientProcess.CollectAsync(output, error).ConfigureAwait(false);
 
-        return new RunOutcome(exitCode, said, exitCode is null, null) { NotUtf8 = !client.PrintedUtf8 };
+        // The output alone, which has come to its end also when a process the client left
+        // behind holds only its error.
+        var printed = output.IsCompletedSuccessfully ? (await output.ConfigureAwait(false)).Trim() : string.Empty;
+
+        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !client.OutputIsUtf8 };
     }
 }

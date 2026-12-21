@@ -172,7 +172,7 @@ internal sealed class CodexSettingsTests
         _ = await bench.RunAsync(Register(bench, "--codex-tool-approval", "prompt"));
         bench.Runner.Calls.Clear();
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed", false, null)
+            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
             : null;
 
         var kept = (await bench.RunAsync(Register(bench))).Results[0];
@@ -389,7 +389,7 @@ internal sealed class CodexSettingsTests
         _ = await bench.RunAsync(Register(bench, "--codex-tool-approval", "prompt"));
         bench.Runner.Calls.Clear();
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed", false, null)
+            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
             : null;
 
         var unset = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
@@ -439,7 +439,7 @@ internal sealed class CodexSettingsTests
         // A dry run predicts it, and leaves it unknown where the settings cannot be read.
         await Assert.That((await bench.RunAsync(Register(bench, "--dry-run"))).Results[0].After.ToolApproval).IsEqualTo("approve");
 
-        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) : null;
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
 
         var unread = (await bench.RunAsync(Status(bench))).Results[0];
         var predicted = (await bench.RunAsync(Register(bench, "--dry-run", "--codex-tool-timeout", "700"))).Results[0];
@@ -675,7 +675,7 @@ internal sealed class CodexSettingsTests
         using var bench = Bench.Create("readback");
 
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed", false, null)
+            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
             : null;
 
         var result = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"));
@@ -763,7 +763,7 @@ internal sealed class CodexSettingsTests
         _ = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"));
         bench.Runner.Calls.Clear();
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("add")
-            ? new RunOutcome(1, "Error: the read failed", false, null)
+            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
             : null;
 
         var replaced = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
@@ -856,7 +856,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(own.Before.State).IsEqualTo(State.Ours);
         await Assert.That(Values(own.Before.Codex)).IsEqualTo("approve 60 700");
 
-        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) : null;
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
 
         var unread = await bench.RunAsync(Status(bench));
 
