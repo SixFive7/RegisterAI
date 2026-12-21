@@ -354,7 +354,10 @@ internal static class Engine
                 return Settled(result, Holding(result.After, current.Error is null ? current.With(changes) : current), updated: true, [], notes);
             }
 
-            var (talk, outcome) = await TalkAsync([.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key].Value))]).ConfigureAwait(false);
+            // Once the old entry is gone, so are the settings this talk writes back, so it
+            // starts with whatever is left, as the add does.
+            var carries = result.Action is Change.Replaced && Carried(result.Before).Count > 0;
+            var (talk, outcome) = await TalkAsync([.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key].Value))], carries).ConfigureAwait(false);
             var read = await GetSettingsAsync().ConfigureAwait(false);
             var missing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Error is not null || !setting.Same(read[setting], wish.Value)))
@@ -403,6 +406,42 @@ internal static class Engine
             }
 
             return (target, notes);
+        }
+
+        /// <summary>
+        /// The settings a rewrite of the caller's own Codex entry writes back after the add,
+        /// which writes none of them: each that the old entry had and the call does not name,
+        /// less an approval the call sets or takes away with <c>--tool-approval</c>. At
+        /// <c>--scope project</c> nothing is written back, and nothing is when the old
+        /// entry's settings could not be read.
+        /// </summary>
+        /// <param name="before">The entry as it was before the write, with its settings.</param>
+        /// <returns>The settings, each with the old entry's value.</returns>
+        private Dictionary<string, string> Carried(EntryView before)
+        {
+            var carried = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            if (client is not ClientId.Codex || request.Scope is not Scope.User || before.State is not (State.Ours or State.OursStale) || before.Codex is not { Error: null } old)
+            {
+                return carried;
+            }
+
+            foreach (var setting in CodexSetting.All.Where(setting => !request.CodexAsked.ContainsKey(setting.Key)))
+            {
+                if (old[setting] is { } value)
+                {
+                    carried[setting.Key] = value;
+                }
+            }
+
+            var approval = CodexSetting.Approval.Key;
+
+            if (request.ToolApproval is ApprovalWords.Approve || (request.ToolApproval is ApprovalWords.Unset && carried.GetValueOrDefault(approval) is ApprovalWords.Approve))
+            {
+                _ = carried.Remove(approval);
+            }
+
+            return carried;
         }
 
         /// <summary>
@@ -559,17 +598,21 @@ internal static class Engine
                 null);
         }
 
-        /// <summary>Writes settings through one conversation with <c>codex app-server</c>, within what is left of the budget.</summary>
-        private async Task<(CodexAppServer Talk, RunOutcome Outcome)> TalkAsync(List<CodexAppServer.Edit> edits)
+        /// <summary>
+        /// Writes settings through one conversation with <c>codex app-server</c>, within what
+        /// is left of the budget: with what a write needs left, or, when it writes back what
+        /// a rewrite removed, with whatever is left.
+        /// </summary>
+        private async Task<(CodexAppServer Talk, RunOutcome Outcome)> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft)
         {
             var talk = new CodexAppServer(edits);
             var remaining = Left;
             var needed = Needed(1);
             RunOutcome outcome;
 
-            if (remaining < needed)
+            if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
             {
-                outcome = new RunOutcome(null, string.Empty, false, TooLate("writing the settings", needed, remaining));
+                outcome = new RunOutcome(null, string.Empty, false, whateverIsLeft ? Spent() : TooLate("writing the settings", needed, remaining));
             }
             else
             {
@@ -629,11 +672,13 @@ internal static class Engine
 
         private async Task<ClientResult> WriteAsync(EntryView before, Change change, string manual)
         {
-            // A rewrite is two commands and is started only with what one needs left for
-            // each. Once the old entry is gone the new one is written with whatever is left,
-            // because without it there is no entry at all.
+            // A rewrite is two commands, and three when the conversation after the add writes
+            // back settings of the old entry, and is started only with what one needs left
+            // for each. Once the old entry is gone the new one is written with whatever is
+            // left, because without it there is no entry at all, and so are those settings.
+            var carries = change is Change.Replaced && Carried(before).Count > 0;
             var left = Left;
-            var needed = Needed(change is Change.Replaced ? 2 : 1);
+            var needed = Needed(change is Change.Replaced ? (carries ? 3 : 2) : 1);
 
             if (left < needed)
             {
@@ -641,6 +686,7 @@ internal static class Engine
                 {
                     Change.Added => "writing the entry",
                     Change.Removed => "removing the entry",
+                    _ when carries => "removing the entry, writing it again and writing back its settings",
                     _ => "removing the entry and writing it again",
                 };
 

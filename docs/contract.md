@@ -175,11 +175,19 @@ notes](clients.md#what-a-write-ended-in-the-middle-leaves). So a client command 
 writes, `mcp add`, `mcp remove` and the conversation with `codex app-server`, is started
 only while 3 s are left, or half of `--timeout` when that is less. A rewrite is a remove
 and an add, and twice that has to be left before the remove, what one needs for each: 6 s,
-or all of a `--timeout` of 6 s or less, which the reads before the remove leave short.
-Once the remove has run, the add starts with whatever is left, also with less than it
-needs, because refusing it would lose the entry. Only a budget already spent keeps it from
-starting, and the result then reads the entry absent. A read starts while anything is
-left.
+or all of a `--timeout` of 6 s or less, which the reads before the remove leave short. A
+rewrite of your own Codex entry at `--scope user` that has settings the call leaves alone
+is three: `codex mcp add` writes no settings, so the conversation after it writes them
+back. Three times that has to be left, 9 s, which the reads leave short at a `--timeout`
+of 9 s or less. The approval RegisterAI writes by default is such a setting, unless the
+call passes `--tool-approval`. Once the remove has run, the add and that conversation
+start with whatever is left, also with less than they need, because refusing them would
+lose the entry or its settings. Only a budget already spent keeps one from starting. What
+the result then says differs by client. Claude Code's entries are read from its file, so
+the entry reads absent. For Codex the read afterwards, `codex mcp list`, is a command and
+is not started either, so the entry reads `unreadable`. When the add ran and only the
+conversation did not, the run ends with exit code 0 and `codex-settings-not-set` names
+each setting that is gone. A read starts while anything is left.
 
 A write that is not started for this fails with the exit code 1 and changes nothing. Its
 command stands in `ran` with no exit code, and the error says how much was left, how much
