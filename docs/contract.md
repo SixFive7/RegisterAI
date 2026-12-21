@@ -161,10 +161,13 @@ marks and where a conversation's output ends are held in the test's own process.
   time, without the job list, so a denied file keeps its own failure. That client is put
   in a new job with the same two limits as soon as the start returns, while it runs, and
   from then on it ends with RegisterAI like any other. The job of the refused start
-  would not take it: Windows refuses that join with access denied. RegisterAI ended in
-  between leaves the client running outside the job to its own end. A client created
-  suspended to be joined before it runs would be left suspended for good instead, so the
-  join comes after the start.
+  would not take it: Windows refuses that join with access denied. RegisterAI ended
+  inside the start, which has no job list for an alias, leaves the client suspended for
+  good, as a start without the job list left the fake client in
+  [the client notes](clients.md); that was not measured for an alias. RegisterAI ended
+  between the start and the join leaves the client running outside the job to its own
+  end. A client created suspended to be joined before it runs would be left suspended
+  for good instead, so the join comes after the start.
 - **A start that fails says what an ordinary start says:** the file, the folder to run in
   and Windows' own reason, in the words `Process.Start` uses.
 - **A job that cannot be made starts no client.** When Windows refuses the job or its two
