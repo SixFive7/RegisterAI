@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
@@ -227,33 +228,53 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// A batch file named with <c>--client-exe</c> is started the way an ordinary start
-    /// starts one, through cmd.exe and from the command line alone, so every argument in
-    /// quotes reaches the program behind it as it was given.
+    /// A batch file named with <c>--client-exe</c> is a usage error, and nothing is started:
+    /// cmd.exe would change the arguments on the way, and what the file starts would leave
+    /// the client's job. The extension counts in capitals as well, and with the dot after it
+    /// that Windows drops from a name. The error names the file and says to name the
+    /// program it runs.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task ABatchFileGetsItsArgumentsTheWayAnOrdinaryStartGivesThem()
+    public async Task ABatchFileNamedWithClientExeIsAUsageErrorAndNothingIsStarted()
     {
         using var scratch = Scratch.Create("start-batch");
         var fakes = FakeClients.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
-        var batch = Path.Combine(Path.GetDirectoryName(fakes.Codex)!, "codex.cmd");
-        string[] server = [@"C:\Apps\Demo\demo mcp.exe", "two words", "say \"hi\"", "two words trailing\\", "--flag=a b"];
+        var folder = Path.GetDirectoryName(fakes.Codex)!;
 
-        await File.WriteAllTextAsync(batch, "@\"%~dp0codex.exe\" %*\r\n");
+        string[][] verbs = [["status"], ["register", "--", @"C:\Apps\R&D\demo.exe"]];
+
         sandbox[FirstLook.Variable] = look;
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", "codex=" + batch, "--", .. server]);
-        var add = (await Look.ReadAsync(look)).Single(client => client.Arguments is ["mcp", "add", ..]);
+        foreach (var (client, file, named) in new[]
+        {
+            ("codex", "codex.cmd", "codex.cmd"),
+            ("codex", "codex.bat", "codex.bat"),
+            ("codex", "CODEX2.CMD", "CODEX2.CMD"),
+            ("codex", "codex3.cmd", "codex3.cmd."),
+            ("claude-code", "claude.cmd", "claude.cmd"),
+        })
+        {
+            var given = Path.Combine(folder, named);
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
-        await Assert.That(Quoted(add.Arguments)).IsEqualTo(Quoted(["mcp", "add", "demo", "--", .. server]));
+            await File.WriteAllTextAsync(Path.Combine(folder, file), $"@\"%~dp0{(client is "codex" ? "codex" : "claude")}.exe\" %*\r\n");
 
-        _ = await Child.RunAsync(batch, add.Arguments, Tool.Budget, environment: sandbox);
+            foreach (var verb in verbs)
+            {
+                var run = await Tool.RunAsync(sandbox, [verb[0], "--name", "demo", "--client", client, "--scope", "user", "--client-exe", client + "=" + given, .. verb[1..]]);
 
-        await Assert.That(add.CommandLine).IsEqualTo((await Look.ReadAsync(look))[^1].CommandLine);
+                using var document = Tool.Document(run);
+
+                await Assert.That(run.ExitCode).IsEqualTo(2);
+                await Assert.That(document.RootElement.GetProperty("error").GetString())
+                    .IsEqualTo($"--client-exe {client}= '{given}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
+                await Assert.That(document.RootElement.GetProperty("results").GetArrayLength()).IsEqualTo(0);
+            }
+        }
+
+        await Assert.That(File.Exists(look)).IsFalse();
     }
 
     /// <summary>
@@ -596,14 +617,18 @@ internal sealed class ClientStartTests
     /// A start refused with access denied is tried again without the job only when the
     /// file itself is not denied. An app execution alias, which Windows refuses to start
     /// into a job, is tried again; a file this account may not run or may not read is not,
-    /// so its failure keeps its meaning.
+    /// so its failure keeps its meaning. What is counted is each ask of Windows for a
+    /// client, with whether the job came with it, because a start Windows refused leaves
+    /// nothing to see from outside.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob()
     {
         using var scratch = Scratch.Create("start-denied-or-alias");
-        var folder = Directory.CreateDirectory(scratch.In("clients")).FullName;
+        var fakes = FakeClients.Install(scratch);
+        var folder = Path.GetDirectoryName(fakes.Codex)!;
+        var sandbox = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
         string file(string name)
         {
@@ -613,11 +638,104 @@ internal sealed class ClientStartTests
             return path;
         }
 
-        await Assert.That(ClientProcess.IsDenied(Deny(file("no-execute.exe"), FileSystemRights.ExecuteFile))).IsTrue();
-        await Assert.That(ClientProcess.IsDenied(Deny(file("no-read.exe"), FileSystemRights.ReadData))).IsTrue();
+        // The asks of Windows for one start, and whether it started. A client that did is
+        // let go of when it has ended.
+        async Task<(string Starts, bool Started)> start(string executable, params string[] arguments)
+        {
+            var watch = new ClientProcess.StartWatch();
+            ClientProcess.Watch.Value = watch;
+
+            try
+            {
+                using var client = ClientProcess.Start(executable, arguments, scratch.Folder, sandbox, out _);
+                using var limit = new CancellationTokenSource(Tool.Budget);
+
+                if (client is not null)
+                {
+                    _ = await client.EndAsync(limit.Token);
+                }
+
+                return (string.Join(' ', watch.Starts.Select(job => job ? "job" : "alone")), client is not null);
+            }
+            finally
+            {
+                ClientProcess.Watch.Value = null;
+            }
+        }
+
+        var noExecute = Deny(file("no-execute.exe"), FileSystemRights.ExecuteFile);
+        var noRead = Deny(file("no-read.exe"), FileSystemRights.ReadData);
+
+        await Assert.That(ClientProcess.IsDenied(noExecute)).IsTrue();
+        await Assert.That(ClientProcess.IsDenied(noRead)).IsTrue();
         await Assert.That(ClientProcess.IsDenied(AppAliases.Require())).IsFalse();
         await Assert.That(ClientProcess.IsDenied(file("program.exe"))).IsFalse();
         await Assert.That(ClientProcess.IsDenied(Path.Combine(folder, "missing.exe"))).IsFalse();
+
+        await Assert.That(await start(noExecute)).IsEqualTo(("job", false));
+        await Assert.That(await start(noRead)).IsEqualTo(("job", false));
+        await Assert.That(await start(Path.Combine(folder, "missing.exe"))).IsEqualTo(("job", false));
+        await Assert.That(await start(fakes.Codex, "--version")).IsEqualTo(("job", true));
+        await Assert.That(await start(AppAliases.PowerShell(), "-NoProfile", "-NonInteractive", "-Command", "exit 3")).IsEqualTo(("job alone", true));
+    }
+
+    /// <summary>
+    /// A job that cannot be made starts no client, and the failure says so with Windows'
+    /// own reason, whatever that is: access denied as well, which a start would take for an
+    /// app execution alias. The refusal is planted in place of the job before the first
+    /// start, and for an alias also before its second.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AJobThatCannotBeMadeStartsNoClientAndSaysSo()
+    {
+        using var scratch = Scratch.Create("start-no-job");
+        var program = Path.Combine(Directory.CreateDirectory(scratch.In("clients")).FullName, "program.exe");
+        var alias = AppAliases.PowerShell();
+        var sandbox = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
+        File.Copy(FakeClients.Executable, program);
+
+        foreach (var (executable, refusals, starts) in new (string, int[], string)[]
+        {
+            (program, [5], string.Empty),
+            (program, [8], string.Empty),
+            (alias, [5], string.Empty),
+            (alias, [0, 5], "job"),
+        })
+        {
+            var watch = new ClientProcess.StartWatch();
+
+            foreach (var refusal in refusals)
+            {
+                watch.JobRefusals.Enqueue(refusal);
+            }
+
+            ClientProcess.Watch.Value = watch;
+
+            try
+            {
+                var client = ClientProcess.Start(executable, ["-NoProfile", "-NonInteractive", "-Command", "exit 3"], scratch.Folder, sandbox, out var failure);
+
+                // A client that did start ends by itself, and is let go of once it has.
+                if (client is not null)
+                {
+                    using (client)
+                    using (var limit = new CancellationTokenSource(Tool.Budget))
+                    {
+                        _ = await client.EndAsync(limit.Token);
+                    }
+                }
+
+                await Assert.That(client).IsNull();
+                await Assert.That(failure).IsEqualTo($"RegisterAI could not make the job that ends '{executable}' with it. {Marshal.GetPInvokeErrorMessage(refusals[^1])}");
+                await Assert.That(string.Join(' ', watch.Starts.Select(job => job ? "job" : "alone"))).IsEqualTo(starts);
+            }
+            finally
+            {
+                ClientProcess.Watch.Value = null;
+            }
+        }
     }
 
     /// <summary>

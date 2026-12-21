@@ -251,8 +251,8 @@ internal static class Engine
         /// <summary>What is left of the run's budget.</summary>
         private TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
 
-        /// <summary>What has to be left before client commands that write are started, one after the other.</summary>
-        private TimeSpan Needed(int commands) => TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks * commands, request.Timeout.Ticks / 2));
+        /// <summary>What has to be left before client commands that write are started, one after the other: what one needs, for each.</summary>
+        private TimeSpan Needed(int commands) => TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks, request.Timeout.Ticks / 2) * commands);
 
         public async Task<ClientResult> ExecuteAsync()
         {
@@ -629,9 +629,9 @@ internal static class Engine
 
         private async Task<ClientResult> WriteAsync(EntryView before, Change change, string manual)
         {
-            // A rewrite is two commands and is started only with the time for both. Once
-            // the old entry is gone the new one is written with whatever is left, because
-            // without it there is no entry at all.
+            // A rewrite is two commands and is started only with what one needs left for
+            // each. Once the old entry is gone the new one is written with whatever is left,
+            // because without it there is no entry at all.
             var left = Left;
             var needed = Needed(change is Change.Replaced ? 2 : 1);
 

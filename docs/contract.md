@@ -81,15 +81,24 @@ What each place holds, measured, is in [the client notes](clients.md#where-claud
 ## Starting a client
 
 A client is started in one place, `ClientProcess`, directly and never through a shell.
-`ClientStartTests` holds each rule here through the published executable, against the
-fake client, which writes down what it was given before it does anything else.
+`ClientStartTests` holds each rule here, through the published executable against the
+fake client, which writes down what it was given before it does anything else. The
+alias's job, a job that cannot be made and the starts Windows is asked for are held in
+the test's own process.
 
 - **No window, and the arguments as given.** The client is started with
   `CREATE_NO_WINDOW`. Each argument is quoted by the rules `ProcessStartInfo.ArgumentList`
   follows, so the command line Windows holds for the client is the one an ordinary start
-  makes, to the character. A batch file named with `--client-exe` runs through cmd.exe
-  from the command line alone, the way an ordinary start runs it; the search never takes
-  one.
+  makes, to the character.
+- **No batch file.** `--client-exe` naming a `.cmd` or `.bat` file, in capitals or not,
+  is a usage error with exit code 2, and nothing runs. cmd.exe would read the arguments a
+  second time. Measured once per case, it expanded `%OS%`, dropped the `^` of `a^b`, did
+  not start the program for `^&|<>()!`, and for `a"&echo injected>injected.txt&"b` ran a
+  command of its own that wrote a file, so a server path such as
+  `C:\Apps\R&D\demo.exe` would not arrive as asked. And the program the file starts is
+  not the client: it leaves the client's job, so RegisterAI's end does not end it. The
+  error names the file and asks for the program it runs. The search never takes a batch
+  file.
 - **RegisterAI's own environment**, with `CODEX_HOME` moved for a Codex project entry and
   nothing else.
 - **Its input ends at once**, or after the last request to the app-server. Its output
@@ -141,6 +150,14 @@ fake client, which writes down what it was given before it does anything else.
   join comes after the start.
 - **A start that fails says what an ordinary start says:** the file, the folder to run in
   and Windows' own reason, in the words `Process.Start` uses.
+- **A job that cannot be made starts no client.** When Windows refuses the job or its two
+  limits, RegisterAI starts nothing and says that it could not make the job that ends the
+  client with it, with Windows' own reason. That is a client command that could not be
+  started, and it is reported where any start that fails is: the entries' read is
+  `unreadable` with exit code 4, a write is `failed` with exit code 1, a `codex mcp get`
+  leaves the settings unread, and the conversation with `codex app-server` says so in
+  `codex-settings-not-set`. Access denied from the job is never taken for an alias's
+  refusal.
 
 What Windows answers for each kind of file, and what happened to a client when the
 published RegisterAI was ended in the middle of starting it, is in
@@ -151,12 +168,18 @@ published RegisterAI was ended in the middle of starting it, is in
 `--timeout` is the budget for the whole run, and a client still running when it is spent
 is ended. A write ended that way can leave the client's own state behind: on 2026-12-15 a
 Claude Code `mcp add` ended in the middle left `.claude.json.lock` in 3 of 13 tries, and
-the next add then took 10 to 13 s. So a client command that writes, `mcp add`,
-`mcp remove` and the conversation with `codex app-server`, is started only while 3 s are
-left, or half of `--timeout` when that is less. A rewrite is a remove and an add, and the
-time for both has to be left before the remove. Once the old entry is gone the add starts
-with whatever is left, because without it there is no entry at all. A read starts while
-anything is left.
+the next add then took 10 to 13 s. Codex writes `config.toml` through a temporary file in
+the same folder and a rename, as its source reads, so it can leave that file behind and
+never a `config.toml` cut off; see [the client
+notes](clients.md#what-a-write-ended-in-the-middle-leaves). So a client command that
+writes, `mcp add`, `mcp remove` and the conversation with `codex app-server`, is started
+only while 3 s are left, or half of `--timeout` when that is less. A rewrite is a remove
+and an add, and twice that has to be left before the remove, what one needs for each: 6 s,
+or all of a `--timeout` of 6 s or less, which the reads before the remove leave short.
+Once the remove has run, the add starts with whatever is left, also with less than it
+needs, because refusing it would lose the entry. Only a budget already spent keeps it from
+starting, and the result then reads the entry absent. A read starts while anything is
+left.
 
 A write that is not started for this fails with the exit code 1 and changes nothing. Its
 command stands in `ran` with no exit code, and the error says how much was left, how much

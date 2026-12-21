@@ -99,7 +99,8 @@ These are not held by a test:
 ## Starting a client
 
 Measured 2026-12-21 on Windows 11 x64, build 26300, with the fake client. These are held
-by `ClientStartTests` through the published executable:
+by `ClientStartTests`, through the published executable where a row does not say the
+test's own process:
 
 | Fact | Test |
 |---|---|
@@ -108,12 +109,13 @@ by `ClientStartTests` through the published executable:
 | After RegisterAI has run to its end, a process a client started lives on, and the run is the same as without it | `WhatAClientStartedLivesOnWhenRegisterAIIsDone` |
 | A process a client left behind with the client's output in hand holds up neither the run nor the end of RegisterAI's own output | `AProcessThatHoldsAClientsOutputHoldsNothingUp` |
 | 33 arguments with blanks of every kind, quotes, backslashes, percent signs, shell characters and non-ASCII letters arrive unchanged, and the client's command line is the one an ordinary start makes, to the character | `EveryArgumentReachesTheClientUnchanged` |
-| A batch file named with `--client-exe` gets its arguments the way an ordinary start gives them | `ABatchFileGetsItsArgumentsTheWayAnOrdinaryStartGivesThem` |
+| A batch file named with `--client-exe`, `.cmd` or `.bat`, in capitals and with the dot after it that Windows drops, is a usage error with exit code 2 for `status` and for `register`, for either client, and nothing is started | `ABatchFileNamedWithClientExeIsAUsageErrorAndNothingIsStarted` |
 | The client's environment is RegisterAI's own, with `CODEX_HOME` changed for a Codex project entry and nothing else | `TheClientGetsRegisterAIsEnvironmentWithOneVariableChanged` |
-| An app execution alias starts and the program behind it answers, and a file this account may not run or read is not started a second time | `AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
+| An app execution alias starts and the program behind it answers, and a file this account may not run or read is not started a second time. Counted in the test's own process as asks of Windows: one with the job for a file denied execute, one denied read, a missing file and the fake client, and for the alias one with the job and one without | `AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
 | A client started through an app execution alias is, from its own look, in a job with exactly the two limits, and it ends when that job closes. The client is PowerShell through its alias, started by `ClientProcess` in the test's own process, because the published executable gives a client only the arguments of a client command | `AClientStartedThroughAnAliasJoinsTheJobAndEndsWithIt` |
 | Output that is not UTF-8 fails the command that printed it, where a failure of that command is reported: the entries' read, a write of each client, the settings' read and the conversation with `codex app-server`, which stops at that line. Output of 150 KB in Latin-1 is read to its end, with U+FFFD for each byte that is not UTF-8 | `OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt` |
 | A start that fails says what `Process.Start` says, for a missing file, a text file, an empty file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhatAnOrdinaryStartSays` |
+| A job that cannot be made starts no client and says so with Windows' reason, access denied included, before the first start of a program and of an alias and before the second start of an alias. The refusal is planted in place of the job in the test's own process, where Windows refused no job | `AJobThatCannotBeMadeStartsNoClientAndSaysSo` |
 
 These are not held by a test:
 
@@ -135,11 +137,18 @@ These are not held by a test:
   saw the limits of the job it was started in, `JOB_OBJECT_LIMIT_BREAKAWAY_OK` alone. A
   new job made after the refusal took it in 4 of 4 tries, one of them from a starter in a
   job.
-- **A batch file and the application name.** Started with its full path as the
-  application name, a `.cmd` file lost the quotes around every argument that had them;
-  started from the command line alone, as `Process.Start` starts one, each argument
-  arrived as given. A missing folder in a client's path gives error 3 with the name
-  apart and 2 from the command line alone, and a full path without its extension,
+- **A batch file.** RegisterAI refuses one; these are the measurements behind that.
+  Started with its full path as the application name, a `.cmd` file lost the quotes
+  around every argument that had them; started from the command line alone, as
+  `Process.Start` starts one, each argument in quotes arrived as given. Then a rig
+  started a `.cmd` file through `ClientProcess`, once per case. `%OS%` arrived as
+  `Windows_NT` and `a^b` as `ab`; `100% sure` and `%` arrived as given. `^&|<>()!` kept the
+  program behind the file from starting, and cmd.exe said `> was unexpected at this time.`
+  `a"&echo injected>injected.txt&"b` gave the program `a"` and made cmd.exe write
+  `injected.txt` in its working folder. The program the file started was in no job: the
+  budget's stop ended cmd.exe and left the program running, and so did closing the job.
+- **The application name.** A missing folder in a client's path gives error 3 with the
+  name apart and 2 from the command line alone, and a full path without its extension,
   `%SystemRoot%\System32\whoami`, starts from the command line alone and gives 2 with the
   name apart. RegisterAI starts a file only after finding it as named.
 - **The .NET runtime's own handle.** Seen from outside, a .NET program started with its
@@ -175,6 +184,7 @@ These are not held by a test:
 - **Not covered.** Creating a symbolic link needs a privilege this account does not
   hold, so a client reached through a link was not started. The published executable
   was not ended during its start of a client through an alias, only the rig's starter.
+  No job was refused by Windows itself, only in place of the job in a test.
 
 To measure again: a program that makes a job with kill-on-close and a completion port,
 starts the published `registerai status --client codex --client-exe codex=<fake>` into it
@@ -191,7 +201,29 @@ itself with `TerminateProcess`. The observer waits up to 10 s for the client's e
 reads its threads and ends it by that handle. For the job of a refused start: a starter
 that starts the alias with the job list, which is refused, then without it, and joins
 it to that job or to a new one, with the client writing down its own immediate job's
-limits from `QueryInformationJobObject`.
+limits from `QueryInformationJobObject`. For a batch file, which RegisterAI no longer
+starts: a starter that makes the job, starts a `.cmd` file that runs a program writing
+down its arguments, from the command line alone with the handle list and the job list,
+and reads what the program received, whether it is in a job, and whether it is still
+there after the starter has ended cmd.exe and after it has closed the job.
+
+## What a write ended in the middle leaves
+
+A client still running when the budget is spent, or when RegisterAI is ended, is ended
+with its job, also in the middle of a write.
+
+- **Claude Code**, measured 2026-12-15: an `mcp add` ended in the middle left
+  `.claude.json.lock` in 3 of 13 tries, and the next add took 10 to 13 s.
+- **Codex**, read in its source on 2026-12-21 at rust-v0.178.0-alpha.5 and
+  rust-v0.179.0-alpha.5.1, and not run. `codex mcp add` and `codex mcp remove` write
+  through `ConfigEditsBuilder` (`codex-rs/cli/src/mcp_cmd.rs`, lines 457 to 459 and 519 to
+  521 at the second tag, one line earlier at the first), which ends in `write_atomically`
+  (`codex-rs/core/src/config/edit.rs:853` at both). That writes the new text into a
+  `NamedTempFile` in the folder of `config.toml` and puts it in place with
+  `std::fs::rename` (`codex-rs/utils/path-utils/src/lib.rs`, lines 165 to 183, and 161 to
+  179 at the first tag). So Codex ended in the middle of a write can leave that temporary
+  file in `CODEX_HOME`, beside a `config.toml` that is the old one or the new one, and
+  never one cut off.
 
 ## How long a client command takes
 

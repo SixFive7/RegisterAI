@@ -92,6 +92,12 @@ internal sealed partial class ClientProcess : IDisposable
     /// <summary>How long the client's streams, and a talk over them, get to end after the client has gone.</summary>
     public static TimeSpan AfterTheEnd { get; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// What a test watches of the starts in its own flow, and plants in them; null in every
+    /// other flow. A start Windows refused leaves nothing to see from outside.
+    /// </summary>
+    internal static AsyncLocal<StartWatch?> Watch { get; } = new();
+
     /// <summary>The client's standard input, UTF-8. Closing it is how the client learns there is no more.</summary>
     public StreamWriter Input { get; }
 
@@ -108,11 +114,11 @@ internal sealed partial class ClientProcess : IDisposable
     public bool PrintedUtf8 => !_outputCheck.Met && !_errorCheck.Met;
 
     /// <summary>Starts a client.</summary>
-    /// <param name="executable">The client, a full path.</param>
+    /// <param name="executable">The client, a full path to a program. Never a batch file, whose arguments cmd.exe would change: the command line refuses one.</param>
     /// <param name="arguments">Its arguments, one element each. Each reaches it unchanged.</param>
     /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="environment">Variables to set on top of this process's own.</param>
-    /// <param name="failure">Why Windows did not start it, naming the file, the folder and Windows' own reason; null when it did.</param>
+    /// <param name="failure">Why it did not start, null when it did: the job that could not be made, or the start Windows refused, each with Windows' own reason.</param>
     /// <returns>The running client, or null when it did not start.</returns>
     public static ClientProcess? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, out string? failure)
     {
@@ -130,15 +136,21 @@ internal sealed partial class ClientProcess : IDisposable
 
         try
         {
+            // Without the job no client is started: it is what ends the client with this
+            // process. A refusal here is the job's, whatever its error, and never a start's.
             job = CreateJob(out var refused);
+
+            if (refused is not 0)
+            {
+                failure = NoJob(executable, refused);
+
+                return null;
+            }
+
             input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
             output = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
             error = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-
-            if (refused is 0)
-            {
-                process = Create(executable, commandLine, variables, workingDirectory, job, input, output, error, out refused);
-            }
+            process = Create(executable, commandLine, variables, workingDirectory, job, input, output, error, out refused);
 
             // Windows refuses an app execution alias when a job comes with it, and starts it
             // without one: measured 2026-12-21. Such a client is started without the job list,
@@ -152,12 +164,19 @@ internal sealed partial class ClientProcess : IDisposable
                 job.Dispose();
                 job = CreateJob(out refused);
 
-                if (refused is 0)
+                if (refused is not 0)
                 {
-                    process = Create(executable, commandLine, variables, workingDirectory, job: null, input, output, error, out refused);
+                    failure = NoJob(executable, refused);
+
+                    return null;
                 }
 
-                // Refused for a client that has ended already, which leaves nothing to end.
+                process = Create(executable, commandLine, variables, workingDirectory, job: null, input, output, error, out refused);
+
+                // A join Windows refuses leaves the client outside the job: the budget's stop
+                // still ends it, and RegisterAI's own end does not. Windows refuses one for a
+                // client that has ended already, and refused one for a running client only
+                // with the job of the refused start, measured 2026-12-21.
                 _ = process is not null && AssignProcessToJobObject(job, process.SafeWaitHandle);
             }
 
@@ -336,6 +355,10 @@ internal sealed partial class ClientProcess : IDisposable
         return string.Concat(variables.Select(variable => variable.Key + "=" + variable.Value + "\0"));
     }
 
+    /// <summary>Why a client was not started when its job could not be made.</summary>
+    private static string NoJob(string executable, int error) =>
+        $"RegisterAI could not make the job that ends '{executable}' with it. {Marshal.GetPInvokeErrorMessage(error)}";
+
     /// <summary>The failure of a start, in the words <c>Process.Start</c> has for it.</summary>
     private static string NotStarted(string executable, string workingDirectory, int error)
     {
@@ -354,6 +377,11 @@ internal sealed partial class ClientProcess : IDisposable
         limits.LimitFlags = KillOnJobClose | SilentBreakaway;
 
         error = !job.IsInvalid && SetInformationJobObject(job, ExtendedLimitInformation, &limits, (uint)sizeof(ExtendedLimits)) ? 0 : Marshal.GetLastPInvokeError();
+
+        if (Watch.Value is { JobRefusals.Count: > 0 } watch && watch.JobRefusals.Dequeue() is var planted and not 0)
+        {
+            error = planted;
+        }
 
         return job;
     }
@@ -411,16 +439,13 @@ internal sealed partial class ClientProcess : IDisposable
             startup.Attributes = attributes;
 
             // The executable is named apart from the command line, so Windows searches for
-            // nothing. A batch file is not: Windows runs it through cmd.exe, and with a name
-            // apart it leaves out the outer quotes cmd.exe takes off, so an argument in
-            // quotes would arrive broken. Measured 2026-12-21.
-            var application = Path.GetExtension(executable).ToUpperInvariant() is ".CMD" or ".BAT" ? null : executable;
-
-            // Windows may write into the command line, so it gets a copy.
+            // nothing. Windows may write into the command line, so it gets a copy.
             fixed (char* line = (commandLine + '\0').ToCharArray())
             fixed (char* block = variables)
             {
-                if (!CreateProcessW(application, line, 0, 0, inheritHandles: true, ExtendedStartupInfo | NoWindow | UnicodeEnvironment, block, workingDirectory, &startup, out var created))
+                Watch.Value?.Starts.Add(job is not null);
+
+                if (!CreateProcessW(executable, line, 0, 0, inheritHandles: true, ExtendedStartupInfo | NoWindow | UnicodeEnvironment, block, workingDirectory, &startup, out var created))
                 {
                     refused = Marshal.GetLastPInvokeError();
 
@@ -503,6 +528,16 @@ internal sealed partial class ClientProcess : IDisposable
         }
     }
 
+    /// <summary>What <see cref="Watch"/> holds for a test.</summary>
+    internal sealed class StartWatch
+    {
+        /// <summary>Each ask of Windows for a client, in order: true when the job list came with it.</summary>
+        public List<bool> Starts { get; } = [];
+
+        /// <summary>Windows' errors to answer the next jobs with, one each, where 0 makes the job as usual.</summary>
+        public Queue<int> JobRefusals { get; } = new();
+    }
+
     /// <summary>A job's handle.</summary>
     private sealed class JobHandle() : SafeHandleZeroOrMinusOneIsInvalid(ownsHandle: true)
     {
@@ -544,7 +579,7 @@ internal sealed partial class ClientProcess : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool CreateProcessW(string? application, char* commandLine, nint processSecurity, nint threadSecurity, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, char* environment, string workingDirectory, StartupInfoEx* startup, out ProcessInformation created);
+    private static unsafe partial bool CreateProcessW(string application, char* commandLine, nint processSecurity, nint threadSecurity, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, char* environment, string workingDirectory, StartupInfoEx* startup, out ProcessInformation created);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]

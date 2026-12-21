@@ -17,12 +17,12 @@ internal sealed class TimeLeftTests
 {
     /// <summary>
     /// A write runs with exactly the time it needs left, and with a hundredth of a second
-    /// less nothing of it does: 3 s for each command it takes, or half of
-    /// <c>--timeout</c> when that is less. The clock stands still while the write runs, so
-    /// a new or rewritten entry then has the same time left for its approval. The command
-    /// that was not started is in <c>ran</c> without an exit code, the refusal says what
-    /// was left and what is needed, the entry stays as it was with its settings not known,
-    /// and the line to run by hand is there.
+    /// less nothing of it does: 3 s, or half of <c>--timeout</c> when that is less, for
+    /// each command it takes. The clock stands still while the write runs, so a new or
+    /// rewritten entry then has the same time left for its approval. The command that was
+    /// not started is in <c>ran</c> without an exit code, the refusal says what was left
+    /// and what is needed, the entry stays as it was with its settings not known, and the
+    /// line to run by hand is there.
     /// </summary>
     /// <param name="write">Which write.</param>
     /// <param name="timeout">The run's <c>--timeout</c>.</param>
@@ -35,7 +35,8 @@ internal sealed class TimeLeftTests
     [Arguments("remove", "3600", 3.0, "removing the entry needs 3 s, and 2.9 s of the run's --timeout of 3600 s was left")]
     [Arguments("remove", "1", 0.5, "removing the entry needs 0.5 s, and 0.4 s of the run's --timeout of 1 s was left")]
     [Arguments("rewrite", "30", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 30 s was left")]
-    [Arguments("rewrite", "10", 5.0, "removing the entry and writing it again needs 5 s, and 4.9 s of the run's --timeout of 10 s was left")]
+    [Arguments("rewrite", "10", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 10 s was left")]
+    [Arguments("rewrite", "6", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 6 s was left")]
     public async Task AWriteIsStartedOnlyWithTheTimeItNeeds(string write, string timeout, double needed, string refusal)
     {
         var all = double.Parse(timeout, CultureInfo.InvariantCulture);

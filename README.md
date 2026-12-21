@@ -250,8 +250,8 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
 | `--dry-run` | register, unregister, path add, path remove | Decide and report, and change nothing. |
-| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less. |
-| `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. Repeatable. |
+| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite of an entry only while twice that is left. |
+| `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. A batch file is refused: name the program it runs. Repeatable. |
 | `--path-folder <dir>` | status, register | The folder a bare command lives in. When it is not on the PATH a new program gets, the advice carries the `registerai path add` line for it. |
 
 `help` lists the same options, and `registerai help <command>` shows the ones a command
@@ -444,7 +444,7 @@ A client it runs gets no window and only its own input, output and error. A clie
 that is still running when RegisterAI is ended, from outside or by the budget, ends with
 it; whatever the client started itself keeps running. A client started through an app
 execution alias joins the job only once its start has returned, so RegisterAI ended
-inside that start leaves it running.
+between its start and the join leaves it running.
 
 The clients it runs may write files of their own while they run, as they would if you
 ran them yourself.
@@ -458,8 +458,8 @@ ran them yourself.
 - Show the `manual` line when a change fails: it is the PowerShell line that makes the
   same change by hand.
 - `--timeout` bounds the whole run; the default is 30 seconds. A write that would start
-  with less than 3 seconds left is not started, fails with exit code 1, and says how much
-  was left.
+  with less than 3 seconds left, or a rewrite with less than 6, is not started, fails with
+  exit code 1, and says how much was left.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
 - In Codex, `register` approves the server's tools unless told otherwise. When your user

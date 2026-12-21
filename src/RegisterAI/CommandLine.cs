@@ -199,7 +199,7 @@ internal static partial class CommandLine
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
         new("--timeout", "seconds", "Budget for the whole run. Default 30."),
-        new("--client-exe", "id=path", "Use this executable for a client, in place of the search. Repeatable.", Repeatable: true),
+        new("--client-exe", "id=path", "Use this executable for a client, in place of the search. Not a batch file. Repeatable.", Repeatable: true),
         new("--path-folder", "dir", "The folder a bare <command> is found in. When it is not on the PATH a new program gets, the path-missing advice names 'registerai path add <dir>'."),
     ];
 
@@ -718,7 +718,16 @@ internal static partial class CommandLine
                 return Usage(spec, $"--client-exe {word}= needs a full path to the executable.");
             }
 
-            if (!executables.TryAdd(client.Id, Path.GetFullPath(path)))
+            var full = Path.GetFullPath(path);
+
+            // cmd.exe runs a batch file. It would expand and drop characters of the
+            // arguments, and what the file starts would leave the client's job.
+            if (Path.GetExtension(full).ToUpperInvariant() is ".CMD" or ".BAT")
+            {
+                return Usage(spec, $"--client-exe {word}= '{path}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
+            }
+
+            if (!executables.TryAdd(client.Id, full))
             {
                 return Usage(spec, $"--client-exe {word} was given more than once.");
             }
