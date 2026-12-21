@@ -132,6 +132,11 @@ For a Codex entry at user scope, `register` also sets three of the entry's setti
 and `--codex-tool-timeout` set `startup_timeout_sec` and `tool_timeout_sec`. `unset`
 removes a setting, and an option you leave out leaves its setting as it is.
 
+With neither timeout set, Codex gives a server 30 seconds to start and a tool 300 seconds
+to answer. When a tool's time is up, Codex cancels the call at the server and hands the
+model an error. Progress messages from the server do not extend the time, so set
+`--codex-tool-timeout` above the longest call your server makes.
+
 ```powershell
 registerai register --name demo --client codex --scope user --owned-root 'C:\Apps\Demo' --codex-tool-approval approve --codex-tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
 ```

@@ -84,7 +84,9 @@ lines in this file.
   `codex mcp get`, measured on 2026-12-15 at codex-cli 0.178.0-alpha.5, and
   `docs/contract.md` says why each rule is what it is. The help puts an option too long
   for its column on a line of its own. `SECURITY.md` names the settings among what
-  RegisterAI can change.
+  RegisterAI can change. The README and the client notes give the limits Codex uses when
+  neither timeout is set, 30 seconds for a server to start and 300 for a tool to answer,
+  and what it does when the time is up, measured on 2026-12-21.
 
 - 📝 **The client notes record where npm and the VS Code extension put Claude Code.**
   `docs/clients.md` gives the layouts, the version resources and what npm does with the

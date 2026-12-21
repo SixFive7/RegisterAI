@@ -70,7 +70,17 @@ These are not held by a test:
   start, for its curated plugin sync, and that git was still running 45 s after the
   app-server exited, holding the app-server's output open. With the override, 4 of 4
   starts started no process.
-- Seen in the same homes: a run leaves an empty `tmp\arg0-windows` folder where
+- Measured 2026-12-21 at codex-cli 0.178.0-alpha.5, through `codex app-server` and its
+  `mcpServer/tool/call` in a scratch home, with a server that answers late:
+  - With neither timeout set, a call answered after 330 s was given up at 300.0 s. A
+    server that needed 45 s to answer `initialize` failed after 60 s: Codex ended it at
+    30 s, started it once more and gave that one 30 s as well.
+  - With `tool_timeout_sec = 700` the same call came back at 330.0 s, and with
+    `startup_timeout_sec = 60` the same server was ready at 45 s.
+  - When a call's time is up, Codex sends the server `notifications/cancelled` with the
+    call's `requestId`. A `notifications/progress` every second, with the token Codex
+    gave, did not extend the time. Both were the same at codex-cli 0.179.0-alpha.5.1.
+- Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
   0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by
   default, at rust-v0.123.0, rust-v0.166.0-alpha.6 and rust-v0.178.0-alpha.5. At
