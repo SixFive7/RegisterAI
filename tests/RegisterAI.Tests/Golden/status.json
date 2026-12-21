@@ -30,6 +30,7 @@
         "DEMO_HOME"
       ],
       "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+      "toolApproval": null,
       "codex": null,
       "advice": [],
       "error": null
@@ -49,8 +50,9 @@
         "DEMO_HOME"
       ],
       "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+      "toolApproval": "approve",
       "codex": {
-        "toolApproval": null,
+        "toolApproval": "approve",
         "startupTimeout": null,
         "toolTimeout": null,
         "error": null

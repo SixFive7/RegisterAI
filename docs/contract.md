@@ -89,9 +89,10 @@ for; an unregister only when the entry reads back absent. Otherwise the action i
 
 `register` sets three keys of a Codex entry's table: `default_tools_approval_mode` with
 `--codex-tool-approval`, `startup_timeout_sec` with `--codex-startup-timeout` and
-`tool_timeout_sec` with `--codex-tool-timeout`. An option that is not given leaves its
-key alone, and `unset` removes the key. `CodexSettingsTests` holds these rules against
-the client model, and `RealClientTests` runs the real Codex through them.
+`tool_timeout_sec` with `--codex-tool-timeout`. A timeout option that is not given leaves
+its key alone, and `unset` removes the key; the approval has a default, below.
+`CodexSettingsTests` holds these rules against the client model, and `RealClientTests`
+runs the real Codex through them.
 
 - **Written through Codex's own interface.** Codex has no `mcp` command for these keys,
   and RegisterAI never edits `config.toml`, so it writes them the way Codex's own apps
@@ -116,15 +117,40 @@ the client model, and `RealClientTests` runs the real Codex through them.
 - **Written only on a difference.** The settings are read first, and only those that
   differ are written. When every setting reads as asked, no app-server is started.
   Seconds are compared as numbers, so `60` and `60.0` are the same.
+- **Approved where the entry says nothing.** Without `--codex-tool-approval`, a register
+  writes `default_tools_approval_mode = "approve"` where the caller's own entry has no
+  approval mode, so Codex runs the server's tools without asking: a person who registers a
+  server of their own has chosen to use it. A mode the entry has is somebody's choice, so
+  it stays: `prompt`, `writes` and `auto`, one a layer above the user configuration gives,
+  and one a rewrite carries over. When a kept entry's settings cannot be read, it is not
+  known whether it has one, so nothing is written over it and `codex-settings-not-set`
+  says so; a new or rewritten entry has none, and gets the default even when its read
+  failed.
+- **One option for every client.** `--tool-approval approve` writes the approval over any
+  mode, and `--tool-approval unset` removes it only where it is `approve`, leaving every
+  other word for the reason above, and writes no default in that run. An entry without the
+  line looks the same as one that never had it, so a caller that wants Codex to ask passes
+  `unset` on every call. Every register takes the option, for any client and either scope,
+  so a caller can hand the same option to every call; this version changes nothing with it
+  for Claude Code or at project scope. `--codex-tool-approval` says exactly what the
+  Codex entry holds, and goes before `--tool-approval`.
 - **Carried over from the caller's own entry.** `codex mcp add` writes a fresh table, so
   a rewrite of the caller's own entry writes back every setting the old one had that the
-  caller did not name. A foreign entry taken over passes nothing on: its settings were
-  somebody else's, and an approval mode is a grant this caller was never given. When the
-  old entry's settings could not be read, the advice says they are gone.
-- **User scope only.** At `--scope project` the options are a usage error, because the
-  app-server keeps state files in the home it runs with, and at project scope that home
-  is the project's own `.codex` folder. A setting carried over at project scope is
-  reported and not written.
+  caller did not name. A foreign entry taken over passes nothing on, because its settings
+  were chosen for somebody else's server, and it gets the approval a new entry gets. When
+  the old entry's settings could not be read, the advice says they are gone.
+- **What a rewrite drops and RegisterAI cannot see.** `codex mcp add` writes a fresh
+  table, so a rewrite also drops every other key a person put there: a rule for one tool,
+  `approval_mode` under `[mcp_servers.<name>.tools.<tool>]`, and `disabled_tools` among
+  them. `codex mcp get` prints no rule for one tool, so none is carried over, and after a
+  rewrite the entry's approval holds for that tool as well. A register writes the entry
+  again only when its command changed or `--replace` is given, so an entry that names the
+  caller's command keeps them.
+- **User scope only.** At `--scope project` the Codex options are a usage error and no
+  approval is written, because the app-server keeps state files in the home it runs with,
+  and at project scope that home is the project's own `.codex` folder. A setting carried
+  over at project scope is reported and not written, unless `--tool-approval unset` asked
+  for that approval to go.
 - **A setting that does not take is reported, not failed.** The entry is added, kept or
   replaced as the table above says, and the action and the exit code are the entry's. A
   setting that does not read back as asked gets the advice `codex-settings-not-set`,
@@ -142,7 +168,7 @@ the client model, and `RealClientTests` runs the real Codex through them.
 | `codex-new-thread` | After any change to a Codex entry. |
 | `codex-trust-project` | After writing a Codex project entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
-| `codex-settings-not-set` | A Codex setting asked for or carried over does not read back as asked; it names each one, what it reads and why. |
+| `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or a kept entry's settings could not be read, so no approval was written; it names each one, what it reads and why. |
 | `path-missing` | An entry names a bare command, and the folder `--path-folder` names is not on the new-program PATH; its `command` is `registerai path add` for that folder. Without `--path-folder`, the bare command is found in no folder there, and `command` is null because no folder is known. |
 
 ## The user PATH

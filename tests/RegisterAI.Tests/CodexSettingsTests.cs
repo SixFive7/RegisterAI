@@ -10,10 +10,10 @@ namespace RegisterAI.Tests;
 /// <summary>
 /// The three Codex settings register writes through <c>codex app-server</c> and reads
 /// back with <c>codex mcp get</c>, against the client model in process: each one set,
-/// changed, cleared and left alone, a write only where a value differs, a rewrite that
-/// carries them over, and a Codex that cannot take one, which keeps its entry and gets
-/// the codex-settings-not-set advice. The converser's budget is held against the fake
-/// client's own process.
+/// changed, cleared and left alone, the approval written by default where an entry has
+/// none, a write only where a value differs, a rewrite that carries them over, and a
+/// Codex that cannot take one, which keeps its entry and gets the codex-settings-not-set
+/// advice. The converser's budget is held against the fake client's own process.
 /// </summary>
 internal sealed class CodexSettingsTests
 {
@@ -79,6 +79,395 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
+    /// A register that leaves the approval option out approves every tool of the server
+    /// where the entry has no approval mode: a new entry, and one kept from before. An
+    /// entry that has one keeps it, whichever word it is, also across a rewrite.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task EveryToolIsApprovedByDefaultWhereTheEntryHasNoApprovalMode()
+    {
+        using var bench = Bench.Create("bydefault");
+
+        var added = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(added.Action).IsEqualTo(Change.Added);
+        await Assert.That(Values(added.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Writes(bench.Runner.Conversations[0])).IsEqualTo("mcp_servers.demo.default_tools_approval_mode=\"approve\"");
+        await Assert.That(added.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        // Again: it reads as it should, so nothing is written.
+        bench.Runner.Calls.Clear();
+        var again = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(again.Action).IsEqualTo(Change.None);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
+
+        // An entry an older version wrote, or one a person took the line out of.
+        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", null), ("tool_timeout_sec", 700));
+
+        var kept = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(kept.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(kept.After.Codex)).IsEqualTo("approve - 700");
+        await Assert.That(kept.Advice.Select(item => item.Code)).IsEquivalentTo(["codex-new-thread"]);
+
+        foreach (var mode in new[] { "auto", "prompt", "writes" })
+        {
+            Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", mode));
+
+            var chosen = (await bench.RunAsync(Register(bench))).Results[0];
+            var rewritten = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
+
+            await Assert.That(chosen.Action).IsEqualTo(Change.None);
+            await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
+            await Assert.That(Values(rewritten.After.Codex)).IsEqualTo(mode + " - 700");
+        }
+    }
+
+    /// <summary>
+    /// <c>unset</c> takes the approval mode away and writes no default in its place. It
+    /// says so for its own run alone: an entry without the line looks the same as one that
+    /// never had it, so the next register that leaves the option out approves again.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task UnsetWritesNoDefaultInItsOwnRun()
+    {
+        using var bench = Bench.Create("unset");
+
+        var fresh = (await bench.RunAsync(Register(bench, "--codex-tool-approval", "unset"))).Results[0];
+
+        await Assert.That(fresh.Action).IsEqualTo(Change.Added);
+        await Assert.That(Values(fresh.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+
+        var approved = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(approved.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(approved.After.Codex)).IsEqualTo("approve - -");
+
+        var removed = (await bench.RunAsync(Register(bench, "--codex-tool-approval", "unset"))).Results[0];
+
+        await Assert.That(removed.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(removed.After.Codex)).IsEqualTo("- - -");
+
+        var rewritten = (await bench.RunAsync(Register(bench, "--replace", "--codex-tool-approval", "unset"))).Results[0];
+
+        await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(Values(rewritten.After.Codex)).IsEqualTo("- - -");
+    }
+
+    /// <summary>
+    /// When a kept entry's settings cannot be read, whether it has an approval mode is not
+    /// known, so the default is not written over what may be a person's own choice, and
+    /// the advice says so. A setting the call names is still written.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheDefaultIsNotWrittenOverAKeptEntryWhoseSettingsCannotBeRead()
+    {
+        using var bench = Bench.Create("unreaddefault");
+
+        _ = await bench.RunAsync(Register(bench, "--codex-tool-approval", "prompt"));
+        bench.Runner.Calls.Clear();
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("app-server")
+            ? new RunOutcome(1, "Error: the read failed", false, null)
+            : null;
+
+        var kept = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(kept.Action).IsEqualTo(Change.None);
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\"");
+        await Assert.That(kept.Advice.Single(item => item.Code == NotSet).Text)
+            .IsEqualTo("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is set, and it did not write its default, approve. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
+
+        bench.Runner.Calls.Clear();
+
+        var named = (await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"))).Results[0];
+
+        await Assert.That(named.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\" tool_timeout_sec=700");
+        await Assert.That(named.Advice.Single(item => item.Code == NotSet).Text).Contains("did not write its default, approve.");
+    }
+
+    /// <summary>
+    /// An approval mode a layer above the user configuration gives the entry is one it
+    /// has: the default is not written under it, and there is nothing to report.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheDefaultIsNotWrittenUnderAModeAManagedLayerGives()
+    {
+        using var bench = Bench.Create("manageddefault");
+
+        bench.Variables[ClientModel.ManagedVariable] = "default_tools_approval_mode=prompt";
+
+        var codex = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(codex.Action).IsEqualTo(Change.Added);
+        await Assert.That(Values(codex.After.Codex)).IsEqualTo("prompt - -");
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(codex.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+    }
+
+    /// <summary>
+    /// At project scope this version writes no approval, by default or with the option, and
+    /// reports none missing. An approval the entry has stays while the entry is kept, and
+    /// one a rewrite drops is reported, unless the caller asked for it to go.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AtProjectScopeNoDefaultIsWritten()
+    {
+        using var bench = Bench.Create("projectdefault");
+        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
+
+        var added = (await bench.RunAsync(register)).Results[0];
+        var again = (await bench.RunAsync(register)).Results[0];
+
+        await Assert.That(added.Action).IsEqualTo(Change.Added);
+        await Assert.That(again.Action).IsEqualTo(Change.None);
+        await Assert.That(Values(again.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(added.Advice.Concat(again.Advice).Select(item => item.Code)).DoesNotContain(NotSet);
+
+        foreach (var mode in new[] { "approve", "unset" })
+        {
+            var asked = (await bench.RunAsync(With(register, "--tool-approval", mode))).Results[0];
+
+            await Assert.That(asked.Action).IsEqualTo(Change.None);
+            await Assert.That(Values(asked.After.Codex)).IsEqualTo("- - -");
+            await Assert.That(asked.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+        }
+
+        // An approval a person wrote into the project's file.
+        var home = Path.Combine(bench.Project, ".codex");
+        Bench.SetCodexKeys(home, ("default_tools_approval_mode", "approve"));
+
+        var kept = (await bench.RunAsync(With(register, "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(kept.Action).IsEqualTo(Change.None);
+        await Assert.That(Values(kept.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(kept.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        var dropped = (await bench.RunAsync(With(register, "--replace"))).Results[0];
+
+        await Assert.That(Values(dropped.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(dropped.Advice.Single(item => item.Code == NotSet).Text).Contains("default_tools_approval_mode asked approve, reads not set: writing the entry again dropped it");
+
+        Bench.SetCodexKeys(home, ("default_tools_approval_mode", "approve"));
+
+        var wanted = (await bench.RunAsync(With(register, "--replace", "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(Values(wanted.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(wanted.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+    }
+
+    /// <summary>
+    /// <c>--tool-approval</c> is the option for every client. <c>approve</c> writes the
+    /// approval, also over another word; <c>unset</c> takes an approval away, writes no
+    /// default in its own run, and leaves every other word, which is somebody's choice to
+    /// be asked, across a rewrite as well.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheGeneralOptionApprovesAndTakesOnlyAnApprovalAway()
+    {
+        using var bench = Bench.Create("general");
+
+        var fresh = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(fresh.Action).IsEqualTo(Change.Added);
+        await Assert.That(Values(fresh.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(fresh.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        var approved = (await bench.RunAsync(Register(bench, "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(approved.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(approved.After.Codex)).IsEqualTo("approve - -");
+
+        var removed = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(removed.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(removed.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Keys(bench)).IsEqualTo(string.Empty);
+
+        foreach (var mode in new[] { "auto", "prompt", "writes" })
+        {
+            Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", mode));
+
+            var chosen = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
+            var rewritten = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "unset"))).Results[0];
+
+            await Assert.That(chosen.Action).IsEqualTo(Change.None);
+            await Assert.That(Values(chosen.After.Codex)).IsEqualTo(mode + " - -");
+            await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
+            await Assert.That(Values(rewritten.After.Codex)).IsEqualTo(mode + " - -");
+        }
+
+        // Asked for in so many words, the approval goes over somebody's prompt.
+        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "prompt"));
+
+        var over = (await bench.RunAsync(Register(bench, "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(over.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(over.After.Codex)).IsEqualTo("approve - -");
+
+        var gone = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(gone.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(Values(gone.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(gone.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+    }
+
+    /// <summary>
+    /// With both options in one call, the one for Codex alone says exactly what its entry
+    /// holds: its word, or no word at all, whatever the entry had.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCodexOptionDecidesWhenBothAreGiven()
+    {
+        using var bench = Bench.Create("bothoptions");
+
+        foreach (var (general, codex, reads) in new[] { ("approve", "prompt", "prompt - -"), ("unset", "approve", "approve - -"), ("approve", "unset", "- - -"), ("unset", "writes", "writes - -"), ("unset", "unset", "- - -") })
+        {
+            var result = (await bench.RunAsync(Register(bench, "--tool-approval", general, "--codex-tool-approval", codex))).Results[0];
+
+            await Assert.That(Values(result.After.Codex)).IsEqualTo(reads);
+            await Assert.That(result.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+        }
+    }
+
+    /// <summary>
+    /// A register for Claude Code takes the option at both scopes, and this version sets
+    /// nothing with it there: no error, no advice, no other command, and the entry's
+    /// approval reported as not known.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ForClaudeCodeTheGeneralOptionIsTakenAndSetsNothingInThisVersion()
+    {
+        using var bench = Bench.Create("generalclaude");
+
+        foreach (var where in new[] { new[] { "--scope", "user" }, ["--scope", "project", "--project", bench.Project] })
+        {
+            string[] usual = where[1] is "user" ? ["claude-restart-session"] : ["claude-restart-session", "claude-approve-project"];
+
+            foreach (var mode in new[] { "approve", "unset" })
+            {
+                bench.Runner.Calls.Clear();
+
+                var run = await bench.RunAsync(["register", "--name", "demo", "--client", "claude-code", .. where, "--owned-root", bench.Root, "--replace", "--tool-approval", mode, "--", bench.Server]);
+                var result = run.Results[0];
+
+                await Assert.That(run.ExitCode).IsEqualTo(0);
+                await Assert.That(result.Action).IsEqualTo(mode is "approve" ? Change.Added : Change.Replaced);
+                await Assert.That(result.After.ToolApproval).IsNull();
+                await Assert.That(result.Error).IsNull();
+                await Assert.That(result.Advice.Select(item => item.Code)).IsEquivalentTo(usual);
+                await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The general <c>unset</c> takes away an approval and nothing else, so when a kept
+    /// entry's settings cannot be read it writes nothing and says so. <c>approve</c> says
+    /// what the entry has to hold, and is written.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task WhereTheSettingsCannotBeReadTheGeneralUnsetWritesNothingAndApproveIsWritten()
+    {
+        using var bench = Bench.Create("generalunread");
+
+        _ = await bench.RunAsync(Register(bench, "--codex-tool-approval", "prompt"));
+        bench.Runner.Calls.Clear();
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("app-server")
+            ? new RunOutcome(1, "Error: the read failed", false, null)
+            : null;
+
+        var unset = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That(unset.Action).IsEqualTo(Change.None);
+        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\"");
+        await Assert.That(unset.Advice.Single(item => item.Code == NotSet).Text)
+            .IsEqualTo("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is approve, and it took nothing away. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
+
+        bench.Runner.Calls.Clear();
+
+        var approve = (await bench.RunAsync(Register(bench, "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(approve.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
+        await Assert.That(approve.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+    }
+
+    /// <summary>
+    /// Every entry says in one word how its tools are approved: <c>approve</c>, another
+    /// word as it stands, or <c>none</c> where the entry has none; and nothing where there
+    /// is no entry, it is somebody else's, its settings could not be read, or this version
+    /// does not set the approval of that client or scope.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task EachEntrySaysInOneWordHowItsToolsAreApproved()
+    {
+        using var bench = Bench.Create("oneword");
+
+        var added = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(added.Before.ToolApproval).IsNull();
+        await Assert.That(added.After.ToolApproval).IsEqualTo("approve");
+
+        var asked = (await bench.RunAsync(Register(bench, "--codex-tool-approval", "prompt"))).Results[0];
+
+        await Assert.That(asked.Before.ToolApproval).IsEqualTo("approve");
+        await Assert.That(asked.After.ToolApproval).IsEqualTo("prompt");
+
+        var none = (await bench.RunAsync(Register(bench, "--codex-tool-approval", "unset"))).Results[0];
+
+        await Assert.That(none.After.ToolApproval).IsEqualTo("none");
+        await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.ToolApproval).IsEqualTo("none");
+
+        // A dry run predicts it, and leaves it unknown where the settings cannot be read.
+        await Assert.That((await bench.RunAsync(Register(bench, "--dry-run"))).Results[0].After.ToolApproval).IsEqualTo("approve");
+
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) : null;
+
+        var unread = (await bench.RunAsync(Status(bench))).Results[0];
+        var predicted = (await bench.RunAsync(Register(bench, "--dry-run", "--codex-tool-timeout", "700"))).Results[0];
+
+        await Assert.That(unread.Before.ToolApproval).IsNull();
+        await Assert.That(predicted.Action).IsEqualTo(Change.Updated);
+        await Assert.That(predicted.After.ToolApproval).IsNull();
+
+        bench.Runner.Answer = null;
+
+        var removed = (await bench.RunAsync("unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root)).Results[0];
+
+        await Assert.That(removed.Before.ToolApproval).IsNull();
+        await Assert.That(removed.After.ToolApproval).IsNull();
+
+        bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
+        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
+
+        await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.ToolApproval).IsNull();
+
+        // At project scope the settings are read and this version writes none of them.
+        string[] project = ["--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
+
+        await Assert.That((await bench.RunAsync(["register", "--name", "demo", .. project])).Results[0].After.ToolApproval).IsNull();
+        await Assert.That((await bench.RunAsync(["status", "--name", "demo", .. project])).Results[0].Before.ToolApproval).IsNull();
+    }
+
+    /// <summary>
     /// The app-server is started with plugins switched off for it, so the plugin sync it
     /// would start, and the git that sync would leave holding RegisterAI's output, never
     /// start: the sync's folder never appears in the home.
@@ -132,7 +521,7 @@ internal sealed class CodexSettingsTests
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
 
-        await Assert.That(Values(status.Before.Codex)).IsEqualTo("- 20 -");
+        await Assert.That(Values(status.Before.Codex)).IsEqualTo("approve 20 -");
 
         bench.Runner.Calls.Clear();
         var same = (await bench.RunAsync(Register(bench, "--codex-startup-timeout", "20"))).Results[0];
@@ -143,8 +532,8 @@ internal sealed class CodexSettingsTests
         var cleared = (await bench.RunAsync(Register(bench, "--codex-startup-timeout", "unset"))).Results[0];
 
         await Assert.That(cleared.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(cleared.After.Codex)).IsEqualTo("- - -");
-        await Assert.That(Keys(bench)).IsEqualTo(string.Empty);
+        await Assert.That(Values(cleared.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
     }
 
     /// <summary>
@@ -193,7 +582,7 @@ internal sealed class CodexSettingsTests
     [Test]
     [Arguments("absent", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 1, saying: Error: stdin is not a terminal")]
     [Arguments("no-value-write", "tool_timeout_sec asked 700, reads not set: Codex refused the write: Invalid request: unknown variant `config/value/write`")]
-    [Arguments("crash", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 101, and it ended its output after answering 0 of 1 writes, saying: thread 'main' panicked")]
+    [Arguments("crash", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 101, and it ended its output after answering 0 of 2 writes, saying: thread 'main' panicked")]
     [Arguments("silent", "tool_timeout_sec asked 700, reads not known: 'codex app-server' did not answer in time and was stopped")]
     public async Task AnAppServerThatCannotWriteKeepsTheEntryAndSaysWhy(string mode, string why)
     {
@@ -237,7 +626,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(result.ExitCode).IsEqualTo(0);
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(codex.After.Codex)).IsEqualTo("- - 700");
+        await Assert.That(Values(codex.After.Codex)).IsEqualTo("approve - 700");
         await Assert.That(codex.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
 
@@ -290,8 +679,8 @@ internal sealed class CodexSettingsTests
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
         await Assert.That(codex.After.Codex!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text)
-            .IsEqualTo("Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 700, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed.");
-        await Assert.That(Keys(bench)).IsEqualTo("tool_timeout_sec=700");
+            .IsEqualTo("Codex did not take these settings for the entry, which is registered as it reads: default_tools_approval_mode by default approve, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed; tool_timeout_sec asked 700, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed.");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
     }
 
     /// <summary>
@@ -333,12 +722,12 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// A foreign entry taken over passes none of its settings on: they were somebody
-    /// else's, and an approval mode is a grant this caller was never given.
+    /// A foreign entry taken over passes none of its settings on, because they were chosen
+    /// for somebody else's server: it gets the default approval, as a new entry does.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AForeignEntryTakenOverPassesNoSettingsOn()
+    public async Task AForeignEntryTakenOverPassesNoSettingsOnAndGetsTheDefault()
     {
         using var bench = Bench.Create("takeover");
 
@@ -350,8 +739,8 @@ internal sealed class CodexSettingsTests
         await Assert.That(taken.Before.State).IsEqualTo(State.Foreign);
         await Assert.That(taken.Before.Codex).IsNull();
         await Assert.That(taken.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(taken.After.Codex)).IsEqualTo("- - -");
-        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(Values(taken.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
         await Assert.That(taken.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
 
@@ -375,7 +764,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
         await Assert.That(replaced.Before.Codex!.Error).IsNotNull();
-        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve - -");
         await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).Contains("could not be read before it was written again, so any it had that were not named are gone.");
     }
 
@@ -429,6 +818,17 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(predicted.Action).IsEqualTo(Change.Updated);
         await Assert.That(Values(predicted.After.Codex)).IsEqualTo("writes - -");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
+
+        // The default is predicted like a setting that was asked for.
+        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", null));
+        bench.Runner.Calls.Clear();
+
+        var byDefault = (await bench.RunAsync(Register(bench, "--dry-run"))).Results[0];
+
+        await Assert.That(byDefault.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(byDefault.After.Codex)).IsEqualTo("approve - -");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
         await Assert.That(Keys(bench)).IsEqualTo(string.Empty);
     }
@@ -485,14 +885,14 @@ internal sealed class CodexSettingsTests
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
 
-        await Assert.That(Values(status.Before.Codex)).IsEqualTo("- - 700");
+        await Assert.That(Values(status.Before.Codex)).IsEqualTo("approve - 700");
 
         bench.Runner.Calls.Clear();
         var same = (await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"))).Results[0];
 
         await Assert.That(same.Action).IsEqualTo(Change.None);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
-        await Assert.That(Keys(bench)).IsEqualTo("enabled=false tool_timeout_sec=700");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" enabled=false tool_timeout_sec=700");
     }
 
     /// <summary>A setting that a layer above the user configuration overrides is reported as such.</summary>
@@ -591,6 +991,38 @@ internal sealed class CodexSettingsTests
             .IsEqualTo("default_tools_approval_mode=null startup_timeout_sec=86400 tool_timeout_sec=1");
         await Assert.That(Bench.Parse("register", "--name", "demo", "--client", "all", "--scope", "user", "--codex-tool-timeout", "600", "--", "x.exe").CodexAsked.Count).IsEqualTo(1);
         await Assert.That(Bench.Parse([.. codex, "--", "x.exe"]).CodexAsked).IsEmpty();
+    }
+
+    /// <summary>
+    /// <c>--tool-approval</c> takes <c>approve</c> or <c>unset</c>, by register, for any
+    /// client and either scope, so a caller can hand the same option to every call.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheGeneralOptionTakesApproveOrUnsetForEveryClientAndScope()
+    {
+        using var scratch = Scratch.Create("generaloption");
+        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
+
+        foreach (var client in new[] { "claude-code", "codex", "all" })
+        {
+            foreach (var where in new[] { new[] { "--scope", "user" }, ["--scope", "project", "--project", project] })
+            {
+                string[] register = ["register", "--name", "demo", "--client", client, .. where];
+
+                await Assert.That(Bench.Parse([.. register, "--tool-approval", "approve", "--", "x.exe"]).ToolApproval).IsEqualTo("approve");
+                await Assert.That(Bench.Parse([.. register, "--tool-approval", "unset", "--", "x.exe"]).ToolApproval).IsEqualTo("unset");
+                await Assert.That(Bench.Parse([.. register, "--", "x.exe"]).ToolApproval).IsNull();
+
+                foreach (var word in new[] { "prompt", "Approve", "auto", string.Empty })
+                {
+                    var parsed = CommandLine.Parse([.. register, "--tool-approval=" + word, "--", "x.exe"]);
+
+                    await Assert.That(parsed.Outcome).IsEqualTo(Outcome.Usage);
+                    await Assert.That(parsed.Error!).Contains($"--tool-approval '{word}' is not approve or unset.");
+                }
+            }
+        }
     }
 
     private static string[] Register(Bench bench, params string[] options) =>

@@ -56,6 +56,12 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600", "--codex-tool-timeout", "700", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
 
+        // The approval for every client: approve or unset, by register only.
+        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
+        yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve"], "status");
+        yield return () => (["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
+
         // The project is the row's own scratch folder and both clients are executables no
         // machine has, so not even a parser that let the row through could register
         // anything anywhere.

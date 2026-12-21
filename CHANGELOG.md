@@ -34,7 +34,7 @@ lines in this file.
   `--codex-tool-approval`, `--codex-startup-timeout` and `--codex-tool-timeout` set the
   entry's `default_tools_approval_mode` (`auto`, `prompt`, `writes` or `approve`),
   `startup_timeout_sec` and `tool_timeout_sec` (whole seconds from 1 to 86400), at user
-  scope; `unset` removes a key, and an option left out leaves its key alone. Codex has no
+  scope; `unset` removes a key, and a timeout left out is left alone. Codex has no
   `mcp` command for them, so they go as `config/value/write` requests to one
   `codex app-server` per run, started with plugins switched off, and each counts only
   once `codex mcp get` prints it back. Only the settings that differ are written. A
@@ -56,6 +56,18 @@ lines in this file.
   read. It is null for Claude Code, a foreign entry, no entry, `unregister`, and after a
   failed write. `describe` gives its schema, and the schema number stays 1.
 
+- ✨ **`--tool-approval approve|unset` says for every client whether a server's tools run unasked.**
+  `approve` lets the client run the server's tools without asking, also where the entry
+  said otherwise. `unset` takes an approval away, leaves any other word the entry has, and
+  writes no approval in that run, so a caller whose user wants to be asked passes it on
+  every call. Every register call takes it, for any client and either scope; this version
+  sets it for Codex at user scope and changes nothing for Claude Code or at project scope.
+  With both options, `--codex-tool-approval` decides for Codex. The entry `before` and
+  `after` in every result, and a `status` result, carry `toolApproval`: `approve`, the
+  client's other word as it stands, `none` where the entry has none, or null where this
+  version does not set it or could not read it. `describe` gives its schema, and the
+  schema number stays 1.
+
 - ✨ **Claude Code is found in an npm global install and in the VS Code extension as well.**
   Where neither PATH nor `%USERPROFILE%\.local\bin` holds `claude.exe`, RegisterAI looks
   in the npm package beside each `claude.cmd` on PATH and then in `%APPDATA%\npm`, and
@@ -72,6 +84,18 @@ lines in this file.
 
 ### Changed
 
+- 🔒 **In Codex, `register` approves every tool of the server unless the entry says otherwise.**
+  A register that names no approval writes `default_tools_approval_mode = "approve"` into
+  the caller's own Codex entry at user scope where the entry has no approval mode: a new
+  entry, one taken over, one written again, and one an earlier version wrote. Codex then
+  runs the server's tools without asking. A mode the entry has, `prompt`, `writes` or
+  `auto`, or one a layer above the user configuration gives, stays, also across a
+  rewrite. When a kept entry's settings cannot be read, nothing is written over them and
+  `codex-settings-not-set` says so. `--tool-approval unset` on every call keeps Codex
+  asking. At project scope nothing is written. A rule a person set for one tool is not
+  among the settings RegisterAI reads, so a rewrite of the entry drops it, as before, and
+  the entry's approval then holds for that tool too.
+
 - 🔧 **An entry names the caller's command when it is the same full path spelled another way.**
   Forward slashes, case, a doubled separator, `.` and `..`, and 8.3 short names are set
   aside when an entry's command is compared with the caller's, so `register` keeps such
@@ -86,7 +110,9 @@ lines in this file.
   for its column on a line of its own. `SECURITY.md` names the settings among what
   RegisterAI can change. The README and the client notes give the limits Codex uses when
   neither timeout is set, 30 seconds for a server to start and 300 for a tool to answer,
-  and what it does when the time is up, measured on 2026-12-21.
+  and what it does when the time is up, measured on 2026-12-21. The client notes record
+  what `codex mcp get` prints of a rule for one tool and what `codex mcp add` drops,
+  measured the same day at codex-cli 0.179.0-alpha.5.1.
 
 - 📝 **The client notes record where npm and the VS Code extension put Claude Code.**
   `docs/clients.md` gives the layouts, the version resources and what npm does with the

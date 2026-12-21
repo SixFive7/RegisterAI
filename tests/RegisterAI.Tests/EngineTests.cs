@@ -16,8 +16,6 @@ internal sealed class EngineTests
 {
     private const string RemoveAdd = "remove add";
     private const string AddListGet = "add list get";
-    private const string ListAddListGet = "list add list get";
-    private const string ListGetRemoveAddListGet = "list get remove add list get";
     private const string ListGet = "list get";
     private const string ListOnly = "list";
 
@@ -43,12 +41,13 @@ internal sealed class EngineTests
         await Assert.That(JsonNode.Parse(await File.ReadAllTextAsync(bench.ClaudeUserFile))!["mcpServers"]!.AsObject().Count).IsEqualTo(1);
 
         // Codex, read through its own list command, and the settings of the caller's own
-        // entry through its get command.
+        // entry through its get command. A new entry has no approval, which the app-server
+        // writes, and a rewrite drops it, so the app-server writes it back.
         bench.Runner.Calls.Clear();
         string[] codex = ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         await Assert.That((await bench.RunAsync(codex)).Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListAddListGet);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list add list get app-server get");
 
         bench.Runner.Calls.Clear();
         await Assert.That((await bench.RunAsync(codex)).Results[0].Action).IsEqualTo(Change.None);
@@ -56,7 +55,7 @@ internal sealed class EngineTests
 
         bench.Runner.Calls.Clear();
         await Assert.That((await bench.RunAsync(With(codex, "--replace"))).Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListGetRemoveAddListGet);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get remove add list get app-server get");
     }
 
     /// <summary>
@@ -757,9 +756,12 @@ internal sealed class EngineTests
 
             foreach (var spelled in spellings)
             {
+                // The approval register writes is there, so the spelling is all that could
+                // make the entry change.
                 if (client is "codex")
                 {
                     bench.WriteCodexEntry(bench.CodexHome, spelled);
+                    Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
                 }
                 else
                 {
@@ -799,6 +801,7 @@ internal sealed class EngineTests
             .Because("this row needs the repository on a volume that makes 8.3 names, as its volume did when the row was written; on one that makes none, no short spelling exists to test");
 
         bench.WriteCodexEntry(bench.CodexHome, shortName);
+        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
 
         var result = (await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 

@@ -29,6 +29,7 @@
         "args": [],
         "env": [],
         "resolvesTo": null,
+        "toolApproval": null,
         "codex": null
       },
       "action": "added",
@@ -42,6 +43,7 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "toolApproval": null,
         "codex": null
       },
       "ran": [
@@ -86,6 +88,7 @@
         "args": [],
         "env": [],
         "resolvesTo": null,
+        "toolApproval": null,
         "codex": null
       },
       "action": "added",
@@ -99,8 +102,9 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "toolApproval": "approve",
         "codex": {
-          "toolApproval": null,
+          "toolApproval": "approve",
           "startupTimeout": null,
           "toolTimeout": null,
           "error": null
@@ -153,9 +157,31 @@
           ],
           "exitCode": 0,
           "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\clients\\codex.exe",
+            "-c",
+            "features.plugins=false",
+            "app-server"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\clients\\codex.exe",
+            "-c",
+            "mcp_servers.demo.enabled=true",
+            "mcp",
+            "get",
+            "demo"
+          ],
+          "exitCode": 0,
+          "timedOut": false
         }
       ],
-      "said": "Added global MCP server 'demo'.",
+      "said": "Added global MCP server 'demo'.\nconfig/value/write mcp_servers.demo.default_tools_approval_mode = approve: ok",
       "advice": [
         {
           "code": "codex-new-thread",

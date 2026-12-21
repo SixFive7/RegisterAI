@@ -80,15 +80,20 @@ internal static class Describe
             },
             "entry": {
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "codex"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "toolApproval", "codex"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" }, "description": "Variable names only." },
                 "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the client's own expansion and a PATH search for a bare name." },
+                "toolApproval": { "$ref": "#/$defs/toolApproval" },
                 "codex": { "$ref": "#/$defs/codexSettings" }
               }
+            },
+            "toolApproval": {
+              "type": ["string", "null"],
+              "description": "Whether the client runs the server's tools without asking, in one word for every client: approve, none when the entry says nothing, or another word the client has for it, such as Codex's prompt. null where this version does not set it, which is for Claude Code and at --scope project, for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
             },
             "codexSettings": {
               "description": "The settings of the caller's own Codex entry, read with codex mcp get by status and register. null for Claude Code, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
@@ -138,13 +143,14 @@ internal static class Describe
             "statusResult": {
               "allOf": [{ "$ref": "#/$defs/place" }],
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "codex", "advice", "error"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "toolApproval", "codex", "advice", "error"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" } },
                 "resolvesTo": { "type": ["string", "null"] },
+                "toolApproval": { "$ref": "#/$defs/toolApproval" },
                 "codex": { "$ref": "#/$defs/codexSettings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "error": { "type": ["string", "null"] }

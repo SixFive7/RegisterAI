@@ -13,7 +13,16 @@ namespace RegisterAI;
 /// <param name="EnvironmentNames">Its environment variables' names.</param>
 /// <param name="ResolvesTo">The file its command resolves to.</param>
 /// <param name="Codex">The settings of a Codex entry that exists; null for Claude Code and where there is no entry.</param>
-internal sealed record EntryView(State State, string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, string? ResolvesTo, CodexSettings? Codex = null);
+internal sealed record EntryView(State State, string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, string? ResolvesTo, CodexSettings? Codex = null)
+{
+    /// <summary>
+    /// How the entry's tools are approved, in one word for every client:
+    /// <see cref="ApprovalWords.Approve"/>, another word the client has for it,
+    /// <see cref="ApprovalWords.None"/> when the entry says nothing, or null when this
+    /// version does not set it for that client and scope or it is not known.
+    /// </summary>
+    public string? ToolApproval { get; init; }
+}
 
 /// <summary>One client command that ran.</summary>
 /// <param name="Argv">The client and its arguments, environment values redacted.</param>
@@ -93,8 +102,9 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// </para>
 /// <para>
 /// A Codex entry's settings are read with <c>codex mcp get</c> and written through
-/// <c>codex app-server</c>, only when one differs from what is asked or a rewrite of the
-/// entry dropped one the caller's own entry had. A setting that does not read back as
+/// <c>codex app-server</c>, only when one differs from what is asked, a rewrite of the
+/// entry dropped one the caller's own entry had, or the entry does not say how its tools
+/// are approved, which register then approves. A setting that does not read back as
 /// written is reported with the <c>codex-settings-not-set</c> advice, never as a failed
 /// registration: a Codex too old for a key, or one whose app-server cannot write it,
 /// still gets its entry.
@@ -232,7 +242,7 @@ internal static class Engine
             var (reading, unknown) = await ReadAsync().ConfigureAwait(false);
             var before = View(reading, unknown);
 
-            before = before with { Codex = await ReadSettingsAsync(before).ConfigureAwait(false) };
+            before = Holding(before, await ReadSettingsAsync(before).ConfigureAwait(false));
 
             if (request.Verb is Verb.Status)
             {
@@ -281,11 +291,12 @@ internal static class Engine
         }
 
         /// <summary>
-        /// Makes a registered Codex entry's settings read as wanted: what the caller named,
-        /// and for a rewrite of the caller's own entry, every setting the old entry had and
-        /// the caller did not name, because <c>codex mcp add</c> writes none of them. Only
-        /// the settings that differ are written, all in one conversation with
-        /// <c>codex app-server</c>, and each is read back before it counts.
+        /// Makes a registered Codex entry's settings read as wanted: what the caller named;
+        /// for a rewrite of the caller's own entry, every setting the old entry had and the
+        /// caller did not name, because <c>codex mcp add</c> writes none of them; and the
+        /// approval of its tools where the entry says nothing about it. Only the settings
+        /// that differ are written, all in one conversation with <c>codex app-server</c>, and
+        /// each is read back before it counts.
         /// </summary>
         private async Task<ClientResult> SettleAsync(ClientResult result)
         {
@@ -294,19 +305,19 @@ internal static class Engine
                 return result;
             }
 
-            var (target, lost) = Target(result);
             var current = result.After.Codex ?? CodexSettings.None;
+            var (target, notes) = Target(result, current);
             var differing = CodexSetting.All
-                .Where(setting => target.ContainsKey(setting.Key) && (current.Error is not null || !setting.Same(current[setting], target[setting.Key])))
+                .Where(setting => target.TryGetValue(setting.Key, out var wish) && (current.Error is not null || !setting.Same(current[setting], wish.Value)))
                 .ToList();
 
             if (differing.Count is 0)
             {
-                return Settled(result, result.After, updated: false, [], lost);
+                return Settled(result, result.After, updated: false, [], notes);
             }
 
-            // Only a setting carried over from the old entry gets here: the options are
-            // refused at project scope.
+            // Only a setting carried over from the old entry gets here: the options for Codex
+            // are refused at project scope, and no approval is written there.
             if (request.Scope is Scope.Project)
             {
                 return Settled(
@@ -314,66 +325,148 @@ internal static class Engine
                     result.After,
                     updated: false,
                     [.. differing.Select(setting => new Missing(setting, target[setting.Key], Reads(current, setting), "writing the entry again dropped it, and RegisterAI writes Codex settings only at --scope user, because at --scope project Codex's app-server would put its own files into the project's .codex folder"))],
-                    lost);
+                    notes);
             }
 
-            var changes = differing.ToDictionary(setting => setting.Key, setting => target[setting.Key], StringComparer.Ordinal);
-
+            // What a write leaves beside settings that could not be read is not known, so a
+            // dry run predicts the write and not the settings.
             if (request.DryRun)
             {
-                return Settled(result, result.After with { Codex = current.With(changes) }, updated: true, [], lost);
+                var changes = differing.ToDictionary(setting => setting.Key, setting => target[setting.Key].Value, StringComparer.Ordinal);
+
+                return Settled(result, Holding(result.After, current.Error is null ? current.With(changes) : current), updated: true, [], notes);
             }
 
-            var (talk, outcome) = await TalkAsync([.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key]))]).ConfigureAwait(false);
+            var (talk, outcome) = await TalkAsync([.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key].Value))]).ConfigureAwait(false);
             var read = await GetSettingsAsync().ConfigureAwait(false);
             var missing = CodexSetting.All
-                .Where(setting => target.ContainsKey(setting.Key) && (read.Error is not null || !setting.Same(read[setting], target[setting.Key])))
+                .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Error is not null || !setting.Same(read[setting], wish.Value)))
                 .Select(setting => new Missing(setting, target[setting.Key], Reads(read, setting), Why(setting, talk, outcome, read)))
                 .ToList();
 
             // A setting counts as updated only when it was written and reads back as asked.
             var updated = differing.Any(setting => missing.All(item => item.Setting != setting));
 
-            return Settled(result, result.After with { Codex = read }, updated, missing, lost) with
+            return Settled(result, Holding(result.After, read), updated, missing, notes) with
             {
                 Said = Redact(string.Join('\n', _said)),
             };
         }
 
         /// <summary>
-        /// The settings wanted for the entry: those the caller named, and for a rewrite of
-        /// the caller's own entry, those the old entry had that the caller did not name.
-        /// A foreign entry taken over passes nothing on: its settings were somebody else's,
-        /// and an approval mode is a grant this caller was never given.
+        /// The settings wanted for the entry: those the caller named; for a rewrite of the
+        /// caller's own entry, those the old entry had that the caller did not name; and how
+        /// its tools are approved. A foreign entry taken over passes nothing on, because its
+        /// settings were chosen for somebody else's server: it is approved as a new one is.
         /// </summary>
-        private (Dictionary<string, string?> Target, AdviceItem? Lost) Target(ClientResult result)
+        /// <param name="result">What was found and done so far.</param>
+        /// <param name="current">The settings the entry has now.</param>
+        /// <returns>What each setting has to read, and the advice about what could not be told.</returns>
+        private (Dictionary<string, Wish> Target, List<AdviceItem> Notes) Target(ClientResult result, CodexSettings current)
         {
-            var target = new Dictionary<string, string?>(request.CodexAsked, StringComparer.Ordinal);
+            var target = request.CodexAsked.ToDictionary(asked => asked.Key, asked => new Wish(asked.Value), StringComparer.Ordinal);
+            var notes = new List<AdviceItem>();
+            var old = result.Action is Change.Replaced && result.Before.State is State.Ours or State.OursStale ? result.Before.Codex : null;
 
-            if (result.Action is not Change.Replaced || result.Before.State is not (State.Ours or State.OursStale) || result.Before.Codex is not { } old)
+            if (old?.Error is { } unread)
             {
-                return (target, null);
+                notes.Add(new(SettingsNotSet, $"The old entry's Codex settings could not be read before it was written again, so any it had that were not named are gone. {unread}", null));
+            }
+            else if (old is not null)
+            {
+                foreach (var setting in CodexSetting.All.Where(setting => !target.ContainsKey(setting.Key) && old[setting] is not null))
+                {
+                    target[setting.Key] = new(old[setting]);
+                }
             }
 
-            if (old.Error is { } unread)
+            if (!request.CodexAsked.ContainsKey(CodexSetting.Approval.Key) && Approve(target, result, current) is { } untold)
             {
-                return (target, new(SettingsNotSet, $"The old entry's Codex settings could not be read before it was written again, so any it had that were not named are gone. {unread}", null));
+                notes.Add(untold);
             }
 
-            foreach (var setting in CodexSetting.All.Where(setting => !target.ContainsKey(setting.Key) && old[setting] is not null))
-            {
-                target[setting.Key] = old[setting];
-            }
-
-            return (target, null);
+            return (target, notes);
         }
 
         /// <summary>
-        /// The result with its entry's settings as they now read, the action that follows
-        /// from them, and the advice about any that did not take. A kept entry becomes
-        /// <see cref="Change.Updated"/> only when a setting was written and reads back.
+        /// Adds how the entry's tools are approved, where <c>--codex-tool-approval</c> does
+        /// not say it. <c>--tool-approval approve</c> is wanted over whatever the entry says.
+        /// Without the option the approval is wanted where the entry says nothing: a word it
+        /// has is somebody's choice, and stays. <c>--tool-approval unset</c> takes an approval
+        /// away and leaves every other word for the same reason.
         /// </summary>
-        private ClientResult Settled(ClientResult result, EntryView after, bool updated, List<Missing> missing, AdviceItem? lost)
+        /// <param name="target">The settings wanted so far, which holds a word carried over from the old entry.</param>
+        /// <param name="result">What was found and done so far.</param>
+        /// <param name="current">The settings the entry has now.</param>
+        /// <returns>The advice when a kept entry's settings could not be read: it may hold such a word, so nothing is written over it.</returns>
+        private AdviceItem? Approve(Dictionary<string, Wish> target, ClientResult result, CodexSettings current)
+        {
+            var approval = CodexSetting.Approval;
+            var carried = target.GetValueOrDefault(approval.Key)?.Value;
+
+            // This version writes no approval at project scope. All the option does there is
+            // that an approval the caller wants gone is not reported as lost by a rewrite.
+            if (request.Scope is Scope.Project)
+            {
+                if (request.ToolApproval is ApprovalWords.Unset && carried is ApprovalWords.Approve)
+                {
+                    _ = target.Remove(approval.Key);
+                }
+
+                return null;
+            }
+
+            if (request.ToolApproval is ApprovalWords.Approve)
+            {
+                target[approval.Key] = new(ApprovalWords.Approve);
+                return null;
+            }
+
+            if (result.Action is Change.None && current.Error is { } unread)
+            {
+                var untold = request.ToolApproval is ApprovalWords.Unset
+                    ? $"is {ApprovalWords.Approve}, and it took nothing away"
+                    : $"is set, and it did not write its default, {ApprovalWords.Approve}";
+
+                return new(SettingsNotSet, $"The entry's Codex settings could not be read, so RegisterAI cannot tell whether {approval.Key} {untold}. {unread}", null);
+            }
+
+            var word = carried ?? current[approval];
+
+            if (request.ToolApproval is ApprovalWords.Unset)
+            {
+                if (word is ApprovalWords.Approve)
+                {
+                    target[approval.Key] = new(null);
+                }
+            }
+            else if (word is null)
+            {
+                target[approval.Key] = new(ApprovalWords.Approve, ByDefault: true);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// An entry with its Codex settings, and from them how its tools are approved, where
+        /// this version sets that: at user scope, once the settings were read.
+        /// </summary>
+        private EntryView Holding(EntryView view, CodexSettings? settings) => view with
+        {
+            Codex = settings,
+            ToolApproval = request.Scope is Scope.User && settings is { Error: null }
+                ? settings[CodexSetting.Approval] ?? ApprovalWords.None
+                : null,
+        };
+
+        /// <summary>
+        /// The result with its entry's settings as they now read, the action that follows
+        /// from them, and the advice about any that did not take or could not be told. A kept
+        /// entry becomes <see cref="Change.Updated"/> only when a setting was written and
+        /// reads back.
+        /// </summary>
+        private ClientResult Settled(ClientResult result, EntryView after, bool updated, List<Missing> missing, List<AdviceItem> notes)
         {
             var action = result.Action is Change.None && updated ? Change.Updated : result.Action;
             var advice = action is Change.Updated && result.Action is Change.None ? ChangeAdvice(action, after) : [.. result.Advice];
@@ -383,10 +476,7 @@ internal static class Engine
                 advice.Add(NotSet(missing));
             }
 
-            if (lost is not null)
-            {
-                advice.Add(lost);
-            }
+            advice.AddRange(notes);
 
             return result with { Action = action, After = after, Advice = advice };
         }
@@ -437,7 +527,7 @@ internal static class Engine
 
         private static AdviceItem NotSet(List<Missing> missing)
         {
-            var items = missing.Select(item => $"{item.Setting.Key} asked {item.Wanted ?? "not set"}, reads {item.Reads}: {item.Why.TrimEnd('.')}");
+            var items = missing.Select(item => $"{item.Setting.Key} {(item.Wanted.ByDefault ? "by default" : "asked")} {item.Wanted.Value ?? "not set"}, reads {item.Reads}: {item.Why.TrimEnd('.')}");
 
             return new(
                 SettingsNotSet,
@@ -539,7 +629,7 @@ internal static class Engine
 
             if (error is null)
             {
-                after = after with { Codex = await ReadSettingsAsync(after).ConfigureAwait(false) };
+                after = Holding(after, await ReadSettingsAsync(after).ConfigureAwait(false));
             }
             else if (createdHome)
             {
@@ -699,12 +789,13 @@ internal static class Engine
             var wanted = new Entry(request.Command, request.Arguments, [.. request.Environment.Select(pair => pair.Key)], IsStdio: true);
             var resolved = Ownership.Resolve(request.Command, client, machine);
 
-            return new EntryView(
-                Ownership.Classify(wanted, request, resolved),
-                wanted.Command,
-                wanted.Arguments,
-                wanted.EnvironmentNames,
-                resolved,
+            return Holding(
+                new EntryView(
+                    Ownership.Classify(wanted, request, resolved),
+                    wanted.Command,
+                    wanted.Arguments,
+                    wanted.EnvironmentNames,
+                    resolved),
                 client is ClientId.Codex ? CodexSettings.None : null);
         }
 
@@ -831,12 +922,17 @@ internal static class Engine
             }
         }
 
+        /// <summary>What a setting has to read.</summary>
+        /// <param name="Value">The value, or null for not set.</param>
+        /// <param name="ByDefault">Whether RegisterAI wants it on its own, and neither the call nor the old entry named it.</param>
+        private sealed record Wish(string? Value, bool ByDefault = false);
+
         /// <summary>A setting that does not read as it was wanted, and why.</summary>
         /// <param name="Setting">The setting.</param>
-        /// <param name="Wanted">The value wanted, or null for not set.</param>
+        /// <param name="Wanted">What it had to read.</param>
         /// <param name="Reads">What it reads as: its value, <c>not set</c> or <c>not known</c>.</param>
         /// <param name="Why">Why, as a clause.</param>
-        private sealed record Missing(CodexSetting Setting, string? Wanted, string Reads, string Why);
+        private sealed record Missing(CodexSetting Setting, Wish Wanted, string Reads, string Why);
 
         private static bool RemoveIfEmpty(string folder)
         {

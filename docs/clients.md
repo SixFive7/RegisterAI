@@ -80,6 +80,12 @@ These are not held by a test:
   - When a call's time is up, Codex sends the server `notifications/cancelled` with the
     call's `requestId`. A `notifications/progress` every second, with the token Codex
     gave, did not extend the time. Both were the same at codex-cli 0.179.0-alpha.5.1.
+- Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in a scratch home whose entry held
+  `enabled`, `disabled_tools`, `default_tools_approval_mode` and a table
+  `[mcp_servers.demo.tools.send]` with `approval_mode = "prompt"`: `mcp get` printed
+  `disabled_tools` and the approval mode and no rule for one tool, and `mcp get --json`
+  printed `disabled_tools` and neither of the other two. `mcp add` over the name left a
+  table holding only `command`.
 - Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
   0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by

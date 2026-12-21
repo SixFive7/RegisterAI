@@ -29,6 +29,7 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "toolApproval": null,
         "codex": null
       },
       "action": "removed",
@@ -38,6 +39,7 @@
         "args": [],
         "env": [],
         "resolvesTo": null,
+        "toolApproval": null,
         "codex": null
       },
       "ran": [
@@ -81,6 +83,7 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "toolApproval": null,
         "codex": null
       },
       "action": "removed",
@@ -90,6 +93,7 @@
         "args": [],
         "env": [],
         "resolvesTo": null,
+        "toolApproval": null,
         "codex": null
       },
       "ran": [

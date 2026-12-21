@@ -39,10 +39,17 @@ internal sealed record CodexSetting(string Key, string Option, string Member, Se
     /// <summary>The longest timeout an option accepts, a day.</summary>
     public const int MaximumSeconds = 86400;
 
+    /// <summary>
+    /// Whether Codex asks before it runs one of the server's tools: the one setting register
+    /// writes on its own, as <see cref="ApprovalWords.Approve"/>, where an entry has none.
+    /// </summary>
+    public static CodexSetting Approval { get; } =
+        new("default_tools_approval_mode", "--codex-tool-approval", "toolApproval", SettingKind.Word, ["auto", "prompt", "writes", ApprovalWords.Approve], []);
+
     /// <summary>Every setting, in the order help, the documents and the writes list them.</summary>
     public static IReadOnlyList<CodexSetting> All { get; } =
     [
-        new("default_tools_approval_mode", "--codex-tool-approval", "toolApproval", SettingKind.Word, ["auto", "prompt", "writes", "approve"], []),
+        Approval,
         new("startup_timeout_sec", "--codex-startup-timeout", "startupTimeout", SettingKind.Seconds, [], ["startup_timeout_ms"]),
         new("tool_timeout_sec", "--codex-tool-timeout", "toolTimeout", SettingKind.Seconds, [], []),
     ];

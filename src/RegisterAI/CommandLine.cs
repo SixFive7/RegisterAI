@@ -133,6 +133,12 @@ internal sealed record Request
     public string? PathFolder { get; init; }
 
     /// <summary>
+    /// What <c>--tool-approval</c> asks for, for every client: <see cref="ApprovalWords.Approve"/>,
+    /// <see cref="ApprovalWords.Unset"/>, or null when the option was left out.
+    /// </summary>
+    public string? ToolApproval { get; init; }
+
+    /// <summary>
     /// The Codex settings named with the <c>--codex-</c> options, by Codex's key: the value
     /// as Codex prints it, or null to remove the key. A setting not named is not here.
     /// </summary>
@@ -185,7 +191,8 @@ internal static partial class CommandLine
         new("--project", "dir", "The folder for --scope project. Required with it; never guessed."),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
-        new("--codex-tool-approval", "mode", "Codex only, --scope user: the entry's default_tools_approval_mode, one of auto, prompt, writes and approve, or unset to remove it. Not given, it is left as it is.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
+        new(ApprovalWords.Option, "word", "approve: the client runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every client and scope; this version sets it for Codex at --scope user and changes nothing elsewhere.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
+        new("--codex-tool-approval", "mode", "Codex only, --scope user: exactly what the entry's default_tools_approval_mode has to be, one of auto, prompt, writes and approve, or unset to remove it. For Codex it goes before --tool-approval.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
         new("--codex-startup-timeout", "seconds|unset", "Codex only, --scope user: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
         new("--codex-tool-timeout", "seconds|unset", "Codex only, --scope user: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
@@ -213,10 +220,10 @@ internal static partial class CommandLine
             Verb.Register,
             "register",
             Writes: true,
-            "Make the entry exist and name <command>. Safe to repeat.",
+            "Make the entry exist and name <command>. In Codex at --scope user its tools then run without asking, unless the entry or the call says otherwise. Safe to repeat.",
             "--name <server> --client <id> --scope <scope> [options] -- <command> [args...]",
             ["--name", "--client", "--scope"],
-            ["--project", "--owned-root", "--env", "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
+            ["--project", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
             Tail.Required,
             [
                 ["register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
@@ -625,6 +632,15 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
+        // Every client and both scopes take this one, also where this version has nothing to
+        // set, so a caller can hand the same option to every call it makes.
+        var approval = one(ApprovalWords.Option);
+
+        if (approval is not (null or ApprovalWords.Approve or ApprovalWords.Unset))
+        {
+            return Usage(spec, $"{ApprovalWords.Option} '{approval}' is not {ApprovalWords.Approve} or {ApprovalWords.Unset}. Codex's other words go with {CodexSetting.Approval.Option}.");
+        }
+
         var asked = new Dictionary<string, string?>(StringComparer.Ordinal);
 
         foreach (var setting in CodexSetting.All)
@@ -728,6 +744,7 @@ internal static partial class CommandLine
                 Command = tail.Count > 0 ? tail[0] : null,
                 Arguments = [.. tail.Skip(1)],
                 PathFolder = pathFolder,
+                ToolApproval = approval,
                 CodexAsked = asked,
             },
             spec);

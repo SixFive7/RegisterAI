@@ -71,7 +71,7 @@ second time changes nothing, because the entry is already right.
 | Command | What it does | What it writes |
 |---|---|---|
 | `status` | Reports, per client, whether the server is registered and whose entry it is. | Nothing. |
-| `register` | Makes the entry exist and name your command, with the Codex settings you ask for. | The client's MCP entry, and the settings of a Codex entry. |
+| `register` | Makes the entry exist and name your command. In Codex, the server's tools then run without asking, unless you say otherwise. | The client's MCP entry, and the settings of a Codex entry. |
 | `unregister` | Removes the entry, but only if it is yours. | The client's MCP entry. |
 | `path add` | Puts a folder on the user PATH. | The user PATH. |
 | `path remove` | Takes a folder off the user PATH. | The user PATH. |
@@ -130,7 +130,16 @@ registerai register --name demo --client codex --scope user --env 'DEMO_HOME=C:\
 For a Codex entry at user scope, `register` also sets three of the entry's settings:
 `--codex-tool-approval` sets `default_tools_approval_mode`, and `--codex-startup-timeout`
 and `--codex-tool-timeout` set `startup_timeout_sec` and `tool_timeout_sec`. `unset`
-removes a setting, and an option you leave out leaves its setting as it is.
+removes a setting, and a timeout you leave out stays as it is.
+
+Where an entry has no `default_tools_approval_mode`, Codex decides for itself whether to
+ask before it runs one of the server's tools. `register` then writes `approve`, so the
+tools run without asking. A mode the entry already has, such as a `prompt` a person chose,
+stays. `--tool-approval` says the same for every client: `approve` approves, also over
+another mode, and `unset` takes an approval away and writes none in that run, so a caller
+that wants Codex to ask passes it on every call. Every `register` takes it; this version
+sets it for Codex at user scope and changes nothing for Claude Code or at project scope.
+Given both, `--codex-tool-approval` decides for Codex.
 
 With neither timeout set, Codex gives a server 30 seconds to start and a tool 300 seconds
 to answer. When a tool's time is up, Codex cancels the call at the server and hands the
@@ -138,7 +147,8 @@ model an error. Progress messages from the server do not extend the time, so set
 `--codex-tool-timeout` above the longest call your server makes.
 
 ```powershell
-registerai register --name demo --client codex --scope user --owned-root 'C:\Apps\Demo' --codex-tool-approval approve --codex-tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
+registerai register --name demo --client codex --scope user --owned-root 'C:\Apps\Demo' --codex-tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
+registerai register --name demo --client all --scope user --owned-root 'C:\Apps\Demo' --tool-approval unset -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
 RegisterAI reads the settings first and writes only those that differ, in one
@@ -147,9 +157,16 @@ configuration through. A setting counts only once `codex mcp get` prints it back
 entry that was kept but had a setting written is reported as `updated`. When `register`
 writes your own entry again, with `--replace` or for a new command, the settings it had
 are written back too, because `codex mcp add` writes the entry without them; an entry
-taken over with `--take-over` passes none on. A setting Codex does not take leaves the
-entry registered and the exit code as it was, and the advice `codex-settings-not-set`
-names the setting, what it reads and why.
+taken over with `--take-over` passes none on, and gets the approval a new entry gets. A
+setting Codex does not take leaves the entry registered and the exit code as it was, and
+the advice `codex-settings-not-set` names the setting, what it reads and why. When a kept
+entry's settings cannot be read, `register` writes no approval over them, and the advice
+says so.
+
+A rule a person set for one tool in `config.toml`, and the list of disabled tools, are
+not among the settings RegisterAI reads: writing the entry again drops them, as
+`codex mcp add` does, and the entry's approval then holds for those tools too. A
+`register` writes the entry again only when its command changed or `--replace` is given.
 
 The full table of states and what each verb does about them is in
 [docs/contract.md](docs/contract.md#the-state-by-verb-table), and the rules for the Codex
@@ -220,7 +237,8 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--project <dir>` | status, register, unregister | The folder for `--scope project`: a full path to a folder that exists. It is never guessed. |
 | `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
 | `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
-| `--codex-tool-approval <mode>` | register | Codex only, at `--scope user`: the entry's `default_tools_approval_mode`, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. Left out, the setting stays as it is. |
+| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope; this version sets it for Codex at `--scope user`. |
+| `--codex-tool-approval <mode>` | register | Codex only, at `--scope user`: exactly what the entry's `default_tools_approval_mode` has to be, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. For Codex it goes before `--tool-approval`. |
 | `--codex-startup-timeout <seconds\|unset>` | register | Codex only, at `--scope user`: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
 | `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
 | `--replace` | register | Rewrite your own entry even when it already matches. |
@@ -325,6 +343,7 @@ This is `status` for one client, with an entry that is yours:
       "args": [],
       "env": [],
       "resolvesTo": "C:\\Apps\\Demo\\demo-mcp.exe",
+      "toolApproval": null,
       "codex": null,
       "advice": [],
       "error": null
@@ -347,7 +366,11 @@ For `register` and `unregister`, each result carries the entry `before` and `aft
 prints the schema of every document.
 
 A `status` result, and the entry `before` and `after` in every other result, also carry
-`codex`: the three settings of your own Codex entry as `codex mcp get` printed them, as
+`toolApproval`: how the server's tools are approved, in one word for every client.
+`approve` means they run without asking, `none` that the entry says nothing, and another
+word is the client's own, such as Codex's `prompt`. It is null where this version does not
+set it, which is for Claude Code and at project scope, and where it is not known. They
+carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
 `toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
 `error`, which says why they could not be read. `codex` is null for Claude Code, for an
 entry that is not yours, where there is no entry, for `unregister`, and after a write
@@ -362,7 +385,7 @@ Each result's `advice` lists what a person still has to do:
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-trust-project` | After writing a Codex project entry: Codex reads it only in a project it trusts. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
-| `codex-settings-not-set` | A Codex setting asked for, or carried over from your old entry, does not read back as asked. It names each setting, what it reads and why. The entry stays registered and the exit code does not change. |
+| `codex-settings-not-set` | A Codex setting asked for, carried over from your old entry or written by default does not read back as asked, or a kept entry's settings could not be read, so no approval was written. It names each setting, what it reads and why. The entry stays registered and the exit code does not change. |
 | `path-missing` | An entry names a bare command and the folder it needs is not on the PATH a new program gets. With `--path-folder`, the advice carries the `registerai path add` line for it. |
 
 ## Exit codes
@@ -388,7 +411,8 @@ RegisterAI changes these, and nothing else:
 
 - **A client's MCP entries**, only through that client's own `mcp add` and `mcp remove`.
 - **The settings of a Codex entry**, at user scope, only through `codex app-server`, and
-  only those you ask for or that your own old entry had.
+  only those you ask for, those your own old entry had, and the approval of its tools
+  where the entry has none.
 - **The user PATH**, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
   `path remove`.
 - **A project's `.codex` folder.** Codex refuses a configuration folder that does not
@@ -424,6 +448,9 @@ ran them yourself.
 - `--timeout` bounds the whole run; the default is 30 seconds.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
+- In Codex, `register` approves the server's tools unless told otherwise. When your user
+  wants to be asked, pass `--tool-approval unset` on every call; every client and scope
+  takes it.
 - Use `--take-over` only when a person has just asked to replace an entry that is not
   yours.
 
