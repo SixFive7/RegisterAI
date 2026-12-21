@@ -96,36 +96,39 @@ lines in this file.
   it is quoted with escapes, before the refusal is cut short. Held against the real Codex
   at codex-cli 0.179.0-alpha.5.1, at both scopes.
 
-- 🔧 **A client that is still starting or running when RegisterAI is ended now ends with it.**
-  Each client is started in a job of its own, which only RegisterAI holds and which the
+- 🔧 **Ending RegisterAI now ends a client it is starting or running, an alias's once it is in its job.**
+  A client is started in a job of its own, which only RegisterAI holds and which the
   creation itself puts the client in, so ending RegisterAI from outside ends the client,
   also in the middle of its start. Before, a client stayed suspended for good when
   RegisterAI was ended inside its start, and ran on unsupervised when it was ended later.
   What a client starts itself is left out of the job and keeps running, after a normal end
   as well. An app execution alias, which Windows will not start into a job, is started
   without one and put in a new job as soon as its start returns, while it runs. RegisterAI
-  ended in that moment leaves it running to its own end, where one created suspended to be
-  joined first would stay suspended for good. When the job cannot be made, no client is
-  started, and the command fails with Windows' reason; access denied from the job is never
-  taken for an alias's refusal. Measured on 2026-12-21 with the published executable ended
-  inside its start of a client: the client was gone in 25 of 25 tries, at most 0.63 ms
-  later, where the start before this change left it suspended in 25 of 25.
+  ended inside that start leaves its client suspended for good, which was not measured for
+  an alias, and RegisterAI ended between the start and the join leaves it running to its
+  own end, where one created suspended to be joined first would stay suspended for good.
+  When the job cannot be made, no client is started, and the command fails with Windows'
+  reason; access denied from the job is never taken for an alias's refusal. Measured on
+  2026-12-21 with the published executable ended inside its start of a client: the client
+  was gone in 25 of 25 tries, at most 0.63 ms later, where the start before this change
+  left it suspended in 25 of 25.
 
 - 🔧 **A client command that writes is started only while 3 seconds of `--timeout` are left.**
   Or half of `--timeout` when that is less, and a rewrite that removes an entry and adds
   it again needs that for each of its two commands before the first: 6 seconds, or all of
-  a `--timeout` of 6 or less, which the reads before it leave short. Codex's rewrite of
-  the caller's own entry in place is one write. A write cut off by the budget can leave
-  the client's lock behind: a Claude Code add ended in the middle left `.claude.json.lock`
-  in 3 of 13 tries, and the next add took 10 to 13 seconds. A write that is not started
-  fails with exit code 1 and changes nothing, it stands in `ran` without an exit code, and
-  its error says how much was left and how much is needed. The conversation that writes
-  Codex settings follows the same rule and says so in `codex-settings-not-set`, also for
-  the approval a new Codex entry gets by default: the entry is added all the same, and its
-  `toolApproval` reads `none`. A read still starts while anything is left, and once a
-  rewrite has removed the old entry, the new one, and the settings a Codex rewrite writes
-  back after it, are written with whatever is left. A rewrite that writes them back needs
-  the time of three commands before the remove, 9 seconds, at either scope.
+  a `--timeout` of 6 or less, which the reads before it leave short. A rewrite of a Codex
+  entry whose settings it writes back, the approval RegisterAI writes by default among
+  them, needs it for three, at either scope: 9 seconds, which the reads leave short at a
+  `--timeout` of 9 or less. Codex's rewrite of the caller's own entry in place is one
+  write. A write cut off by the budget can leave the client's lock behind: a Claude Code
+  add ended in the middle left `.claude.json.lock` in 3 of 13 tries, and the next add
+  took 10 to 13 seconds. A write that is not started fails with exit code 1 and changes
+  nothing, it stands in `ran` without an exit code, and its error says how much was left
+  and how much is needed. The conversation that writes Codex settings follows the same
+  rule and says so in `codex-settings-not-set`, also for the approval a new Codex entry
+  gets by default: the entry is added all the same, and its `toolApproval` reads `none`.
+  A read still starts while anything is left, and once a rewrite has removed the old
+  entry, the new one and the settings it writes back are written with whatever is left.
 
 - 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
   cmd.exe reads a batch file's arguments a second time. Measured once per case on
@@ -134,8 +137,9 @@ lines in this file.
   wrote a file, so a server path such as `C:\Apps\R&D\demo.exe` would not arrive as asked.
   The program the file starts is also outside the client's job and outlives RegisterAI.
   `--client-exe` naming a `.cmd` or `.bat` file, in capitals or not, exits with code 2 and
-  an error that names the file and asks for the program it runs. The search never takes a
-  batch file.
+  an error that names the file and asks for the program it runs. The search passes over a
+  batch file, also one the Codex desktop app's manifest names, and names it when it finds
+  no client, and the start refuses one from any source.
 
 - 📝 **The contract and the client notes say how a client is started, and why.**
   `docs/contract.md` gives the job, why it holds the client alone, the three handles, the
@@ -184,18 +188,27 @@ lines in this file.
 
 ### Fixed
 
-- 🐛 **Output from a client that is not UTF-8 fails that client command and no longer stops RegisterAI.**
-  RegisterAI read a client's output as strict UTF-8, so one byte that was not ended the
-  reading, left the client writing into a full pipe until the budget ended it, and then
-  stopped RegisterAI with exit code 1, `RegisterAI stopped on an unexpected error` and no
-  result: 30.5 s on 2026-12-21 for 150 KB of Latin-1 from `codex mcp list`. The output is
-  read to its end now, with U+FFFD for each byte that is not UTF-8, and the command counts
-  as failed whatever its exit code, reported where the contract reports such a failure:
-  the entries' read is `unreadable` with exit code 4, a write is `failed` with exit code 1,
-  a `codex mcp get` leaves the settings unread, and the conversation with
+- 🐛 **Output from a client that is not UTF-8 no longer stops RegisterAI.**
+  RegisterAI read both of a client's streams as strict UTF-8, so one byte that was not
+  ended the reading, left the client writing into a full pipe until the budget ended it,
+  and then stopped RegisterAI with exit code 1,
+  `RegisterAI stopped on an unexpected error` and no result: 30.5 s on 2026-12-21 for
+  150 KB of Latin-1 from `codex mcp list`. Both streams are read to their end now, with
+  U+FFFD for each byte that is not UTF-8. Standard output that is not UTF-8 fails the
+  command whatever its exit code, reported where the contract reports such a failure: the
+  entries' read is `unreadable` with exit code 4, a write is `failed` with exit code 1, a
+  `codex mcp get` leaves the settings unread, and the conversation with
   `codex app-server` stops at the first such line and says so in
   `codex-settings-not-set`. Each error names the client and says its output was not
-  UTF-8.
+  UTF-8. Standard error fails nothing and is reported as it is. A byte order mark no
+  longer switches the reading to another encoding: a UTF-8 mark at the very start is
+  skipped, and a UTF-16 mark counts as bytes that are not UTF-8.
+
+- 🐛 **A Codex list or get that also writes to its standard error is read from its standard output.**
+  RegisterAI read the answer of `codex mcp list --json` and of `codex mcp get` from both
+  streams together, so a warning on standard error made the list `unreadable`, with exit
+  code 4, and a line there that looked like a setting was read as that setting. Only
+  standard output is read for an answer now.
 
 - 🐛 **A process a client leaves behind no longer holds RegisterAI's own output open.**
   A client was given every handle RegisterAI could pass on, its own standard output
@@ -203,6 +216,28 @@ lines in this file.
   after RegisterAI had exited, and a program that read RegisterAI's output to its end
   waited for that process. A client gets its three standard handles now and nothing
   else.
+
+- 🐛 **A Claude Code file that is not UTF-8 reads as `unreadable` and no longer stops RegisterAI.**
+  RegisterAI read `.claude.json`, `.config.json` and a project's `.mcp.json` as strict
+  UTF-8, so one byte that was not UTF-8 stopped it with exit code 1,
+  `RegisterAI stopped on an unexpected error` and no result, measured for `status` at
+  both scopes on 2026-12-21. A file that began with the UTF-8 byte order mark was read
+  instead, with U+FFFD in place of that byte. Such a file is `unreadable` now, as a file
+  that is not JSON is: `status` exits 4, `register` and `unregister` are
+  `refused-unreadable` with exit code 4 and run nothing, and the error says that the
+  file is not UTF-8. A file in UTF-8 with the mark is read as before, and so is one that
+  begins with a UTF-16 or UTF-32 mark, in that encoding: a file in UTF-16 with its mark
+  read as an entry on 2026-12-21.
+
+- 🐛 **A file that is not a Windows program is refused before Windows is asked to start it.**
+  For such a file Windows may put up its dialog for a 16-bit application and wait for a
+  person to close it: seen on 2026-12-21 for a text file named with `.exe`, which held
+  the call for 4 minutes. npm keeps a shell script where Claude Code's program goes until
+  the package's install script has run, so `--client-exe` or a broken install could hand
+  RegisterAI one. RegisterAI reads the file's first bytes now, `MZ` and then `PE\0\0`
+  where the header points, and a file that is anything else fails its client command
+  with an error that says it is not a Windows program. An app execution alias, which
+  cannot be opened to be read, is started as before.
 
 ## [0.4.0] - 2026-12-21
 
