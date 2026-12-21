@@ -897,6 +897,13 @@ internal static class Engine
         /// the conversation. A project file that changed meanwhile is copied and written
         /// again once, and one that changed again is left to whoever changed it.
         /// </summary>
+        /// <remarks>
+        /// The app-server is started in the scratch home, where every other Codex call runs
+        /// in the profile folder: it looks for a <c>.codex</c> folder of a project's own in
+        /// the folder it starts in, measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, and
+        /// the profile folder's is the person's own Codex home by default. The scratch home
+        /// holds none.
+        /// </remarks>
         private async Task<Talked> TalkInProjectAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft)
         {
             var left = new List<string>();

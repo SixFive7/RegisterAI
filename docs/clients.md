@@ -110,6 +110,14 @@ These are not held by a test:
     settings, nor in the 5 s after it exited; the same line run directly wrote its file.
   - In a home whose `config.toml` is not valid TOML, every write was answered with error
     -32603, `failed to load configuration`, and nothing was written.
+  - Started in a folder holding a `.codex\config.toml` of its own, the app-server looked
+    at it: untrusted, it wrote an ERROR line that a project's own configuration, hooks
+    and exec policies are not loaded from that folder, but skills are; trusted, it wrote
+    nothing. Either way `config/read` named the session's flags, the home's
+    `config.toml` and the system's file and no layer of that folder, and the write went
+    into the home's file. In the profile folder, that `.codex` folder is the person's own
+    Codex home by default, so RegisterAI starts this app-server in the scratch home,
+    which holds none.
 - Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
   0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by

@@ -9,6 +9,7 @@ using System.IO.Pipes;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -340,7 +341,10 @@ internal sealed class ClientStartTests
     /// <summary>
     /// The client's environment is RegisterAI's own, and for a Codex project entry the
     /// same with <c>CODEX_HOME</c> changed and nothing else. It runs in the profile
-    /// folder at either scope.
+    /// folder at either scope, but for the app-server that writes a project entry's
+    /// settings: that one runs in the scratch home holding the copy of the project's
+    /// config.toml, which is its <c>CODEX_HOME</c>, so that no folder around it is read as
+    /// a project of its own.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -371,12 +375,26 @@ internal sealed class ClientStartTests
         await Assert.That(looks.Count).IsGreaterThan(before);
         await Assert.That(looks[0].Environment["CODEX_HOME"]).IsNotEqualTo(looks[1].Environment["CODEX_HOME"]);
         await Assert.That(looks[0].Environment.ContainsKey("DEMO_VALUE")).IsTrue();
+        await Assert.That(looks.Skip(before).Count(inScratchHome)).IsEqualTo(1);
 
         for (var index = 2; index < looks.Count; index++)
         {
+            if (index >= before && inScratchHome(looks[index]))
+            {
+                var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(looks[index].Directory)))[..16];
+
+                await Assert.That(Differences(looks[index].Environment, looks[1].Environment)).IsEqualTo("CODEX_HOME");
+                await Assert.That(looks[index].Environment["CODEX_HOME"]).IsEqualTo(digest);
+                await Assert.That(Path.GetDirectoryName(looks[index].Directory)).IsEqualTo(sandbox["TEMP"]);
+                await Assert.That(Path.GetFileName(looks[index].Directory)).StartsWith("registerai-codex-");
+                continue;
+            }
+
             await Assert.That(Differences(looks[index].Environment, looks[index < before ? 0 : 1].Environment)).IsEmpty();
             await Assert.That(looks[index].Directory).IsEqualTo(Profile);
         }
+
+        static bool inScratchHome(Look look) => look.Arguments.Contains("app-server");
     }
 
     /// <summary>
