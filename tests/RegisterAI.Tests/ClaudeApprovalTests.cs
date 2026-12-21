@@ -53,6 +53,36 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
+    /// A register that does not end in the caller's own entry writes no rule: an entry of
+    /// the name that names another program, a client that refuses the add, one that says it
+    /// added the entry and did not, and a machine without the client.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ARegisterThatDoesNotEndInTheCallersOwnEntryWritesNoRule()
+    {
+        using var bench = Bench.Create("claude-not-ours");
+
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe");
+        var foreign = (await bench.RunAsync(Register(bench, "user", "--tool-approval", "approve"))).Results[0];
+
+        File.Delete(bench.ClaudeUserFile);
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(2, "some other failure", false, null) { Printed = "some other failure" } : null;
+        var refused = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(0, "Added", false, null) { Printed = "Added" } : null;
+        var unconfirmed = (await bench.RunAsync(Register(bench, "project"))).Results[0];
+
+        bench.Runner.Answer = null;
+        bench.Variables["PATH"] = string.Empty;
+        var missing = (await bench.RunAsync(Register(bench, "user"))).Results[0];
+
+        await Assert.That(string.Join(' ', foreign.Action, refused.Action, unconfirmed.Action, missing.Action)).IsEqualTo("RefusedForeign Failed Failed ClientNotFound");
+        await Assert.That(foreign.After.ToolApproval).IsNull();
+        await Assert.That(File.Exists(bench.ClaudeSettingsFile)).IsFalse();
+    }
+
+    /// <summary>
     /// A kept entry without the rule gets it and becomes updated, with no advice to restart
     /// a session, because a running Claude Code session picks a rule up on its next turn;
     /// once it is there, a register writes nothing.
