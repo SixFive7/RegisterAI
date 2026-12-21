@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Json.Nodes;
 using RegisterAI.Tests.Harness;
 
@@ -171,6 +172,61 @@ internal sealed class EngineTests
             await Assert.That(refused.Results[0].Error!).Contains("not known");
             await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
         }
+    }
+
+    /// <summary>
+    /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, at
+    /// both scopes and with a byte order mark or without one, and the error says why. A
+    /// file in UTF-8 with the mark is read as before.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AClaudeFileThatIsNotUtf8IsUnreadableAndSaysSo()
+    {
+        using var bench = Bench.Create("notutf8");
+        const string Command = "C:\\Apps\\D\u00EBmo\\demo-mcp.exe";
+        var json = "{\"mcpServers\": {\"demo\": {\"type\": \"stdio\", \"command\": \"" + Command.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}}}";
+
+        // JSON in Latin-1, where Claude Code writes UTF-8: the letter is one byte and not two.
+        var latin1 = Encoding.Latin1.GetBytes(json);
+        byte[][] contents = [latin1, [0xEF, 0xBB, 0xBF, .. latin1]];
+        (string File, string[] Scope)[] places =
+        [
+            (bench.ClaudeUserFile, ["--scope", "user"]),
+            (Path.Combine(bench.Project, ".mcp.json"), ["--scope", "project", "--project", bench.Project]),
+        ];
+
+        foreach (var (file, scope) in places)
+        {
+            foreach (var bytes in contents)
+            {
+                await File.WriteAllBytesAsync(file, bytes);
+
+                var status = await bench.RunAsync(["status", "--name", "demo", "--client", "claude-code", .. scope]);
+                var register = await bench.RunAsync(["register", "--name", "demo", "--client", "claude-code", .. scope, "--owned-root", bench.Root, "--", bench.Server]);
+                var unregister = await bench.RunAsync(["unregister", "--name", "demo", "--client", "claude-code", .. scope, "--owned-root", bench.Root]);
+
+                await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Unreadable);
+                await Assert.That(status.ExitCode).IsEqualTo(4);
+                await Assert.That(status.Results[0].Error).IsEqualTo($"'{file}' is not UTF-8, so what is registered there is not known.");
+                await Assert.That(register.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
+                await Assert.That(register.ExitCode).IsEqualTo(4);
+                await Assert.That(unregister.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
+            }
+
+            // Each scope is read alone.
+            File.Delete(file);
+        }
+
+        await Assert.That(bench.Runner.Calls).IsEmpty();
+
+        await File.WriteAllBytesAsync(bench.ClaudeUserFile, [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(json)]);
+
+        var marked = await bench.RunAsync("status", "--name", "demo", "--client", "claude-code");
+
+        await Assert.That(marked.Results[0].Before.State).IsEqualTo(State.Foreign);
+        await Assert.That(marked.Results[0].Before.Command).IsEqualTo(Command);
+        await Assert.That(marked.Results[0].Error).IsNull();
     }
 
     /// <summary>

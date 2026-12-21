@@ -181,10 +181,23 @@ These are not held by a test:
   Ended inside the start itself, which has no job list for an alias, a client would be
   left suspended either way, as the 0.3.0 start left the fake client above; that was not
   measured for an alias.
+- **A join Windows refuses.** RegisterAI does not report it, and the client then runs
+  outside the job. The budget's stop still ends it, because that stop ends the client by
+  its own handle. RegisterAI's own end does not, and neither does its letting go of the
+  client after a failure, because both end a client through its job. Such a client runs
+  to its own end, like the one in the rig above whose starter was ended before the join.
+  Windows refused the join of a running client only with the job of the refused start, in
+  1 of 1 try, as the first item says. A probe started PowerShell 7.7.1 through its alias
+  without the job list, from a starter in no job, waited for the client's end and then
+  joined it to a new job with the two limits: Windows refused that join with error 5 in 5
+  of 5 tries, and a running client of the same alias, joined the same way, was taken in 1
+  of 1. The stop by the client's handle is read in `ClientProcess.StopAsync`, and was not
+  run for a client outside the job.
 - **Not covered.** Creating a symbolic link needs a privilege this account does not
   hold, so a client reached through a link was not started. The published executable
   was not ended during its start of a client through an alias, only the rig's starter.
-  No job was refused by Windows itself, only in place of the job in a test.
+  No job was refused by Windows itself, only in place of the job in a test. No test
+  plants a refused join, so RegisterAI's own path for one was not run.
 
 To measure again: a program that makes a job with kill-on-close and a completion port,
 starts the published `registerai status --client codex --client-exe codex=<fake>` into it
@@ -201,11 +214,15 @@ itself with `TerminateProcess`. The observer waits up to 10 s for the client's e
 reads its threads and ends it by that handle. For the job of a refused start: a starter
 that starts the alias with the job list, which is refused, then without it, and joins
 it to that job or to a new one, with the client writing down its own immediate job's
-limits from `QueryInformationJobObject`. For a batch file, which RegisterAI no longer
-starts: a starter that makes the job, starts a `.cmd` file that runs a program writing
-down its arguments, from the command line alone with the handle list and the job list,
-and reads what the program received, whether it is in a job, and whether it is still
-there after the starter has ended cmd.exe and after it has closed the job.
+limits from `QueryInformationJobObject`. For a client that has ended: a starter that
+starts the alias without the job list, with `-Command "exit 3"`, waits on its handle for
+its end, joins it to a new job with the two limits and reads what the join returns, and
+joins a running client of the same alias the same way as the control. For a batch file,
+which RegisterAI no longer starts: a starter that makes the job, starts a `.cmd` file
+that runs a program writing down its arguments, from the command line alone with the
+handle list and the job list, and reads what the program received, whether it is in a
+job, and whether it is still there after the starter has ended cmd.exe and after it has
+closed the job.
 
 ## What a write ended in the middle leaves
 

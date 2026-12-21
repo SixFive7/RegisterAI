@@ -173,10 +173,11 @@ internal sealed partial class ClientProcess : IDisposable
 
                 process = Create(executable, commandLine, variables, workingDirectory, job: null, input, output, error, out refused);
 
-                // A join Windows refuses leaves the client outside the job: the budget's stop
-                // still ends it, and RegisterAI's own end does not. Windows refuses one for a
-                // client that has ended already, and refused one for a running client only
-                // with the job of the refused start, measured 2026-12-21.
+                // A join Windows refuses leaves the client outside the job: the budget's stop,
+                // which ends the client by its handle, still ends it, and neither RegisterAI's
+                // own end nor Dispose does. Windows refused the join of a client that had
+                // ended already in 5 of 5 tries, and of a running one only with the job of the
+                // refused start, in 1 of 1, measured 2026-12-21.
                 _ = process is not null && AssignProcessToJobObject(job, process.SafeWaitHandle);
             }
 
@@ -263,7 +264,10 @@ internal sealed partial class ClientProcess : IDisposable
         }
     }
 
-    /// <summary>Lets go of the client. One that still runs, because something failed on the way, is ended by this.</summary>
+    /// <summary>
+    /// Lets go of the client. One that still runs in its job, because something failed on
+    /// the way, is ended by this; one whose join Windows refused is not.
+    /// </summary>
     public void Dispose()
     {
         // The pipes and not the writer: a writer closed with text left in it sends that

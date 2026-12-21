@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Json;
 
 namespace RegisterAI;
@@ -35,6 +36,12 @@ internal static class Entries
 {
     private static readonly string[] CodexWrappers = ["servers", "mcp_servers", "mcpServers"];
 
+    // Strict, as Terminal.Utf8 is, and with the byte order mark as its preamble. A reader
+    // skips a mark its encoding names and keeps that encoding; a mark it finds by itself
+    // makes it decode with the lenient Encoding.UTF8, which puts U+FFFD where a byte is
+    // not UTF-8.
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+
     /// <summary>Reads Claude Code's entry for a name from one of its files.</summary>
     /// <param name="file">The file: a user configuration or a project's <c>.mcp.json</c>.</param>
     /// <param name="name">The server's name.</param>
@@ -53,13 +60,17 @@ internal static class Entries
             // The client may hold the file open; sharing read, write and delete
             // keeps this reader from failing because a session is running.
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, Terminal.Utf8, detectEncodingFromByteOrderMarks: true);
+            using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: true);
 
             text = reader.ReadToEnd();
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             return new Reading(null, $"'{file}' could not be read ({failure.Message}), so what is registered there is not known.");
+        }
+        catch (DecoderFallbackException)
+        {
+            return new Reading(null, $"'{file}' is not UTF-8, so what is registered there is not known.");
         }
 
         // A file that exists and is empty is what a write cut short leaves. The client
