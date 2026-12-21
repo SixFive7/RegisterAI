@@ -407,9 +407,20 @@ folders. These are not held by a test:
   folder: it applies the approvals of an untracked `settings.local.json` only once the
   folder is trusted, and on Windows it keeps that file in the folder a session starts in.
   It also says that a `claude -p` run loads a project's servers without asking.
-- Not measured: a `settings.json` that is a symbolic link, because the account the
-  measurement ran under may not make one. Nor what the dialog itself writes, because it
-  needs an interactive session; the program text above is what RegisterAI writes by.
+- With `settings.json` a symbolic link to a file in another folder, made from an elevated
+  start because the account the measurement ran under may not make one, Claude Code's
+  writes by `claude plugin marketplace add`, `claude plugin install` and
+  `claude plugin disable` each left the link a link and put the new text in its target.
+  The first two, which a watch of the folder covered, took `settings.json.lock` beside
+  the link, and no temporary file of `settings.json` showed beside it.
+  RegisterAI's register and unregister of the published executable, against the fake
+  client in the same layout, wrote the rule into the target and took it out again, which
+  left the target as it was byte for byte, the link a link and no temporary file behind.
+  RegisterAI takes its lock by the same name beside the link; that run did not watch for
+  it. With RegisterAI's write changed to replace the link's own path, the same run left a
+  plain file where the link was and the target as it had been, so it tells the two apart.
+- Not measured: what the dialog itself writes, because it needs an interactive session;
+  the program text above is what RegisterAI writes by.
 
 ## Where Claude Code is found
 
