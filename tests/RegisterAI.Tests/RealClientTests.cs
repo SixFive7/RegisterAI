@@ -169,7 +169,8 @@ internal sealed class RealClientTests
 
         RealClients.SeedClaude(sandbox);
 
-        var claude = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", root, "--client-exe", "claude-code=" + real.Claude, "--tool-approval", "approve", "--", server]);
+        var name = RealClients.ServerName(scratch);
+        var claude = await Tool.RunAsync(sandbox, ["register", "--name", name, "--client", "claude-code", "--scope", "user", "--owned-root", root, "--client-exe", "claude-code=" + real.Claude, "--tool-approval", "approve", "--", server]);
 
         using (var document = Tool.Document(claude))
         {
@@ -188,7 +189,7 @@ internal sealed class RealClientTests
 
         using (var document = JsonDocument.Parse(written))
         {
-            await Assert.That(string.Join(' ', document.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(rule => rule.GetString()))).IsEqualTo("mcp__demo__*").Because(written);
+            await Assert.That(string.Join(' ', document.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(rule => rule.GetString()))).IsEqualTo("mcp__" + name + "__*").Because(written);
         }
 
         // Claude Code writes the file itself next, with a local plugin marketplace, which
@@ -200,9 +201,9 @@ internal sealed class RealClientTests
 
         await Assert.That(marketplace.ExitCode).IsEqualTo(0).Because(marketplace.Output + marketplace.Error);
         await Assert.That(rewritten).Contains("extraKnownMarketplaces");
-        await Assert.That(rewritten).Contains("\"mcp__demo__*\"");
+        await Assert.That(rewritten).Contains("\"mcp__" + name + "__*\"");
 
-        var status = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", root, "--client-exe", "claude-code=" + real.Claude, "--", server]);
+        var status = await Tool.RunAsync(sandbox, ["status", "--name", name, "--client", "claude-code", "--scope", "user", "--owned-root", root, "--client-exe", "claude-code=" + real.Claude, "--", server]);
 
         using (var document = Tool.Document(status))
         {
@@ -282,7 +283,8 @@ internal sealed class RealClientTests
         RealClients.SeedClaude(sandbox);
         await File.WriteAllTextAsync(server, "a server");
 
-        string[] register = ["register", "--name", "demo", "--client", "all", .. where, "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
+        var name = RealClients.ServerName(scratch);
+        string[] register = ["register", "--name", name, "--client", "all", .. where, "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
 
         var added = await RunAsync(sandbox, register);
 
@@ -290,7 +292,7 @@ internal sealed class RealClientTests
         await Assert.That(Words(added, "after", "state")).IsEqualTo("ours ours");
         await Assert.That(added.Output).DoesNotContain("secret-value");
 
-        var status = await RunAsync(sandbox, ["status", "--name", "demo", .. where, "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
+        var status = await RunAsync(sandbox, ["status", "--name", name, .. where, "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
 
         await Assert.That(Words(status, "state")).IsEqualTo("ours ours");
 
@@ -298,7 +300,7 @@ internal sealed class RealClientTests
 
         await Assert.That(Words(again, "action")).IsEqualTo("none none");
 
-        var removed = await RunAsync(sandbox, ["unregister", "--name", "demo", "--client", "all", .. where, "--owned-root", root, .. real.Arguments]);
+        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "all", .. where, "--owned-root", root, .. real.Arguments]);
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         await Assert.That(Words(removed, "after", "state")).IsEqualTo("absent absent");
@@ -326,17 +328,18 @@ internal sealed class RealClientTests
         var sandbox = Tool.Sandbox(scratch);
         var project = Directory.CreateDirectory(scratch.In("project")).FullName;
         const string Spelled = "${LOCALAPPDATA}/RegisterAI-Tests/demo-mcp.exe";
+        var name = RealClients.ServerName(scratch);
 
         RealClients.SeedClaude(sandbox);
 
         foreach (var where in new[] { new[] { "--scope", "user" }, ["--scope", "project", "--project", project] })
         {
-            var added = await RunAsync(sandbox, ["register", "--name", "demo", "--client", "all", .. where, .. real.Arguments, "--", Spelled]);
+            var added = await RunAsync(sandbox, ["register", "--name", name, "--client", "all", .. where, .. real.Arguments, "--", Spelled]);
 
             await Assert.That(Words(added, "action")).IsEqualTo("added added");
             await Assert.That(Words(added, "after", "command")).IsEqualTo(Spelled + " " + Spelled);
 
-            var removed = await RunAsync(sandbox, ["unregister", "--name", "demo", "--client", "all", .. where, .. real.Arguments, "--", Spelled]);
+            var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "all", .. where, .. real.Arguments, "--", Spelled]);
 
             await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         }
@@ -366,6 +369,36 @@ internal sealed class RealClientTests
         await Assert.That(await RealClients.FilesHoldingAsync(scratch, other)).IsEqualTo(string.Empty);
     }
 
+    /// <summary>
+    /// The check reads every file of the person's that a test could leave a mark in: Claude
+    /// Code's user file and its settings.json, in the profile and in the folder
+    /// CLAUDE_CONFIG_DIR names, and Codex's configuration, in the profile and in the folder
+    /// CODEX_HOME names. Here they are copies in scratch, each holding a planted mark: the
+    /// rule register writes for a server named after the test's folder, or a path into it.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCheckReadsClaudeCodesSettingsBesideTheConfigurationOfBothClients()
+    {
+        using var scratch = Scratch.Create("real-list");
+        var rule = "{\"permissions\":{\"allow\":[\"mcp__" + Path.GetFileName(scratch.Folder) + "__*\"]}}";
+        var profile = Directory.CreateDirectory(scratch.In("profile", ".claude")).Parent!.FullName;
+        var config = Directory.CreateDirectory(scratch.In("config")).FullName;
+        var codex = Directory.CreateDirectory(scratch.In("codex")).FullName;
+
+        await File.WriteAllTextAsync(Path.Combine(profile, ".claude", "settings.json"), rule);
+
+        await Assert.That(await RealClients.FilesHoldingAsync(scratch, RealClients.RealFiles(profile, null, null))).IsEqualTo("settings.json");
+
+        File.Delete(Path.Combine(profile, ".claude", "settings.json"));
+        await File.WriteAllTextAsync(Path.Combine(config, ".claude.json"), rule);
+        await File.WriteAllTextAsync(Path.Combine(config, "settings.json"), rule);
+        await File.WriteAllTextAsync(Path.Combine(codex, "config.toml"), "[mcp_servers.demo]\ncommand = '" + scratch.In("demo-mcp.exe") + "'\n");
+
+        await Assert.That(await RealClients.FilesHoldingAsync(scratch, RealClients.RealFiles(profile, config, codex))).IsEqualTo(".claude.json settings.json config.toml");
+        await Assert.That(RealClients.RealFiles(profile, Path.Combine(profile, ".claude"), Path.Combine(profile, ".codex")).Length).IsEqualTo(4);
+    }
+
     /// <summary>A server path with a non-ASCII letter is stored and read back unchanged by both real clients.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -381,7 +414,7 @@ internal sealed class RealClientTests
         RealClients.SeedClaude(sandbox);
         await File.WriteAllTextAsync(server, "a server");
 
-        var added = await RunAsync(sandbox, ["register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", root, .. real.Arguments, "--", server]);
+        var added = await RunAsync(sandbox, ["register", "--name", RealClients.ServerName(scratch), "--client", "all", "--scope", "user", "--owned-root", root, .. real.Arguments, "--", server]);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(server + " " + server);
@@ -405,7 +438,7 @@ internal sealed class RealClientTests
         RealClients.SeedClaude(sandbox);
         await File.WriteAllTextAsync(preferred, "{\"hasCompletedOnboarding\":true,\"autoUpdates\":false}");
 
-        var added = await RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", .. real.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var added = await RunAsync(sandbox, ["register", "--name", RealClients.ServerName(scratch), "--client", "claude-code", "--scope", "user", .. real.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         using var document = Tool.Document(added);
 
@@ -413,6 +446,7 @@ internal sealed class RealClientTests
         await Assert.That(document.RootElement.GetProperty("results")[0].GetProperty("config").GetString()).IsEqualTo(preferred);
         await Assert.That(await File.ReadAllTextAsync(preferred)).Contains("demo-mcp.exe");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json"))).DoesNotContain("demo-mcp.exe");
+        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
     private static Task<ChildResult> RunAsync(IReadOnlyDictionary<string, string?> sandbox, string[] arguments) =>

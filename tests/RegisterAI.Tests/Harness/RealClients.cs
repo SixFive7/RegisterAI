@@ -85,11 +85,49 @@ internal static class RealClients
     /// </summary>
     /// <param name="scratch">The test's scratch folder.</param>
     /// <returns>The names of the files that hold it, empty when none does.</returns>
-    public static Task<string> RealFilesHoldingAsync(Scratch scratch)
-    {
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    public static Task<string> RealFilesHoldingAsync(Scratch scratch) =>
+        FilesHoldingAsync(
+            scratch,
+            RealFiles(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR"), Environment.GetEnvironmentVariable("CODEX_HOME")));
 
-        return FilesHoldingAsync(scratch, Path.Combine(profile, ".claude.json"), Path.Combine(profile, ".codex", "config.toml"));
+    /// <summary>
+    /// The person's files a test could leave a mark in: Claude Code's user file and its
+    /// settings.json, where register writes the approval of a server's tools, in the profile
+    /// and in the folder CLAUDE_CONFIG_DIR names; and Codex's user configuration, in the
+    /// profile and in the folder CODEX_HOME names.
+    /// </summary>
+    /// <param name="profile">The person's profile folder.</param>
+    /// <param name="claudeConfig">The folder CLAUDE_CONFIG_DIR names, or null.</param>
+    /// <param name="codexHome">The folder CODEX_HOME names, or null.</param>
+    /// <returns>The files, each once.</returns>
+    public static string[] RealFiles(string profile, string? claudeConfig, string? codexHome)
+    {
+        string[] claude = string.IsNullOrEmpty(claudeConfig) ? [] : [Path.Combine(claudeConfig, ".claude.json"), Path.Combine(claudeConfig, "settings.json")];
+        string[] codex = string.IsNullOrEmpty(codexHome) ? [] : [Path.Combine(codexHome, "config.toml")];
+
+        return
+        [
+            .. new[] { Path.Combine(profile, ".claude.json"), Path.Combine(profile, ".claude", "settings.json") }
+                .Concat(claude)
+                .Append(Path.Combine(profile, ".codex", "config.toml"))
+                .Concat(codex)
+                .Select(Path.GetFullPath)
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
+    /// <summary>
+    /// A server name that carries the test's scratch folder name, so that the rule register
+    /// writes for it in Claude Code's settings.json is a mark <see cref="RealFilesHoldingAsync"/>
+    /// finds there.
+    /// </summary>
+    /// <param name="scratch">The test's scratch folder.</param>
+    /// <returns>The name.</returns>
+    public static string ServerName(Scratch scratch)
+    {
+        ArgumentNullException.ThrowIfNull(scratch);
+
+        return Path.GetFileName(scratch.Folder);
     }
 
     /// <summary>Which of some files hold a test's scratch folder, by name alone.</summary>
