@@ -115,9 +115,12 @@ These are not held by a test:
     and exec policies are not loaded from that folder, but skills are; trusted, it wrote
     nothing. Either way `config/read` named the session's flags, the home's
     `config.toml` and the system's file and no layer of that folder, and the write went
-    into the home's file. In the profile folder, that `.codex` folder is the person's own
-    Codex home by default, so RegisterAI starts this app-server in the scratch home,
-    which holds none.
+    into the home's file. Inside a git work tree it looked at every `.codex` folder from
+    the folder it started in up to the tree's root; outside one, at that folder's own
+    only, with a `.codex` three folders up left alone. In the profile folder, that
+    `.codex` folder is the person's own Codex home by default, so RegisterAI starts this
+    app-server in the scratch home, which holds none and lies in the temporary folder,
+    outside a work tree as a rule.
 - Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
   0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by

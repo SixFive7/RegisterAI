@@ -903,9 +903,10 @@ internal static class Engine
         /// <remarks>
         /// The app-server is started in the scratch home, where every other Codex call runs
         /// in the profile folder: it looks for a <c>.codex</c> folder of a project's own in
-        /// the folder it starts in, measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, and
-        /// the profile folder's is the person's own Codex home by default. The scratch home
-        /// holds none.
+        /// the folder it starts in, and inside a git work tree in each folder up to the
+        /// tree's root, measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, and the profile
+        /// folder's is the person's own Codex home by default. The scratch home holds none,
+        /// and the temporary folder it is made in is outside a work tree as a rule.
         /// </remarks>
         private async Task<Talked> TalkInProjectAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft)
         {
