@@ -28,6 +28,93 @@ lines in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- 🔧 **A client that is still starting or running when RegisterAI is ended now ends with it.**
+  Each client is started in a job of its own, which only RegisterAI holds and which the
+  creation itself puts the client in, so ending RegisterAI from outside ends the client,
+  also in the middle of its start. Before, a client stayed suspended for good when
+  RegisterAI was ended inside its start, and ran on unsupervised when it was ended later.
+  What a client starts itself is left out of the job and keeps running, after a normal end
+  as well. An app execution alias, which Windows will not start into a job, is started
+  without one and put in a new job as soon as its start returns, while it runs. RegisterAI
+  ended in that moment leaves it running to its own end, where one created suspended to be
+  joined first would stay suspended for good. When the job cannot be made, no client is
+  started, and the command fails with Windows' reason; access denied from the job is never
+  taken for an alias's refusal. Measured on 2026-12-21 with the published executable ended
+  inside its start of a client: the client was gone in 25 of 25 tries, at most 0.63 ms
+  later, where the start before this change left it suspended in 25 of 25.
+
+- 🔧 **A client command that writes is started only while 3 seconds of `--timeout` are left.**
+  Or half of `--timeout` when that is less, and a rewrite of an entry needs that for each
+  of its two commands before the first: 6 seconds, or all of a `--timeout` of 6 or less,
+  which the reads before it leave short. A write cut off by the budget can leave the
+  client's lock behind: a Claude Code add ended in the middle left `.claude.json.lock` in
+  3 of 13 tries, and the next add took 10 to 13 seconds. A write that is not started
+  fails with exit code 1 and changes nothing, it stands in `ran` without an exit code, and
+  its error says how much was left and how much is needed. The conversation that writes
+  Codex settings follows the same rule and says so in `codex-settings-not-set`, also for
+  the approval a new Codex entry gets by default: the entry is added all the same, and
+  its `toolApproval` reads `none`. A read still starts while anything is left, and once a
+  rewrite has removed the old entry, the new one is written with whatever is left.
+
+- 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
+  cmd.exe reads a batch file's arguments a second time. Measured once per case on
+  2026-12-21, it expanded `%OS%`, dropped the `^` of `a^b`, did not start the program for
+  `^&|<>()!`, and for `a"&echo injected>injected.txt&"b` ran a command of its own that
+  wrote a file, so a server path such as `C:\Apps\R&D\demo.exe` would not arrive as asked.
+  The program the file starts is also outside the client's job and outlives RegisterAI.
+  `--client-exe` naming a `.cmd` or `.bat` file, in capitals or not, exits with code 2 and
+  an error that names the file and asks for the program it runs. The search never takes a
+  batch file.
+
+- 📝 **The contract and the client notes say how a client is started, and why.**
+  `docs/contract.md` gives the job, why it holds the client alone, the three handles, the
+  alias, why a batch file is refused, a job that cannot be made, output that is not
+  UTF-8 and the time rule. `docs/clients.md` gives what Windows answers for each kind of
+  file when a job comes with the start, what cmd.exe made of a batch file's arguments,
+  what became of the client when the published executable was ended inside its start,
+  what is left of an alias's client when its starter is ended before the join, what a
+  write ended in the middle leaves, measured for Claude Code and read in Codex's source,
+  and how long each client's commands took on 2026-12-21 with Claude Code 2.1.353 and
+  codex-cli 0.179.0-alpha.5.1. The README gives the time rule under `--timeout`, the
+  refusal of a batch file and what happens to a client.
+
+- ✅ **The tests read each client's job, handles, command line and environment from inside it.**
+  The fake client writes down what it finds before it does anything else, and
+  `ClientStartTests` holds RegisterAI's start against it through the published executable:
+  the job's two limits, the three handles, 33 awkward arguments, the environment, the
+  alias, the refusal of a batch file, the failures in `Process.Start`'s words, output that
+  is not UTF-8, and who lives on when RegisterAI is ended or done. PowerShell started
+  through its alias reads its own job from inside. In the test's own process a watch
+  counts each ask of Windows for a client and plants a refused job in place of the real
+  one. `TimeLeftTests` holds the time rule on both sides of each limit with a clock that
+  stands still. The product's ban list refuses `Process` and `ProcessStartInfo`, and a
+  house rule finds the one `CreateProcessW` call and reads its flag, its job list and its
+  handle list.
+
+### Fixed
+
+- 🐛 **Output from a client that is not UTF-8 fails that client command and no longer stops RegisterAI.**
+  RegisterAI read a client's output as strict UTF-8, so one byte that was not ended the
+  reading, left the client writing into a full pipe until the budget ended it, and then
+  stopped RegisterAI with exit code 1, `RegisterAI stopped on an unexpected error` and no
+  result: 30.5 s on 2026-12-21 for 150 KB of Latin-1 from `codex mcp list`. The output is
+  read to its end now, with U+FFFD for each byte that is not UTF-8, and the command counts
+  as failed whatever its exit code, reported where the contract reports such a failure:
+  the entries' read is `unreadable` with exit code 4, a write is `failed` with exit code 1,
+  a `codex mcp get` leaves the settings unread, and the conversation with
+  `codex app-server` stops at the first such line and says so in
+  `codex-settings-not-set`. Each error names the client and says its output was not
+  UTF-8.
+
+- 🐛 **A process a client leaves behind no longer holds RegisterAI's own output open.**
+  A client was given every handle RegisterAI could pass on, its own standard output
+  among them, so a process the client started and left running kept that output open
+  after RegisterAI had exited, and a program that read RegisterAI's output to its end
+  waited for that process. A client gets its three standard handles now and nothing
+  else.
+
 ## [0.4.0] - 2026-12-21
 
 RegisterAI registers a local MCP server with Claude Code and Codex by running each
