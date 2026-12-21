@@ -96,6 +96,17 @@ fake client, which writes down what it was given before it does anything else.
   and error are read at the same time, as UTF-8, to their end. A process the client left
   behind with them in hand gets 5 s after the client has gone, and what it still holds is
   not read.
+- **Output that is not UTF-8 fails the command that printed it**, whatever its exit code,
+  because what it said cannot be read as it was meant. It is still read to its end, with
+  U+FFFD for each byte that is not UTF-8, so a client never waits on a full pipe for it,
+  and that text is what `said` holds. The failure is reported where a failure of that
+  command is: a `codex mcp list` that fails leaves the entries `unreadable` and the run
+  is refused with exit code 4; an `mcp add` or `mcp remove` that fails is `failed` with
+  exit code 1; a `codex mcp get` that fails leaves the settings not known; and the talk
+  with `codex app-server` stops at the first line of output that is not UTF-8, so a
+  setting it did not answer gets `codex-settings-not-set`. Each message names the client
+  and says that its output was not UTF-8. A setting the app-server took before that line
+  and that reads back counts, because only what reads back counts.
 - **Three handles and no other.** The client gets its standard input, output and error
   through `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, and none of the other handles RegisterAI
   could pass on. A client given RegisterAI's own output would hand it on to whatever it
@@ -115,14 +126,19 @@ fake client, which writes down what it was given before it does anything else.
   not RegisterAI's to decide. `ProcessStartInfo.KillOnParentExit` of .NET 11 sets
   `JOB_OBJECT_LIMIT_BREAKAWAY_OK` in its place, under which everything the client starts
   stays in the job and dies with it, after a normal end as well.
-- **An app execution alias runs without the job.** Windows refuses to start an alias, one
-  of the zero-byte files in `%LOCALAPPDATA%\Microsoft\WindowsApps`, when a job comes with
-  the start, and answers access denied, as it does for a file this account may not run.
-  RegisterAI then opens the file itself for reading and running. Windows opens no alias
-  that way and says so with another error, and refuses a file that is denied with access
-  denied again. Only a file that is not denied is started a second time, without the job,
-  so a denied file keeps its own failure. A client started without the job does not end
-  with RegisterAI.
+- **An app execution alias joins a job right after its start.** Windows refuses to
+  start an alias, one of the zero-byte files in `%LOCALAPPDATA%\Microsoft\WindowsApps`,
+  when a job comes with the start, and answers access denied, as it does for a file this
+  account may not run. RegisterAI then opens the file itself for reading and running.
+  Windows opens no alias that way and says so with another error, and refuses a file that
+  is denied with access denied again. Only a file that is not denied is started a second
+  time, without the job list, so a denied file keeps its own failure. That client is put
+  in a new job with the same two limits as soon as the start returns, while it runs, and
+  from then on it ends with RegisterAI like any other. The job of the refused start
+  would not take it: Windows refuses that join with access denied. RegisterAI ended in
+  between leaves the client running outside the job to its own end. A client created
+  suspended to be joined before it runs would be left suspended for good instead, so the
+  join comes after the start.
 - **A start that fails says what an ordinary start says:** the file, the folder to run in
   and Windows' own reason, in the words `Process.Start` uses.
 
@@ -230,9 +246,10 @@ runs the real Codex through them.
   replaced as the table above says, and the action and the exit code are the entry's. A
   setting that does not read back as asked gets the advice `codex-settings-not-set`,
   which names the key, what was asked, what it reads and why: Codex refused the write,
-  the app-server could not be started or stopped answering, the read failed, a layer
-  above the user configuration overrides the key, or Codex took the write and does not
-  print it back, which is how a Codex that does not know the key answers.
+  the app-server could not be started, stopped answering or printed output that is not
+  UTF-8, the read failed, a layer above the user configuration overrides the key, or
+  Codex took the write and does not print it back, which is how a Codex that does not
+  know the key answers.
 
 ## Advice
 

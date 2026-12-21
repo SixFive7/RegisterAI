@@ -10,14 +10,22 @@ namespace RegisterAI;
 /// <param name="Failure">Why it could not be started, when that is what happened.</param>
 internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, string? Failure)
 {
-    /// <summary>Whether it ran to completion and exited zero.</summary>
-    public bool Succeeded => !TimedOut && Failure is null && ExitCode is 0;
+    /// <summary>
+    /// Whether what it printed was not UTF-8, which makes it a command that failed whatever
+    /// its exit code: what it said cannot be read as it was meant. Each byte that is not
+    /// UTF-8 is U+FFFD in <see cref="Output"/>.
+    /// </summary>
+    public bool NotUtf8 { get; init; }
+
+    /// <summary>Whether it ran to completion, printed UTF-8 and exited zero.</summary>
+    public bool Succeeded => !TimedOut && Failure is null && !NotUtf8 && ExitCode is 0;
 
     /// <summary>One clause saying how it ended, for an error sentence.</summary>
     public string Ending => this switch
     {
         { TimedOut: true } => "did not finish in time and was stopped",
         { Failure: { } failure } => "could not be started: " + failure,
+        { NotUtf8: true } => "printed output that is not UTF-8",
         _ => "exited " + ExitCode,
     };
 }
@@ -77,6 +85,6 @@ internal sealed class ProcessRunner : IRunner
 
         var said = await ClientProcess.CollectAsync(output, error).ConfigureAwait(false);
 
-        return new RunOutcome(exitCode, said, exitCode is null, null);
+        return new RunOutcome(exitCode, said, exitCode is null, null) { NotUtf8 = !client.PrintedUtf8 };
     }
 }

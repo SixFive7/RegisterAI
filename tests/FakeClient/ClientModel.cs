@@ -14,7 +14,8 @@ namespace RegisterAI.FakeClient;
 /// <param name="Error">What it wrote to stderr.</param>
 /// <param name="SleepMilliseconds">How long the process waits before exiting, to provoke a timeout.</param>
 /// <param name="ReadsInput">Whether the process reads its input to the end before it answers, and exits <see cref="ClientModel.InputHeldSomething"/> when that held anything.</param>
-internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false);
+/// <param name="Latin1">Whether it writes both streams in Latin-1, the way a program that writes in a code page of its own would, so that a letter beyond ASCII is not UTF-8.</param>
+internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false, bool Latin1 = false);
 
 /// <summary>
 /// A model of the two clients' MCP commands, close enough to the real ones that the
@@ -31,7 +32,7 @@ internal sealed record ModelOutcome(int ExitCode, string Output, string Error, i
 /// </para>
 /// <para>
 /// Variables steer it. <c>FAKECLIENT_SCRIPT</c> names a JSON file of rules,
-/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false}]}</c>;
+/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false,"latin1":false}]}</c>;
 /// the first rule whose <c>args</c> begin the argument vector answers in place of the
 /// model. <c>FAKECLIENT_LOG</c> names a file that gets one JSON line per invocation.
 /// <c>FAKECLIENT_LOOK</c> names a file that gets each process's <see cref="FirstLook"/>,
@@ -546,7 +547,8 @@ internal static class ClientModel
                     rule["stdout"]?.GetValue<string>() ?? string.Empty,
                     rule["stderr"]?.GetValue<string>() ?? string.Empty,
                     rule["sleepMs"]?.GetValue<int>() ?? 0,
-                    rule["readsInput"]?.GetValue<bool>() ?? false);
+                    rule["readsInput"]?.GetValue<bool>() ?? false,
+                    rule["latin1"]?.GetValue<bool>() ?? false);
             }
         }
 

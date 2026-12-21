@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -159,7 +160,7 @@ internal sealed class ClientStartTests
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
-        await Assert.That(ResultText.Codex(result.GetProperty("after"))).IsEqualTo("- - 700");
+        await Assert.That(ResultText.Codex(result.GetProperty("after"))).IsEqualTo("approve - 700");
         await Assert.That(standIn.Running).IsTrue();
     }
 
@@ -347,6 +348,88 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
+    /// Output that is not UTF-8 makes the command that printed it a failed one, reported
+    /// where a failure of that command is reported, and RegisterAI goes on: the entries'
+    /// read is unreadable and the run refused, a write failed, the settings' read leaves
+    /// them not known, and the conversation stops at that line, so its settings are not
+    /// set. Each message names the client. What was printed is read to its end, more than
+    /// a pipe holds, with U+FFFD for what is not UTF-8.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt()
+    {
+        using var scratch = Scratch.Create("start-not-utf8");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var script = scratch.In("script.json");
+        var many = string.Concat(Enumerable.Repeat("D\u00EBmo ", 30000));
+        var file = scratch.In("demo-mcp.exe");
+        string[] codex = ["--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments];
+        string[] server = ["--", file];
+
+        // The runs' results, after a script that answers one command in Latin-1.
+        async Task<(int ExitCode, JsonElement Result)> run(string[] arguments, params string[] command)
+        {
+            await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray([.. command.Select(part => JsonValue.Create(part))]), ["stdout"] = many, ["stderr"] = "caf\u00E9\n", ["latin1"] = true }) }.ToJsonString());
+
+            var done = await Tool.RunAsync(sandbox, arguments);
+            using var document = Tool.Document(done);
+            var results = document.RootElement.GetProperty("results");
+
+            await Assert.That(results.GetArrayLength()).IsEqualTo(1).Because(done.Output);
+
+            return (done.ExitCode, results[0].Clone());
+        }
+
+        await File.WriteAllTextAsync(file, "a server");
+        sandbox[ClientModel.ScriptVariable] = script;
+
+        var (listed, list) = await run(["status", .. codex], "mcp", "list");
+
+        await Assert.That(listed).IsEqualTo(4);
+        await Assert.That(list.GetProperty("state").GetString()).IsEqualTo("unreadable");
+        await Assert.That(list.GetProperty("error").GetString()!).StartsWith("'codex mcp list --json' printed output that is not UTF-8, saying: D\uFFFDmo D\uFFFDmo");
+        await Assert.That(list.GetProperty("error").GetString()!).EndsWith(", so what Codex has registered is not known.");
+
+        foreach (var (client, arguments) in new[] { ("codex.exe", codex), ("claude.exe", [.. codex.Select(part => part is "codex" ? "claude-code" : part)]) })
+        {
+            var (wrote, add) = await run(["register", .. arguments, .. server], "mcp", "add");
+
+            await Assert.That(wrote).IsEqualTo(1);
+            await Assert.That(add.GetProperty("action").GetString()).IsEqualTo("failed");
+            await Assert.That(add.GetProperty("error").GetString()).IsEqualTo($"{client} printed output that is not UTF-8 while writing the entry. What it printed is in 'said'.");
+            await Assert.That(add.GetProperty("said").GetString() == many.Replace('\u00EB', '\uFFFD').Trim() + "\ncaf\uFFFD").IsTrue();
+        }
+
+        sandbox.Remove(ClientModel.ScriptVariable);
+
+        var (registered, _) = await run(["register", .. codex, .. server], "none");
+
+        await Assert.That(registered).IsEqualTo(0);
+
+        sandbox[ClientModel.ScriptVariable] = script;
+
+        var (read, get) = await run(["status", .. codex, .. server], "-c", "mcp_servers.demo.enabled=true", "mcp", "get");
+
+        await Assert.That(read).IsEqualTo(0);
+        await Assert.That(get.GetProperty("state").GetString()).IsEqualTo("ours");
+        await Assert.That(ResultText.Codex(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: D\uFFFDmo");
+
+        sandbox.Remove(ClientModel.ScriptVariable);
+        sandbox[AppServerModel.ModeVariable] = "latin1";
+
+        var (talked, talk) = await run(["register", .. codex, "--codex-tool-timeout", "700", .. server], "none");
+
+        await Assert.That(talked).IsEqualTo(0);
+        await Assert.That(talk.GetProperty("action").GetString()).IsEqualTo("none");
+        await Assert.That(ResultText.Ran(talk)).IsEqualTo("list get app-server get");
+        await Assert.That(ResultText.Codex(talk.GetProperty("after"))).IsEqualTo("approve - -");
+        await Assert.That(ResultText.Advice(talk, "codex-settings-not-set")).IsEqualTo(
+            "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 700, reads not set: 'codex app-server' printed output that is not UTF-8.");
+    }
+
+    /// <summary>
     /// A read in a conversation ends with its token while the client runs on and says
     /// nothing, and the conversation goes on from there: its input is ended, and the
     /// client exits by itself.
@@ -442,12 +525,12 @@ internal sealed class ClientStartTests
 
     /// <summary>
     /// An app execution alias, which Windows refuses to start into a job, is started
-    /// without one: the program behind it answers. The client here is a console program
-    /// that does not know the call, so what comes back is its own refusal.
+    /// without the job list: the program behind it answers. The client here is a console
+    /// program that does not know the call, so what comes back is its own refusal.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AnAppExecutionAliasIsStartedWithoutTheJob()
+    public async Task AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers()
     {
         using var scratch = Scratch.Create("start-alias");
         var alias = AppAliases.Require();
@@ -459,6 +542,54 @@ internal sealed class ClientStartTests
 
         await Assert.That(result.GetProperty("state").GetString()).IsEqualTo("unreadable");
         await Assert.That(result.GetProperty("error").GetString()!).StartsWith("'codex mcp list --json' exited ");
+    }
+
+    /// <summary>
+    /// A client started through an app execution alias joins the job right after its
+    /// start: from its own look it is in a job with exactly the two limits, and it ends
+    /// when the job closes, which is what RegisterAI's end does to the job. The client is
+    /// PowerShell, told to write down what it sees and then to wait for ten minutes.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AClientStartedThroughAnAliasJoinsTheJobAndEndsWithIt()
+    {
+        using var scratch = Scratch.Create("start-alias-job");
+        var alias = AppAliases.PowerShell();
+        var seen = scratch.In("seen.txt");
+        var script = string.Join("; ",
+            "$kernel = Add-Type -PassThru -Namespace Look -Name Job -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result); [DllImport(\"kernel32.dll\")] public static extern bool QueryInformationJobObject(IntPtr job, int informationClass, byte[] information, int length, IntPtr returned);'",
+            "$in = $false",
+            "$null = $kernel::IsProcessInJob([IntPtr]::new(-1), [IntPtr]::Zero, [ref]$in)",
+            "$limits = [byte[]]::new(144)",
+            "$flags = if ($in -and $kernel::QueryInformationJobObject([IntPtr]::Zero, 9, $limits, 144, [IntPtr]::Zero)) { [BitConverter]::ToUInt32($limits, 16) } else { 0 }",
+            $"Set-Content -LiteralPath '{seen}.partial' -Value \"$PID $flags $([Environment]::ProcessPath)\"",
+            $"Move-Item -LiteralPath '{seen}.partial' -Destination '{seen}'",
+            "Start-Sleep -Seconds 600");
+
+        var client = ClientProcess.Start(alias, ["-NoProfile", "-NonInteractive", "-Command", script], scratch.Folder, new Dictionary<string, string>(), out var failure);
+
+        await Assert.That(failure).IsNull();
+
+        using (client)
+        {
+            using (var limit = new CancellationTokenSource(Tool.Budget))
+            {
+                while (!File.Exists(seen))
+                {
+                    await Task.Delay(50, limit.Token);
+                }
+            }
+
+            var look = (await File.ReadAllTextAsync(seen)).Trim().Split(' ', 3);
+            using var started = OtherProcess.Open(int.Parse(look[0], CultureInfo.InvariantCulture), look[2]);
+
+            await Assert.That(uint.Parse(look[1], CultureInfo.InvariantCulture)).IsEqualTo(JobLimits);
+
+            client!.Dispose();
+
+            await Assert.That(await started.EndedAsync()).IsTrue();
+        }
     }
 
     /// <summary>

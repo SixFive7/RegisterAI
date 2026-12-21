@@ -533,6 +533,13 @@ internal static class Engine
 
             var said = outcome.Output.Length > 0 ? ", saying: " + Clip(outcome.Output) : string.Empty;
 
+            // The talk stops at the first line of its output that is not UTF-8, so this is
+            // why nothing after it was answered.
+            if (outcome.NotUtf8)
+            {
+                return "'codex app-server' printed output that is not UTF-8" + said;
+            }
+
             return outcome.TimedOut
                 ? $"'codex app-server' did not answer in time and was stopped{(talk.Failure is { } how ? " (" + how + ")" : string.Empty)}{said}"
                 : $"'codex app-server' exited {outcome.ExitCode}{(talk.Failure is { } why ? ", and " + why : string.Empty)}{said}";
@@ -639,7 +646,9 @@ internal static class Engine
 
                 _ran.Add(new Ran(Argv(change is Change.Added ? ClientRules.AddArguments(client, request.Scope, request) : ClientRules.RemoveArguments(client, request.Scope, request.Name)), null, false));
 
-                return Result(before, Change.Failed, before with { Codex = null }) with
+                // After a write that failed the settings are not known, and with them how the
+                // tools are approved, as after a write that was started and failed.
+                return Result(before, Change.Failed, Holding(before, null)) with
                 {
                     Manual = manual,
                     Error = $"{client.Info().Executable} was not started: {TooLate(what, needed, left)}. Nothing was changed. Run it again with a larger --timeout.",

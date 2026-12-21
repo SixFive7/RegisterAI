@@ -66,7 +66,7 @@ internal sealed class ProcessConverser : IConverser
         }
 
         var error = client.Error.ReadToEndAsync();
-        var conversation = new PipeConversation(client.Input, client.Output);
+        var conversation = new PipeConversation(client);
         int? exitCode = null;
         Task? talking = null;
         Task? draining = null;
@@ -98,7 +98,7 @@ internal sealed class ProcessConverser : IConverser
 
         var said = await ClientProcess.CollectAsync(error).ConfigureAwait(false);
 
-        return new RunOutcome(exitCode, said, exitCode is null, null);
+        return new RunOutcome(exitCode, said, exitCode is null, null) { NotUtf8 = !client.PrintedUtf8 };
     }
 
     /// <summary>Lets a talk or a drain that was cut off end, now that the client is gone, without its ending mattering.</summary>
@@ -119,15 +119,19 @@ internal sealed class ProcessConverser : IConverser
         }
     }
 
-    /// <summary>The two pipes of a started client, as lines.</summary>
-    private sealed class PipeConversation(StreamWriter input, StreamReader output) : IConversation
+    /// <summary>
+    /// The two pipes of a started client, as lines. Its output ends, as far as the talk is
+    /// concerned, at the first line that is not UTF-8: an answer in it cannot be read as it
+    /// was sent, and what the outcome says about it is the failure.
+    /// </summary>
+    private sealed class PipeConversation(ClientProcess client) : IConversation
     {
         public async Task<bool> SendAsync(string line, CancellationToken cancellationToken)
         {
             try
             {
-                await input.WriteAsync((line + "\n").AsMemory(), cancellationToken).ConfigureAwait(false);
-                await input.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await client.Input.WriteAsync((line + "\n").AsMemory(), cancellationToken).ConfigureAwait(false);
+                await client.Input.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                 return true;
             }
@@ -141,7 +145,9 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                return await output.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                var line = await client.Output.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+
+                return client.OutputIsUtf8 ? line : null;
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {
@@ -154,7 +160,7 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                input.Close();
+                client.Input.Close();
             }
             catch (IOException)
             {
@@ -166,7 +172,7 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                _ = await output.ReadToEndAsync().ConfigureAwait(false);
+                _ = await client.Output.ReadToEndAsync().ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {

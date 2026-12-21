@@ -110,7 +110,9 @@ by `ClientStartTests` through the published executable:
 | 33 arguments with blanks of every kind, quotes, backslashes, percent signs, shell characters and non-ASCII letters arrive unchanged, and the client's command line is the one an ordinary start makes, to the character | `EveryArgumentReachesTheClientUnchanged` |
 | A batch file named with `--client-exe` gets its arguments the way an ordinary start gives them | `ABatchFileGetsItsArgumentsTheWayAnOrdinaryStartGivesThem` |
 | The client's environment is RegisterAI's own, with `CODEX_HOME` changed for a Codex project entry and nothing else | `TheClientGetsRegisterAIsEnvironmentWithOneVariableChanged` |
-| An app execution alias starts, outside the job, and a file this account may not run or read is not started a second time | `AnAppExecutionAliasIsStartedWithoutTheJob`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
+| An app execution alias starts and the program behind it answers, and a file this account may not run or read is not started a second time | `AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
+| A client started through an app execution alias is, from its own look, in a job with exactly the two limits, and it ends when that job closes. The client is PowerShell through its alias, started by `ClientProcess` in the test's own process, because the published executable gives a client only the arguments of a client command | `AClientStartedThroughAnAliasJoinsTheJobAndEndsWithIt` |
+| Output that is not UTF-8 fails the command that printed it, where a failure of that command is reported: the entries' read, a write of each client, the settings' read and the conversation with `codex app-server`, which stops at that line. Output of 150 KB in Latin-1 is read to its end, with U+FFFD for each byte that is not UTF-8 | `OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt` |
 | A start that fails says what `Process.Start` says, for a missing file, a text file, an empty file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhatAnOrdinaryStartSays` |
 
 These are not held by a test:
@@ -125,9 +127,14 @@ These are not held by a test:
   data, failed with 5 either way, although the second could be opened for execute alone,
   which is why RegisterAI opens it for both. Every other file answered the same either
   way: a missing file 2, a folder 5, an empty file 193, a text file and an ARM64 program
-  216, a PowerPC program 193, a file held without sharing 32. A client started without the
-  job could be put in it afterwards; RegisterAI does not, because that leaves the window a
-  job given at the creation closes.
+  216, a PowerPC program 193, a file held without sharing 32. A client started through
+  the alias without the job list was in a job already, from a starter in none, and could
+  be put in a job afterwards, while it ran. Then it saw that job's two limits, in 1 of 1
+  try from a starter in no job and in 3 of 3 from a starter in a job of its own. The job
+  of the refused start refused that join with error 5 in 1 of 1 try, and the client then
+  saw the limits of the job it was started in, `JOB_OBJECT_LIMIT_BREAKAWAY_OK` alone. A
+  new job made after the refusal took it in 4 of 4 tries, one of them from a starter in a
+  job.
 - **A batch file and the application name.** Started with its full path as the
   application name, a `.cmd` file lost the quotes around every argument that had them;
   started from the command line alone, as `Process.Start` starts one, each argument
@@ -149,9 +156,25 @@ These are not held by a test:
   0.3.0's, ended 0.15 to 0.28 ms after the report, the client was still there in 25 of 25
   tries, its threads suspended and no CPU time used, until the rig ended it. A run of
   each to its end, with nothing ended, exited 0 and wrote its document.
+- **Ended before an alias's client is in the job.** A rig started PowerShell 7.7.1
+  through its alias, hidden and without the job list, from a starter that held the only
+  handle to a job with the two limits, and the starter ended itself with
+  `TerminateProcess` at one point of the join, 10 tries for each. The client was told to
+  wait 1.5 s, write a file and exit 7. Started running and ended before the join, the
+  client ran to its own end in 10 of 10, wrote its file and exited 7, 1.9 to 2.8 s after
+  the starter in the 8 whose exit time was readable. Started running and joined, it ended
+  with the starter in 10 of 10, 1.4 to 4.2 ms after it, with the exit code 0. Created
+  suspended and ended before the join, it was still there 10 s later in 10 of 10, its
+  only thread suspended and no CPU time used, until the rig ended it. Created suspended
+  and joined, it ended with the starter in 10 of 10, before the resume and after it
+  alike. So RegisterAI joins the running client: the gap after its start leaves a client
+  that ends by itself, where the gap of a suspended one leaves a client that never ends.
+  Ended inside the start itself, which has no job list for an alias, a client would be
+  left suspended either way, as the 0.3.0 start left the fake client above; that was not
+  measured for an alias.
 - **Not covered.** Creating a symbolic link needs a privilege this account does not
-  hold, so a client reached through a link was not started. A client started through an
-  alias is outside the job and was not ended with RegisterAI.
+  hold, so a client reached through a link was not started. The published executable
+  was not ended during its start of a client through an alias, only the rig's starter.
 
 To measure again: a program that makes a job with kill-on-close and a completion port,
 starts the published `registerai status --client codex --client-exe codex=<fake>` into it
@@ -160,7 +183,15 @@ start returned when the port reports the creation of the fake client, which it t
 its image path. It then reads the client through the handle it opened at that report:
 whether it has ended, its exit code, its CPU time and whether its threads are suspended.
 TerminateJobObject on its own job ends whatever is left. The control is the executable
-published from the commit before this change.
+published from the commit before this change. For the alias: a starter that makes the job,
+starts `%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe -NoProfile -NonInteractive -Command
+<script>` with the handle list and without the job list, suspended or not, joins and
+resumes it as far as the case goes, hands the observer a handle to the client and ends
+itself with `TerminateProcess`. The observer waits up to 10 s for the client's end, then
+reads its threads and ends it by that handle. For the job of a refused start: a starter
+that starts the alias with the job list, which is refused, then without it, and joins
+it to that job or to a new one, with the client writing down its own immediate job's
+limits from `QueryInformationJobObject`.
 
 ## How long a client command takes
 

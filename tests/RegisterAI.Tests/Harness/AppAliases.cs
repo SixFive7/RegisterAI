@@ -15,14 +15,24 @@ internal static class AppAliases
     /// </summary>
     private static readonly string[] Consoles = ["pwsh.exe", "winget.exe"];
 
+    /// <summary>The folder the aliases are in.</summary>
+    private static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");
+
     /// <summary>The first of them this machine has.</summary>
     /// <returns>Its full path.</returns>
-    public static string Require()
-    {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");
+    public static string Require() =>
+        Consoles.Select(name => Path.Combine(Folder, name)).FirstOrDefault(IsAlias)
+            ?? throw new InvalidOperationException($"'{Folder}' has no app execution alias of {string.Join(" or ", Consoles)}, so the start through an alias cannot be tested here. Install the App Installer from the Microsoft Store.");
 
-        return Consoles.Select(name => Path.Combine(folder, name)).FirstOrDefault(IsAlias)
-            ?? throw new InvalidOperationException($"'{folder}' has no app execution alias of {string.Join(" or ", Consoles)}, so the start through an alias cannot be tested here. Install the App Installer from the Microsoft Store.");
+    /// <summary>The alias of PowerShell, which runs a script it is given, so it can say what it sees from inside.</summary>
+    /// <returns>Its full path.</returns>
+    public static string PowerShell()
+    {
+        var alias = Path.Combine(Folder, "pwsh.exe");
+
+        return IsAlias(alias)
+            ? alias
+            : throw new InvalidOperationException($"'{Folder}' has no app execution alias of pwsh.exe, so a client started through an alias cannot be asked what it sees. Install PowerShell from the Microsoft Store.");
     }
 
     /// <summary>An alias is an empty file that is a reparse point.</summary>

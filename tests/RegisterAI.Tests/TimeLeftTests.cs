@@ -18,9 +18,11 @@ internal sealed class TimeLeftTests
     /// <summary>
     /// A write runs with exactly the time it needs left, and with a hundredth of a second
     /// less nothing of it does: 3 s for each command it takes, or half of
-    /// <c>--timeout</c> when that is less. The command that was not started is in
-    /// <c>ran</c> without an exit code, the refusal says what was left and what is
-    /// needed, the entry stays as it was, and the line to run by hand is there.
+    /// <c>--timeout</c> when that is less. The clock stands still while the write runs, so
+    /// a new or rewritten entry then has the same time left for its approval. The command
+    /// that was not started is in <c>ran</c> without an exit code, the refusal says what
+    /// was left and what is needed, the entry stays as it was with its settings not known,
+    /// and the line to run by hand is there.
     /// </summary>
     /// <param name="write">Which write.</param>
     /// <param name="timeout">The run's <c>--timeout</c>.</param>
@@ -69,8 +71,8 @@ internal sealed class TimeLeftTests
         await Assert.That(ran).IsEqualTo(write switch
         {
             "remove" => "list remove list",
-            "rewrite" => "list get remove add list get",
-            _ => "list add list get",
+            "rewrite" => "list get remove add list get app-server get",
+            _ => "list add list get app-server get",
         });
         await Assert.That(written).IsEqualTo(write is "remove" ? string.Empty : "demo");
 
@@ -89,6 +91,7 @@ internal sealed class TimeLeftTests
         await Assert.That(kept).IsEqualTo(write is "add" ? string.Empty : "demo");
         await Assert.That(refused.After.State).IsEqualTo(refused.Before.State);
         await Assert.That(refused.After.Codex).IsNull();
+        await Assert.That(refused.After.ToolApproval).IsNull();
         await Assert.That(refused.Said).IsNull();
         await Assert.That(refused.Advice.Count).IsEqualTo(0);
         await Assert.That(refused.Manual!).Contains(write is "remove" ? "mcp remove demo" : "mcp add demo");
@@ -133,6 +136,48 @@ internal sealed class TimeLeftTests
         await Assert.That(late.Advice.Single().Code).IsEqualTo("codex-settings-not-set");
         await Assert.That(late.Advice.Single().Text).Contains(
             "tool_timeout_sec asked 700, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
+    }
+
+    /// <summary>
+    /// A new Codex entry is approved in a conversation after the add, and that conversation
+    /// is a write as well. Too late for it, the entry is added all the same, nothing is said
+    /// to an app-server, the exit code is 0, and the advice about the settings says what was
+    /// left and what is needed.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ANewCodexEntryIsApprovedOnlyWithTheTimeThatNeeds()
+    {
+        static async Task<(EngineResult Run, string Verbs)> run(double left)
+        {
+            var clock = new StoppedClock();
+            using var bench = Bench.Create("timeapproval");
+
+            bench.Clock = clock;
+            Spend(bench, clock, "add", 30 - left);
+
+            var result = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+
+            return (result, string.Join(' ', bench.Runner.Verbs));
+        }
+
+        var (enough, talked) = await run(3);
+
+        await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Added);
+        await Assert.That(enough.Results[0].After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(talked).IsEqualTo("list add list get app-server get");
+
+        var (late, silent) = await run(2.99);
+        var added = late.Results[0];
+
+        await Assert.That(late.ExitCode).IsEqualTo(0);
+        await Assert.That(added.Action).IsEqualTo(Change.Added);
+        await Assert.That(added.Error).IsNull();
+        await Assert.That(silent).IsEqualTo("list add list get get");
+        await Assert.That(added.Ran.Single(ran => ran.Argv[^1] is "app-server").ExitCode).IsNull();
+        await Assert.That(added.After.ToolApproval).IsEqualTo("none");
+        await Assert.That(added.Advice.Single(advice => advice.Code is "codex-settings-not-set").Text).Contains(
+            "default_tools_approval_mode by default approve, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
     }
 
     /// <summary>

@@ -27,7 +27,9 @@ namespace RegisterAI.FakeClient;
 /// <c>silent</c> never answers; <c>stuck</c> does not even read its input, so the end of
 /// it does not end the process; <c>crash</c> answers <c>initialize</c> and exits 101 at
 /// the first write; <c>noisy</c> prints a line that is not JSON before each answer, the
-/// way a warning written to its output would arrive.
+/// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
+/// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
+/// that the warning is not UTF-8.
 /// </para>
 /// <para>
 /// Unless it is started with <c>-c features.plugins=false</c>, it syncs Codex's curated
@@ -85,6 +87,9 @@ internal sealed class AppServerModel
 
     /// <summary>Whether it does not read its input either, so only something that ends the process ends it.</summary>
     public bool Stuck => _mode is "stuck";
+
+    /// <summary>Whether it writes its output in Latin-1.</summary>
+    public bool Latin1 => _mode is "latin1";
 
     /// <summary>
     /// Starts it for one invocation, or returns what the invocation printed and exited
@@ -144,10 +149,15 @@ internal sealed class AppServerModel
     {
         var answer = Answered(line);
 
-        return _mode is "noisy" && answer.Count > 0 ? ["WARN codex_core::config: unknown feature key in config: plugins", .. answer] : answer;
+        return answer.Count is 0 ? answer : _mode switch
+        {
+            "noisy" => ["WARN codex_core::config: unknown feature key in config: plugins", .. answer],
+            "latin1" => ["WARN codex_core::config: unknown feature key in config: caf\u00E9", .. answer],
+            _ => answer,
+        };
     }
 
-    /// <summary>Its answer to one line of input, before <c>noisy</c> adds to it.</summary>
+    /// <summary>Its answer to one line of input, before <c>noisy</c> or <c>latin1</c> adds to it.</summary>
     private IReadOnlyList<string> Answered(string line)
     {
         if (Ended || Silent)

@@ -213,7 +213,7 @@ internal sealed partial class HouseRuleTests
             "private const uint NoWindow = 0x08000000;",
             "private const nuint JobList = 0x0002000D;",
             "private const nuint HandleList = 0x00020002;",
-            "Output = new StreamReader(output, Terminal.Utf8);",
+            "Output = new StreamReader(output, _outputCheck.Utf8);",
             "_ = UpdateProcThreadAttribute(attributes, 0, HandleList, handles, size, 0, 0);",
             "_ = UpdateProcThreadAttribute(attributes, 0, JobList, jobs, size, 0, 0);",
             "if (!Create" + "ProcessW(application, line, 0, 0, true,",
@@ -228,7 +228,7 @@ internal sealed partial class HouseRuleTests
         await Assert.That(without(OnePlace, " | NoWindow")!).Contains("CREATE_NO_WINDOW");
         await Assert.That(without(OnePlace, "JobList, ")!).Contains("job");
         await Assert.That(without(OnePlace, "HandleList, ")!).Contains("three");
-        await Assert.That(without(OnePlace, ", Terminal.Utf8")!).Contains("UTF-8");
+        await Assert.That(without(OnePlace, ", _outputCheck.Utf8")!).Contains("UTF-8");
         await Assert.That(without("src/RegisterAI/Runner.cs")!).Contains(OnePlace);
         await Assert.That(without("tests/A.cs", " | NoWindow")!).Contains("CREATE_NO_WINDOW");
         await Assert.That(without("tests/A.cs", "JobList, ")).IsNull();
@@ -388,7 +388,7 @@ internal sealed partial class HouseRuleTests
                         return "starts a client without the handle list, so it gets more than its three handles";
                     }
 
-                    return readers.Count is 0 || readers.Any(each => !each.Contains("Terminal.Utf8", StringComparison.Ordinal))
+                    return readers.Count is 0 || readers.Any(each => !each.Contains(".Utf8)", StringComparison.Ordinal))
                         ? "starts a client without reading its output as UTF-8"
                         : null;
                 }

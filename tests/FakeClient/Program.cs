@@ -71,14 +71,16 @@ if (outcome.ReadsInput)
     }
 }
 
+var written = outcome.Latin1 ? Encoding.Latin1 : utf8;
+
 using (var output = Console.OpenStandardOutput())
 {
-    output.Write(utf8.GetBytes(outcome.Output));
+    output.Write(written.GetBytes(outcome.Output));
 }
 
 using (var error = Console.OpenStandardError())
 {
-    error.Write(utf8.GetBytes(outcome.Error));
+    error.Write(written.GetBytes(outcome.Error));
 }
 
 if (outcome.SleepMilliseconds > 0)
@@ -117,12 +119,13 @@ async Task<int> converseAsync()
     using var input = new StreamReader(Console.OpenStandardInput(), utf8, detectEncodingFromByteOrderMarks: false);
 #pragma warning restore RS0030
     using var output = Console.OpenStandardOutput();
+    var answers = server.Latin1 ? Encoding.Latin1 : utf8;
 
     while (await input.ReadLineAsync().ConfigureAwait(false) is { } line)
     {
         foreach (var answer in server.Answer(line))
         {
-            await output.WriteAsync(utf8.GetBytes(answer + "\n")).ConfigureAwait(false);
+            await output.WriteAsync(answers.GetBytes(answer + "\n")).ConfigureAwait(false);
             await output.FlushAsync().ConfigureAwait(false);
         }
 
@@ -136,7 +139,7 @@ async Task<int> converseAsync()
 
     using (var error = Console.OpenStandardError())
     {
-        error.Write(utf8.GetBytes(server.Error));
+        error.Write(answers.GetBytes(server.Error));
     }
 
     return server.ExitCode;

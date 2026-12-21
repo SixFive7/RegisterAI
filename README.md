@@ -442,7 +442,9 @@ It never:
 
 A client it runs gets no window and only its own input, output and error. A client
 that is still running when RegisterAI is ended, from outside or by the budget, ends with
-it; whatever the client started itself keeps running.
+it; whatever the client started itself keeps running. A client started through an app
+execution alias joins the job only once its start has returned, so RegisterAI ended
+inside that start leaves it running.
 
 The clients it runs may write files of their own while they run, as they would if you
 ran them yourself.

@@ -21,8 +21,10 @@ namespace RegisterAI;
 /// only handle to it, and Windows ends whatever is in a job with
 /// <c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c> when its last handle closes, whatever ended
 /// the holder. The client is put in it by the creation itself, through
-/// <c>PROC_THREAD_ATTRIBUTE_JOB_LIST</c>: a client created first and assigned afterwards
-/// stays suspended for good when this process is ended between the two.
+/// <c>PROC_THREAD_ATTRIBUTE_JOB_LIST</c>: a client created suspended and assigned
+/// afterwards stays suspended for good when this process is ended between the two. An app
+/// execution alias, which Windows will not start with a job list, joins a job right after
+/// its start instead, a new one: the job of the refused start will not take it.
 /// </para>
 /// <para>
 /// The job holds the client alone. <c>JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK</c> leaves out
@@ -62,6 +64,8 @@ internal sealed partial class ClientProcess : IDisposable
     private readonly AnonymousPipeServerStream _input;
     private readonly AnonymousPipeServerStream _output;
     private readonly AnonymousPipeServerStream _error;
+    private readonly Utf8Check _outputCheck = new();
+    private readonly Utf8Check _errorCheck = new();
 
     private ClientProcess(JobHandle job, ProcessEnd process, AnonymousPipeServerStream input, AnonymousPipeServerStream output, AnonymousPipeServerStream error)
     {
@@ -81,8 +85,8 @@ internal sealed partial class ClientProcess : IDisposable
         // would make that line unreadable. What comes in is UTF-8 whatever the console
         // code page is, or a non-ASCII path in an answer reads as somebody else's path.
         Input = new StreamWriter(input, Terminal.Utf8) { AutoFlush = true };
-        Output = new StreamReader(output, Terminal.Utf8);
-        Error = new StreamReader(error, Terminal.Utf8);
+        Output = new StreamReader(output, _outputCheck.Utf8);
+        Error = new StreamReader(error, _errorCheck.Utf8);
     }
 
     /// <summary>How long the client's streams, and a talk over them, get to end after the client has gone.</summary>
@@ -91,11 +95,17 @@ internal sealed partial class ClientProcess : IDisposable
     /// <summary>The client's standard input, UTF-8. Closing it is how the client learns there is no more.</summary>
     public StreamWriter Input { get; }
 
-    /// <summary>The client's standard output, UTF-8.</summary>
+    /// <summary>The client's standard output, UTF-8, with U+FFFD for each byte that is not.</summary>
     public StreamReader Output { get; }
 
-    /// <summary>The client's standard error, UTF-8.</summary>
+    /// <summary>The client's standard error, UTF-8, with U+FFFD for each byte that is not.</summary>
     public StreamReader Error { get; }
+
+    /// <summary>Whether what was read of the client's standard output so far was UTF-8.</summary>
+    public bool OutputIsUtf8 => !_outputCheck.Met;
+
+    /// <summary>Whether what was read of both of the client's streams so far was UTF-8.</summary>
+    public bool PrintedUtf8 => !_outputCheck.Met && !_errorCheck.Met;
 
     /// <summary>Starts a client.</summary>
     /// <param name="executable">The client, a full path.</param>
@@ -131,11 +141,24 @@ internal sealed partial class ClientProcess : IDisposable
             }
 
             // Windows refuses an app execution alias when a job comes with it, and starts it
-            // without one: measured 2026-12-21. Such a client is started outside the job, and
-            // what that start says is what is reported.
+            // without one: measured 2026-12-21. Such a client is started without the job list,
+            // and what that start says is what is reported. It joins a job right after its
+            // start, running: ended in between, RegisterAI leaves it to run to its own end,
+            // where one created suspended to join first would stay suspended for good. The
+            // job of the refused start refuses that join with access denied, measured the
+            // same day, so the client gets a new job with the same two limits.
             if (refused is AccessDenied && !IsDenied(executable))
             {
-                process = Create(executable, commandLine, variables, workingDirectory, job: null, input, output, error, out refused);
+                job.Dispose();
+                job = CreateJob(out refused);
+
+                if (refused is 0)
+                {
+                    process = Create(executable, commandLine, variables, workingDirectory, job: null, input, output, error, out refused);
+                }
+
+                // Refused for a client that has ended already, which leaves nothing to end.
+                _ = process is not null && AssignProcessToJobObject(job, process.SafeWaitHandle);
             }
 
             if (process is null)
@@ -422,6 +445,64 @@ internal sealed partial class ClientProcess : IDisposable
         }
     }
 
+    /// <summary>
+    /// UTF-8 for one of the client's streams that reads on past a byte that is not UTF-8,
+    /// with U+FFFD in its place, and remembers that it met one. A reading that stopped
+    /// there would leave the rest in the pipe, and a client that writes on into a full pipe
+    /// waits until the budget ends it.
+    /// </summary>
+    private sealed class Utf8Check : DecoderFallback
+    {
+        // U+FFFD, as UTF-8's own fallback has it: DecoderFallback.ReplacementFallback
+        // writes a question mark, which reads as the client's own.
+        private static readonly DecoderReplacementFallback Replacement = new("\uFFFD");
+
+        private int _met;
+
+        public Utf8Check()
+        {
+            var utf8 = (Encoding)new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).Clone();
+            utf8.DecoderFallback = this;
+            Utf8 = utf8;
+        }
+
+        /// <summary>The encoding to read the stream with.</summary>
+        public Encoding Utf8 { get; }
+
+        /// <summary>Whether a byte that is not UTF-8 was read.</summary>
+        public bool Met => Volatile.Read(ref _met) is 1;
+
+        /// <inheritdoc/>
+        public override int MaxCharCount => Replacement.MaxCharCount;
+
+        /// <inheritdoc/>
+        public override DecoderFallbackBuffer CreateFallbackBuffer() => new Noted(this, Replacement.CreateFallbackBuffer());
+
+        /// <summary>The replacement, which notes that it was needed.</summary>
+        private sealed class Noted(Utf8Check check, DecoderFallbackBuffer replacement) : DecoderFallbackBuffer
+        {
+            /// <inheritdoc/>
+            public override int Remaining => replacement.Remaining;
+
+            /// <inheritdoc/>
+            public override bool Fallback(byte[] bytesUnknown, int index)
+            {
+                Volatile.Write(ref check._met, 1);
+
+                return replacement.Fallback(bytesUnknown, index);
+            }
+
+            /// <inheritdoc/>
+            public override char GetNextChar() => replacement.GetNextChar();
+
+            /// <inheritdoc/>
+            public override bool MovePrevious() => replacement.MovePrevious();
+
+            /// <inheritdoc/>
+            public override void Reset() => replacement.Reset();
+        }
+    }
+
     /// <summary>A job's handle.</summary>
     private sealed class JobHandle() : SafeHandleZeroOrMinusOneIsInvalid(ownsHandle: true)
     {
@@ -464,6 +545,11 @@ internal sealed partial class ClientProcess : IDisposable
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool CreateProcessW(string? application, char* commandLine, nint processSecurity, nint threadSecurity, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, char* environment, string workingDirectory, StartupInfoEx* startup, out ProcessInformation created);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AssignProcessToJobObject(JobHandle job, SafeWaitHandle process);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
