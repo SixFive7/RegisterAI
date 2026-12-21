@@ -176,6 +176,16 @@ internal sealed class AppServerModel
             return null;
         }
 
+        try
+        {
+            _ = ClientModel.LoadServers(home);
+        }
+        catch (FormatException failure)
+        {
+            refused = ClientModel.LoadRefused(home, failure);
+            return null;
+        }
+
         refused = null;
 
         foreach (var file in Residue)

@@ -69,8 +69,9 @@ internal static class ClientModel
 
     /// <summary>
     /// The file the Codex model keeps its servers in, inside the home: config.toml, where
-    /// the real Codex keeps them, so that a copy of it carries them to another home as the
-    /// real file does. The model writes JSON into it.
+    /// the real Codex keeps them, written as TOML the way the real one writes them, with
+    /// every other line of the file left as it was (<see cref="CodexToml"/>), so that a copy
+    /// of it, or of a part of it, carries them to another home as the real file does.
     /// </summary>
     public const string CodexStateFile = "config.toml";
 
@@ -241,7 +242,17 @@ internal static class ClientModel
             return HomeRefused(variable);
         }
 
-        var servers = LoadServers(home);
+        JsonObject servers;
+
+        try
+        {
+            servers = LoadServers(home);
+        }
+        catch (FormatException failure)
+        {
+            return LoadRefused(home, failure);
+        }
+
         var (overrides, rest) = Overrides(arguments);
 
         // An override of a key in a server table that does not exist leaves a table
@@ -321,14 +332,26 @@ internal static class ClientModel
         return new ModelOutcome(1, string.Empty, $"CODEX_HOME points to \"{variable("CODEX_HOME")}\", but that path does not exist\nError: failed to resolve CODEX_HOME\n");
     }
 
+    /// <summary>What Codex says when its config.toml does not parse.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="failure">Why it does not parse.</param>
+    /// <returns>The refusal.</returns>
+    public static ModelOutcome LoadRefused(string home, FormatException failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+
+        return new ModelOutcome(1, string.Empty, $"Error: error loading config.toml\n\nCaused by:\n    {Path.Combine(home, CodexStateFile)}: {failure.Message}\n");
+    }
+
     /// <summary>The servers the Codex model holds in a home.</summary>
     /// <param name="home">The home.</param>
     /// <returns>The servers by name.</returns>
+    /// <exception cref="FormatException">A server's table holds a line the model does not read.</exception>
     public static JsonObject LoadServers(string home)
     {
         var state = Path.Combine(home, CodexStateFile);
 
-        return File.Exists(state) ? JsonNode.Parse(File.ReadAllText(state))!.AsObject() : [];
+        return File.Exists(state) ? CodexToml.Servers(File.ReadAllText(state)) : [];
     }
 
     /// <summary>Saves the servers the Codex model holds in a home.</summary>
@@ -338,7 +361,9 @@ internal static class ClientModel
     {
         ArgumentNullException.ThrowIfNull(servers);
 
-        File.WriteAllText(Path.Combine(home, CodexStateFile), servers.ToJsonString(Indented));
+        var state = Path.Combine(home, CodexStateFile);
+
+        File.WriteAllText(state, CodexToml.WithServers(File.Exists(state) ? File.ReadAllText(state) : string.Empty, servers));
     }
 
     /// <summary>The leading <c>-c key=value</c> pairs, and the arguments after them.</summary>
@@ -451,10 +476,11 @@ internal static class ClientModel
         }
 
         // A new table, as Codex 0.178 writes it: every other key the old one had is gone.
+        // Codex 0.179 writes no args key for a command without arguments.
         servers[name] = new JsonObject
         {
             ["command"] = arguments[index + 1],
-            ["args"] = new JsonArray([.. arguments.Skip(index + 2).Select(argument => (JsonNode)argument)]),
+            ["args"] = arguments.Count > index + 2 ? new JsonArray([.. arguments.Skip(index + 2).Select(argument => (JsonNode)argument)]) : null,
             ["env"] = environment.Count > 0 ? environment : null,
         };
 
@@ -475,7 +501,7 @@ internal static class ClientModel
             {
                 ["type"] = "stdio",
                 ["command"] = server["command"]!.GetValue<string>(),
-                ["args"] = server["args"]!.DeepClone(),
+                ["args"] = server["args"]?.DeepClone() ?? new JsonArray(),
                 ["env"] = server["env"]?.DeepClone(),
                 ["env_vars"] = new JsonArray(),
                 ["cwd"] = null,
@@ -507,7 +533,7 @@ internal static class ClientModel
             return $"{name} (disabled)\n";
         }
 
-        var arguments = server["args"]!.AsArray().Select(argument => argument!.GetValue<string>()).ToList();
+        var arguments = server["args"]?.AsArray().Select(argument => argument!.GetValue<string>()).ToList() ?? [];
         var environment = server["env"] is JsonObject variables && variables.Count > 0 ? string.Join(", ", variables.Select(pair => pair.Key + "=*****")) : "-";
         var text = new StringBuilder()
             .Append(name).Append('\n')

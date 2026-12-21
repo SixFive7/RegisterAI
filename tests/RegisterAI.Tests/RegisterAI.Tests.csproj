@@ -28,6 +28,7 @@
     <ProjectReference Include="..\FakeClient\FakeClient.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\FakeClient\ClientModel.cs" Link="Harness\ClientModel.cs" />
     <Compile Include="..\FakeClient\AppServerModel.cs" Link="Harness\AppServerModel.cs" />
+    <Compile Include="..\FakeClient\CodexToml.cs" Link="Harness\CodexToml.cs" />
     <Compile Include="..\FakeClient\FirstLook.cs" Link="Harness\FirstLook.cs" />
     <Compile Include="..\FakeClient\StandIn.cs" Link="Harness\StandIn.cs" />
   </ItemGroup>

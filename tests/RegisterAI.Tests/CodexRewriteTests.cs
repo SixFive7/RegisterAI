@@ -113,7 +113,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(dropped.Count).IsEqualTo(1);
         await Assert.That(dropped[0].Text).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: " + why);
         await Assert.That(dropped[0].Text).EndsWith(
-            $"so these keys of the old entry in '{Path.Combine(bench.CodexHome, "config.toml")}' are gone: enabled = false; disabled_tools = [\"x\"]; tools.send.approval_mode = \"prompt\"; env_vars = [\"DEMO_TOKEN\"]; note, whose value is not repeated here. The entry's approval now holds for each of its tools.");
+            $"so these keys of the old entry in '{Path.Combine(bench.CodexHome, "config.toml")}' are gone: enabled = false; disabled_tools = [\"x\"]; env_vars = [\"DEMO_TOKEN\"]; note, whose value is not repeated here; tools.send.approval_mode = \"prompt\". The entry's approval now holds for each of its tools.");
         await Assert.That(dropped[0].Text.Contains("kept.txt", StringComparison.Ordinal)).IsFalse();
         await Assert.That(Kept(ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo(mode is "crash" ? string.Empty : "default_tools_approval_mode=\"prompt\"");
     }
