@@ -104,6 +104,18 @@ internal sealed partial class ClientProcess : IDisposable
     public static TimeSpan AfterTheEnd { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// Held by a client's start from the making of the client's ends of its pipes to the
+    /// start's end, by which this process has closed its copies of the ends of a client that
+    /// started. A start elsewhere in this process that
+    /// hands its program every handle this process may hand on, as <c>Process.Start</c>
+    /// does, would give that program those ends, and the client's output would end only
+    /// when that program does: seen on 2026-12-21 in 3 of 40 starts of a client beside such
+    /// starts. RegisterAI makes no such start, and each of its clients is handed its three
+    /// handles alone. The suite makes them, and each takes this first.
+    /// </summary>
+    internal static Lock InheritableEnds { get; } = new();
+
+    /// <summary>
     /// What a test watches of the starts in its own flow, and plants in them; null in every
     /// other flow. A start Windows refused leaves nothing to see from outside.
     /// </summary>
@@ -157,6 +169,9 @@ internal sealed partial class ClientProcess : IDisposable
         AnonymousPipeServerStream? output = null;
         AnonymousPipeServerStream? error = null;
 
+        // Held to the end of the start, when the client's ends of its pipes are closed here.
+        using var inheritable = InheritableEnds.EnterScope();
+
         try
         {
             // Without the job no client is started: it is what ends the client with this
@@ -173,6 +188,7 @@ internal sealed partial class ClientProcess : IDisposable
             input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
             output = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
             error = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+            Watch.Value?.WhileInheritable?.Invoke();
             process = Create(executable, commandLine, variables, workingDirectory, job, input, output, error, out refused);
 
             // Windows refuses an app execution alias when a job comes with it, and starts it
@@ -643,6 +659,13 @@ internal sealed partial class ClientProcess : IDisposable
         /// <see cref="Starts"/> and asks for nothing.
         /// </summary>
         public bool OnlyCounts { get; init; }
+
+        /// <summary>
+        /// Called on the starting thread once the client's ends of its pipes are made and
+        /// can be inherited, before Windows is asked for the client: a test starts a program
+        /// beside the start here.
+        /// </summary>
+        public Action? WhileInheritable { get; init; }
     }
 
     /// <summary>A job's handle.</summary>

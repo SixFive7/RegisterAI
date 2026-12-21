@@ -87,8 +87,16 @@ internal static class Child
             }
         }
 
-        var process = Process.Start(start)
-            ?? throw new InvalidOperationException($"'{executable}' did not start.");
+        // The program gets every handle this process may hand on, so the start waits while a
+        // client's ends of its pipes can be inherited: taken, they would hold that client's
+        // output open for as long as the program runs.
+        Process process;
+
+        lock (ClientProcess.InheritableEnds)
+        {
+            process = Process.Start(start)
+                ?? throw new InvalidOperationException($"'{executable}' did not start.");
+        }
 
         return new RunningChild(process, holdInputOpen);
     }

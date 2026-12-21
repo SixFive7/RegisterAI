@@ -21,6 +21,9 @@ internal sealed partial class HouseRuleTests
     /// <summary>The one file in the product that starts a process.</summary>
     private const string OnePlace = "src/RegisterAI/ClientProcess.cs";
 
+    /// <summary>What a start in the suite holds while it runs, so that no client's pipes are inheritable meanwhile.</summary>
+    private const string HeldBy = "lock (ClientProcess.InheritableEnds)";
+
     /// <summary><c>CREATE_NO_WINDOW</c>, from winbase.h.</summary>
     private const ulong CreateNoWindow = 0x08000000;
 
@@ -238,6 +241,57 @@ internal sealed partial class HouseRuleTests
         await Assert.That(LaunchOffences("src/RegisterAI/A.cs", ["Shell" + "ExecuteExW(ref info);"]).Single().Offence!).Contains(OnePlace);
     }
 
+    /// <summary>
+    /// A start in the suite's own process, which hands its program every handle this process
+    /// may hand on, holds <see cref="HeldBy"/>: while a client's start in another test holds
+    /// the client's ends of its pipes as inheritable, such a program would take them and
+    /// hold that client's output open for as long as it runs. The fake client is a process
+    /// of its own and is not read.
+    /// </summary>
+    /// <remarks>
+    /// Each block around a start is read back from the call, through the braces, to the line
+    /// that opens it. Not seen: a start in a lambda that runs after the block it is written
+    /// in, and one through a <c>Process</c> object's own <c>Start</c>.
+    /// </remarks>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task EveryStartInTheSuiteWaitsWhileAClientsPipesCanBeInherited()
+    {
+        var unheld = new List<string>();
+        var starts = 0;
+
+        foreach (var file in (await RepositoryTree.FilesAsync()).Where(file => file.EndsWith(".cs", StringComparison.Ordinal)))
+        {
+            var lines = (await RepositoryTree.ReadTextAsync(file) ?? string.Empty).Split('\n');
+
+            foreach (var (line, held) in InheritingStarts(file, lines))
+            {
+                starts++;
+
+                if (!held)
+                {
+                    unheld.Add($"{file}:{line}: starts a program that may take a client's pipes, outside {HeldBy}");
+                }
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, unheld)).IsEmpty();
+        await Assert.That(starts).IsGreaterThan(1);
+
+        // The controls: a start held, held around a block within, in no lock, in another
+        // lock, and one in the fake client, which is not read.
+        string[] inLock = [HeldBy, "{", "    process = Process" + ".Start(start);", "}"];
+        string[] within = [HeldBy, "{", "    if (ready)", "    {", "        process = Process" + ".Start(start);", "    }", "}"];
+        string[] bare = ["try", "{", "    using var process = Process" + ".Start(start);", "}"];
+        string[] other = ["lock (gate)", "{", "    process = Process" + ".Start(start);", "}"];
+
+        await Assert.That(InheritingStarts("tests/RegisterAI.Tests/A.cs", inLock).Single().Held).IsTrue();
+        await Assert.That(InheritingStarts("tests/RegisterAI.Tests/A.cs", within).Single().Held).IsTrue();
+        await Assert.That(InheritingStarts("tests/RegisterAI.Tests/A.cs", bare).Single().Held).IsFalse();
+        await Assert.That(InheritingStarts("tests/RegisterAI.Tests/A.cs", other).Single().Held).IsFalse();
+        await Assert.That(InheritingStarts("tests/FakeClient/A.cs", bare)).IsEmpty();
+    }
+
     /// <summary>Warnings are errors, and no build file suppresses one.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -412,6 +466,60 @@ internal sealed partial class HouseRuleTests
 
         return sites;
     }
+
+    /// <summary>
+    /// Each start in the test project, whose process is the suite's own, with whether a
+    /// block it stands in is opened by <see cref="HeldBy"/>: the block's line is the brace's
+    /// own, or the one above a brace that stands alone.
+    /// </summary>
+    private static List<(int Line, bool Held)> InheritingStarts(string file, string[] lines)
+    {
+        var starts = new List<(int, bool)>();
+
+        if (!file.StartsWith("tests/RegisterAI.Tests/", StringComparison.Ordinal))
+        {
+            return starts;
+        }
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            if (!InheritingStart().IsMatch(lines[index]))
+            {
+                continue;
+            }
+
+            var held = false;
+            var depth = 0;
+
+            for (var back = index - 1; back >= 0 && !held; back--)
+            {
+                for (var at = lines[back].Length - 1; at >= 0 && !held; at--)
+                {
+                    if (lines[back][at] is '}')
+                    {
+                        depth++;
+                    }
+                    else if (lines[back][at] is '{' && depth > 0)
+                    {
+                        depth--;
+                    }
+                    else if (lines[back][at] is '{')
+                    {
+                        var opener = lines[back].Trim() is "{" && back > 0 ? lines[back - 1] : lines[back];
+
+                        held = opener.Contains(HeldBy, StringComparison.Ordinal);
+                    }
+                }
+            }
+
+            starts.Add((index + 1, held));
+        }
+
+        return starts;
+    }
+
+    [GeneratedRegex(@"\bProcess\.Start\s*\(")]
+    private static partial Regex InheritingStart();
 
     [GeneratedRegex(@"new\s+ProcessStartInfo\b|ProcessStartInfo\]::new\(")]
     private static partial Regex LaunchSite();

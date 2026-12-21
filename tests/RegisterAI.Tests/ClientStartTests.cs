@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -195,6 +196,63 @@ internal sealed class ClientStartTests
         await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
         await Assert.That(result.GetProperty("ran")[1].GetProperty("exitCode").GetInt32()).IsEqualTo(0);
         await Assert.That(standIn.Running).IsTrue();
+    }
+
+    /// <summary>
+    /// A program the suite starts while a client's start holds the client's ends of its
+    /// pipes as inheritable gets none of them: its start waits until they are closed, and
+    /// the client's output ends when the client does. The suite's starts hand their program
+    /// every handle this process may hand on, so one made inside that moment would hold the
+    /// client's output open for as long as it runs, and the reading would give up after
+    /// <see cref="ClientProcess.AfterTheEnd"/> with nothing read: seen on 2026-12-21 in 3
+    /// of 40 runs beside such starts, which no thread of the pool waited on.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AProgramStartedBesideAClientsStartHoldsNoneOfItsPipes()
+    {
+        using var scratch = Scratch.Create("start-beside");
+        var fakes = FakeClients.Install(scratch);
+        var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
+        var script = scratch.In("script.json");
+        var beside = new StrongBox<Task<RunningChild>?>();
+        var startedInside = false;
+
+        environment[ClientModel.ScriptVariable] = script;
+        await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["exitCode"] = 0, ["stdout"] = "Demo\n" }) }.ToJsonString());
+
+        // The stand-in holds whatever it inherited for minutes. It is started from another
+        // thread, as a test beside this one starts its programs, and given a second to start
+        // while the client's ends can be inherited; a start that waits for them to close
+        // takes the whole second and starts after. A bounded wait never runs the start on
+        // this thread, which holds the lock and would enter it again.
+        ClientProcess.Watch.Value = new ClientProcess.StartWatch
+        {
+            WhileInheritable = () =>
+            {
+                beside.Value = Task.Run(() => Child.Start(fakes.Codex, [AppServerModel.StandInArgument]));
+                startedInside = beside.Value.Wait(TimeSpan.FromSeconds(1));
+            },
+        };
+
+        try
+        {
+            var ran = await new ProcessRunner().RunAsync(fakes.Codex, ["mcp", "list"], scratch.Folder, environment, Tool.Budget);
+
+            await Assert.That(beside.Value is not null).IsTrue();
+            await Assert.That(startedInside).IsFalse();
+            await Assert.That(ran.Printed).IsEqualTo("Demo");
+            await Assert.That(ran.Output).IsEqualTo("Demo");
+        }
+        finally
+        {
+            ClientProcess.Watch.Value = null;
+
+            if (beside.Value is { } started)
+            {
+                (await started).Dispose();
+            }
+        }
     }
 
     /// <summary>
@@ -1073,7 +1131,11 @@ internal sealed class ClientStartTests
 
         try
         {
-            using var process = Process.Start(start);
+            // As every start in the suite, which hands its program every handle it may.
+            lock (ClientProcess.InheritableEnds)
+            {
+                using var process = Process.Start(start);
+            }
         }
         catch (Win32Exception failure)
         {
