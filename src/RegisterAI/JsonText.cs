@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace RegisterAI;
 
@@ -25,6 +26,11 @@ namespace RegisterAI;
 /// <c>JSON.parse</c> keeps. What is inserted copies the file's own style: its line end,
 /// the indentation of the lines around it, and a space after a colon when the file has
 /// one. A file with no line break gets the element on the same line.
+/// </para>
+/// <para>
+/// A file that is not UTF-8, or holds an escaped half of a surrogate pair, which no
+/// string can hold, is refused as well, and nothing is thrown: such a file is left for its
+/// owner to mend, and RegisterAI writes nothing into it.
 /// </para>
 /// </remarks>
 internal sealed class JsonText
@@ -67,6 +73,12 @@ internal sealed class JsonText
             return null;
         }
 
+        if (!Utf8.IsValid(bytes.AsSpan(offset)))
+        {
+            problem = "it is not UTF-8 text";
+            return null;
+        }
+
         try
         {
             var reader = new Utf8JsonReader(bytes.AsSpan(offset), new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow, AllowTrailingCommas = false });
@@ -91,6 +103,12 @@ internal sealed class JsonText
         catch (JsonException failure)
         {
             problem = "it is not JSON Claude Code reads: " + failure.Message;
+            return null;
+        }
+        catch (InvalidOperationException failure)
+        {
+            // An escaped half of a surrogate pair is JSON, and no string can be made of it.
+            problem = "it holds a string that cannot be read as text: " + failure.Message;
             return null;
         }
     }

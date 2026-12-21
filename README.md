@@ -165,7 +165,8 @@ other servers as well, such as `mcp__*`, stay whatever the option says; when one
 wins over the approval, the advice `claude-settings-not-set` says so. `unregister` takes
 out the rule `register` writes, unless Claude Code still holds an entry of that name at
 user scope or in a project's local scope, which uses it. A `settings.json` Claude Code
-would not read, such as one with a comment, is left as it is, and the advice says so.
+would not read, such as one with a comment, is left as it is, and so is one that is not
+UTF-8; the advice says so.
 
 At project scope Claude Code also asks each person once before it starts a server of the
 project's `.mcp.json`. `register` gives that answer for you the way Claude Code's own

@@ -203,6 +203,87 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
+    /// A settings file that is not UTF-8 is left byte for byte, the user's at user scope and
+    /// a project's local file at project scope; its approval is not known, register says so
+    /// beside an entry that is registered, and nothing is thrown out of the run.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFileThatIsNotUtf8IsLeftAndReportedAtBothScopes()
+    {
+        using var bench = Bench.Create("claude-not-utf8");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        byte[] broken = [.. "{\"model\": \"opus"u8, 0xFF, .. "\"}\n"u8];
+
+        await File.WriteAllBytesAsync(settings, broken);
+
+        var user = await bench.RunAsync(Register(bench, "user"));
+
+        await Assert.That(user.ExitCode).IsEqualTo(0);
+        await Assert.That(user.Results[0].Action).IsEqualTo(Change.Added);
+        await Assert.That(user.Results[0].After.ToolApproval).IsNull();
+        await Assert.That(user.Results[0].Advice.Single(item => item.Code == NotSet).Text).Contains("not UTF-8");
+        await Assert.That((await File.ReadAllBytesAsync(settings)).AsSpan().SequenceEqual(broken)).IsTrue();
+        await Assert.That((await bench.RunAsync(Status(bench, "user"))).Results[0].Before.ToolApproval).IsNull();
+
+        File.Delete(settings);
+
+        var local = ClaudeSettings.LocalFile(bench.Project);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+        await File.WriteAllBytesAsync(local, broken);
+
+        var project = await bench.RunAsync(Register(bench, "project"));
+
+        await Assert.That(project.ExitCode).IsEqualTo(0);
+        await Assert.That(project.Results[0].Action).IsEqualTo(Change.Added);
+        await Assert.That(project.Results[0].After.ToolApproval).IsNull();
+        await Assert.That(project.Results[0].Advice.Any(item => item.Code == NotSet && item.Text.Contains("not UTF-8", StringComparison.Ordinal))).IsTrue();
+        await Assert.That((await File.ReadAllBytesAsync(local)).AsSpan().SequenceEqual(broken)).IsTrue();
+    }
+
+    /// <summary>
+    /// The check unregister makes for another entry of the name reads Claude Code's user
+    /// file and finds an entry at user scope and in a project; a file that is not UTF-8 and
+    /// one that is not JSON are not known. An escaped half of a surrogate pair is JSON: in a
+    /// project's path, which the check does not read, it changes nothing, and in a server's
+    /// name, which it compares, the answer is not known. Nothing is thrown.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCheckForAnotherEntryOfTheNameKnowsNothingOfAFileItCannotReadAndThrowsNothing()
+    {
+        using var scratch = Scratch.Create("claude-holds");
+        var file = scratch.In(".claude.json");
+
+        await File.WriteAllTextAsync(file, "{\"projects\": {\"C:/src/repo\": {\"mcpServers\": {\"demo\": {\"command\": \"x\"}}}}}");
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: false)).IsTrue();
+
+        await File.WriteAllTextAsync(file, "{\"mcpServers\": {\"demo\": {\"command\": \"x\"}}}");
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsTrue();
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: false)).IsFalse();
+
+        byte[][] unreadable =
+        [
+            [.. "{\"projects\": {\"C:/src/"u8, 0xFF, .. "\": {\"mcpServers\": {\"demo\": {}}}}}"u8],
+            [.. "{\"mcpServers\": {\"demo\": {\"command\": \"x"u8, 0xC3, 0x28, .. "\"}}}"u8],
+            "{\"mcpServers\": {,}}"u8.ToArray(),
+        ];
+
+        foreach (var bytes in unreadable)
+        {
+            await File.WriteAllBytesAsync(file, bytes);
+            await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsNull();
+        }
+
+        await File.WriteAllBytesAsync(file, "{\"projects\": {\"\\ud800\": {\"mcpServers\": {\"demo\": {}}}}}"u8.ToArray());
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsTrue();
+
+        await File.WriteAllBytesAsync(file, "{\"mcpServers\": {\"\\ud800\": {}}}"u8.ToArray());
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsNull();
+    }
+
+    /// <summary>
     /// Unregister takes the rule out once no entry of the name is left that uses it: at
     /// project scope it stays while the user-scope entry is there, and goes with that one. A
     /// rule a person wrote in another form stays.

@@ -343,8 +343,10 @@ hold the edit and the write.
   taken out, so the order, the indentation, the line ends and a byte order mark stay.
   `permissions` and `allow` are made where they are missing, in the file's own
   indentation, and a file that does not exist is made in Claude Code's own style. A file
-  that is not strict JSON, which is how Claude Code reads it, or whose `permissions` or a
-  list in it is of another kind, is left alone with the advice `claude-settings-not-set`.
+  that is not strict JSON, which is how Claude Code reads it, one that is not UTF-8 or
+  holds an escaped half of a surrogate pair, and one whose `permissions` or a list in it
+  is of another kind, is left alone with the advice `claude-settings-not-set`, and the
+  run goes on: the entry's `toolApproval` is null, and nothing is thrown.
   Claude Code's own writes of the file rewrite all of it with two spaces and line feeds,
   so the file's own style lasts until Claude Code next writes it.
 - **One step, under Claude Code's lock.** Claude Code makes a folder `settings.json.lock`
@@ -403,8 +405,8 @@ hold the edit and the write.
   when a deny rule covers it; else `ask` when an ask rule covers it; else `none`, also
   when only one of the two approves. A name in those lists is the server's when Claude
   Code reads it so: every character but an ASCII letter, a digit, `_` and `-` counts as
-  `_`, and case counts. A local file Claude Code would not read makes the word null, is
-  left as it is, and gets the advice `claude-settings-not-set`.
+  `_`, and case counts. A local file that cannot be read, as above, makes the word null,
+  is left as it is, and gets the advice `claude-settings-not-set`.
 - **Answered where the files say nothing.** Without `--tool-approval`, a register at
   project scope writes the rule and the answer yes only where the word is `none`, each
   only where it is missing. `approve` writes both whatever the word is, apart from an

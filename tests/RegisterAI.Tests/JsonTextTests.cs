@@ -89,6 +89,36 @@ internal sealed class JsonTextTests
     }
 
     /// <summary>
+    /// A file that is not UTF-8, in a value, in a name or as a whole, and one holding an
+    /// escaped half of a surrogate pair, which no UTF-8 text can hold, are refused with the
+    /// reason, for a read, an addition and a removal alike, and nothing is thrown.
+    /// </summary>
+    /// <param name="hex">The file's bytes.</param>
+    /// <param name="reason">Words the reason holds.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("7B227065726D697373696F6E73223A7B22616C6C6F77223A5B22FF225D7D7D", "not UTF-8")]
+    [Arguments("7B22C328223A317D", "not UTF-8")]
+    [Arguments("FFFE7B007D00", "not UTF-8")]
+    [Arguments("7B227065726D697373696F6E73223A7B22616C6C6F77223A5B225C7564383030225D7D7D", "cannot be read as text")]
+    [Arguments("7B225C7564383030223A317D", "cannot be read as text")]
+    public async Task AFileThatIsNotUtf8TextIsRefusedAndNothingIsThrown(string hex, string reason)
+    {
+        var bytes = Convert.FromHexString(hex);
+        var text = JsonText.Parse(bytes, out var parsed);
+        var removed = JsonText.RemoveAll(bytes, Allow, _ => true, out var removing);
+
+        await Assert.That(text).IsNull();
+        await Assert.That(parsed!).Contains(reason);
+        await Assert.That(removed).IsNull();
+        await Assert.That(removing!).Contains(reason);
+        await Assert.That(ClaudeSettings.Of(bytes, "settings.json", "demo").Problem!).Contains(reason);
+        await Assert.That(ClaudeSettings.ServerOf(bytes, "settings.local.json", "demo").Problem!).Contains(reason);
+        await Assert.That(ClaudeSettings.Register(null, "settings.json", "demo")(bytes).Bytes).IsNull();
+        await Assert.That(ClaudeSettings.ApproveServer("settings.local.json", "demo")(bytes).Bytes).IsNull();
+    }
+
+    /// <summary>
     /// An element is taken out with the separator on one side of it, so the lines around
     /// it keep their shape; the only one leaves an empty array; every occurrence goes; and a
     /// path that does not exist leaves the very same bytes.

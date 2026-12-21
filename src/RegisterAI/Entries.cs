@@ -3,6 +3,7 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace RegisterAI;
 
@@ -115,18 +116,24 @@ internal static class Entries
     /// <param name="file">Claude Code's user file.</param>
     /// <param name="name">The server's name.</param>
     /// <param name="withUserScope">Whether an entry at user scope counts, which it does not when that is the entry being removed.</param>
-    /// <returns>Whether it does, or null when the file cannot be read.</returns>
+    /// <returns>Whether it does, or null when the file cannot be read, is not UTF-8 or is not JSON.</returns>
     public static bool? ClaudeHoldsAnywhere(string file, string name, bool withUserScope)
     {
         try
         {
-            if (!File.Exists(file))
+            if (SettingsFile.Read(file) is not { } bytes)
             {
                 return false;
             }
 
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var document = JsonDocument.Parse(stream);
+            var text = bytes.AsMemory(bytes.AsSpan().StartsWith("\xEF\xBB\xBF"u8) ? 3 : 0);
+
+            if (!Utf8.IsValid(text.Span))
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
 
             if (root.ValueKind is not JsonValueKind.Object)
@@ -143,8 +150,9 @@ internal static class Entries
                 && projects.ValueKind is JsonValueKind.Object
                 && projects.EnumerateObject().Any(project => project.Value.ValueKind is JsonValueKind.Object && holds(project.Value, name));
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
+            // An escaped half of a surrogate pair is JSON, and no name can be made of it.
             return null;
         }
 
