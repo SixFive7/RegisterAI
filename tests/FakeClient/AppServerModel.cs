@@ -30,7 +30,15 @@ namespace RegisterAI.FakeClient;
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
 /// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
-/// Latin-1, and then does what <c>stuck</c> does.
+/// Latin-1, and then does what <c>stuck</c> does; <c>hold</c> keeps one of the files it
+/// leaves in its home open until <see cref="Release"/>, which only a model in the test's
+/// own process can be asked to do.
+/// </para>
+/// <para>
+/// At its start it leaves what the real one leaves in its home, measured 2026-12-21 at
+/// codex-cli 0.179.0-alpha.5.1 in fresh scratch homes: its state databases with their
+/// <c>-shm</c> and <c>-wal</c> files, an installation id, a sandbox log and the system
+/// skills, 73 or 74 files in a tree four folders deep, which stay after it exits.
 /// </para>
 /// <para>
 /// Unless it is started with <c>-c features.plugins=false</c>, it syncs Codex's curated
@@ -50,7 +58,8 @@ internal sealed class AppServerModel
     /// <summary>The argument the fake client's process starts its stand-in for the plugin sync's git with.</summary>
     public const string StandInArgument = "--fake-plugin-sync-git";
 
-    private readonly string _home;
+    private static readonly List<FileStream> Held = [];
+
     private readonly string _mode;
     private readonly Func<string, string?> _variable;
     private readonly StringBuilder _error = new();
@@ -58,7 +67,7 @@ internal sealed class AppServerModel
 
     private AppServerModel(string home, string mode, Func<string, string?> variable, bool pluginSync)
     {
-        _home = home;
+        Home = home;
         _mode = mode;
         _variable = variable;
         PluginSync = pluginSync;
@@ -74,8 +83,39 @@ internal sealed class AppServerModel
     /// <summary>Whether it started the plugin sync, which it does unless plugins are switched off for it.</summary>
     public bool PluginSync { get; }
 
+    /// <summary>The files a start leaves in the home, as paths inside it: a few of each kind the real one leaves.</summary>
+    public static IReadOnlyList<string> Residue { get; } =
+    [
+        "installation_id",
+        "logs_2.sqlite",
+        "logs_2.sqlite-shm",
+        "logs_2.sqlite-wal",
+        "state_5.sqlite",
+        Path.Combine(".sandbox", "sandbox.2026-12-21.log"),
+        Path.Combine("skills", ".system", ".codex-system-skills.marker"),
+        Path.Combine("skills", ".system", "imagegen", "SKILL.md"),
+        Path.Combine("skills", ".system", "imagegen", "scripts", "image_gen.py"),
+    ];
+
+    /// <summary>Closes the files a model started with <c>hold</c> kept open.</summary>
+    public static void Release()
+    {
+        lock (Held)
+        {
+            foreach (var stream in Held)
+            {
+                stream.Dispose();
+            }
+
+            Held.Clear();
+        }
+    }
+
     /// <summary>Whether it has closed its output and exited.</summary>
     public bool Ended { get; private set; }
+
+    /// <summary>The Codex home it runs in.</summary>
+    public string Home { get; }
 
     /// <summary>Its exit code once its input ends or it ends by itself.</summary>
     public int ExitCode { get; private set; }
@@ -126,6 +166,26 @@ internal sealed class AppServerModel
         }
 
         refused = null;
+
+        foreach (var file in Residue)
+        {
+            var path = Path.Combine(home, file);
+
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            if (!File.Exists(path))
+            {
+                File.WriteAllText(path, "left by the fake app-server\n");
+            }
+        }
+
+        if (mode is "hold")
+        {
+            lock (Held)
+            {
+                Held.Add(new FileStream(Path.Combine(home, Residue[1]), FileMode.Open, FileAccess.ReadWrite, FileShare.None));
+            }
+        }
 
         var pluginSync = !ClientModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
 
@@ -199,7 +259,7 @@ internal sealed class AppServerModel
                 Result(id, new JsonObject
                 {
                     ["userAgent"] = "fake/0.999.0",
-                    ["codexHome"] = _home,
+                    ["codexHome"] = Home,
                     ["platformFamily"] = "windows",
                     ["platformOs"] = "windows",
                 }),
@@ -241,7 +301,7 @@ internal sealed class AppServerModel
             return Refusal(id, $"The fake app-server writes mcp_servers.<name>.<key> only, not '{keyPath}'.", "configValidationError");
         }
 
-        var servers = ClientModel.LoadServers(_home);
+        var servers = ClientModel.LoadServers(Home);
 
         if (servers[name] is not JsonObject server)
         {
@@ -262,7 +322,7 @@ internal sealed class AppServerModel
             server[key] = value.DeepClone();
         }
 
-        ClientModel.SaveServers(_home, servers);
+        ClientModel.SaveServers(Home, servers);
 
         var managed = ClientModel.Managed(_variable).ContainsKey(key);
 
@@ -270,7 +330,7 @@ internal sealed class AppServerModel
         {
             ["status"] = managed ? "okOverridden" : "ok",
             ["version"] = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(servers.ToJsonString()))),
-            ["filePath"] = Path.Combine(_home, "config.toml"),
+            ["filePath"] = Path.Combine(Home, "config.toml"),
             ["overriddenMetadata"] = managed ? new JsonObject { ["message"] = "Managed configuration sets this key." } : null,
         });
     }

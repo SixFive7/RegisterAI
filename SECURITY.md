@@ -16,13 +16,27 @@ Fixes ship in a new release. Only the newest release receives them.
 ## What RegisterAI can change
 
 - A client's MCP entries, only through that client's own `mcp add` and `mcp remove`.
-- Three settings of a Codex entry at user scope, `default_tools_approval_mode`,
+- Three settings of a Codex entry, `default_tools_approval_mode`,
   `startup_timeout_sec` and `tool_timeout_sec`, only through `codex app-server`, and
   only those asked for or carried over from the caller's own old entry, and the approval.
   A register that does not say otherwise writes `default_tools_approval_mode = "approve"`
   where the entry has no approval mode, which lets Codex run the server's tools without
   asking; a mode the entry has stays, and `--tool-approval unset` writes none. A foreign
   entry taken over passes none of its settings on.
+- At project scope, the project's `.codex\config.toml`, which the app-server does not
+  write itself. RegisterAI copies it into a scratch Codex home,
+  `registerai-codex-<pid>-<12 hex>` in the user's temporary folder, has the app-server
+  write the settings into the copy, and puts the copy back over the project's file in one
+  step, only while that file is still byte for byte what was copied. The copy holds the
+  entry's command and the values of its variables, and lasts one conversation, about half
+  a second; the home is removed entry by entry right after it, without following a link
+  out of it, and a home that cannot be removed is named in the advice. Started there, the
+  app-server reads the project's file as its own configuration, and it started none of
+  the programs that file named while it wrote the settings: measured on 2026-12-21 at
+  codex-cli 0.179.0-alpha.5.1 with two servers and a `notify` program in it, each of
+  which writes a file when it starts. The project's file is shared with everyone in the
+  repository once it is committed, so an approval written there lets Codex run the
+  server's tools without asking for every person whose Codex trusts the project.
 - In the user's own Claude Code `settings.json`, the rule `mcp__<name>__*` in
   `permissions.allow`, which lets Claude Code run every tool of a server of that name
   without asking. `register` adds it where the file says nothing about the server,

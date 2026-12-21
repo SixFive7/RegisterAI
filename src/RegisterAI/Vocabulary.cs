@@ -104,6 +104,7 @@ internal static class Vocabulary
         ("codex-trust-project", "Codex reads a project's own configuration only in a project that has been trusted."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("codex-settings-not-set", "A Codex setting that was asked for, carried over from the entry it replaced, or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered."),
+        ("codex-copy-left", "The scratch Codex home in which the app-server wrote a project's settings into a copy of its config.toml could not be removed; it can hold the entry's command and the values of its variables."),
         ("path-missing", "The folder --path-folder names is not on the PATH a newly started program gets, or without it a bare command is found in no folder there."),
     ];
 

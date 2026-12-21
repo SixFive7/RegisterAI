@@ -3,6 +3,7 @@
 
 using System.Text;
 using System.Text.Json.Nodes;
+using RegisterAI.FakeClient;
 using RegisterAI.Tests.Harness;
 
 namespace RegisterAI.Tests;
@@ -505,7 +506,8 @@ internal sealed class EngineTests
 
     /// <summary>
     /// A Codex project register creates the project's home, writes there and never in the
-    /// user's home, and every call it makes carries the lever.
+    /// user's home, and every call it makes carries the lever, but the app-server's, which
+    /// runs in a scratch home of its own.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -522,14 +524,15 @@ internal sealed class EngineTests
         // A project with no home holds no entry and Codex refuses to be asked about one,
         // so the first call is the write.
         await Assert.That(first.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(AddListGet);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(AddListGet + " app-server get");
         await Assert.That(Directory.Exists(home)).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(bench.Variables["CODEX_HOME"]!, "fake-codex-servers.json"))).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(bench.Variables["CODEX_HOME"]!, ClientModel.CodexStateFile))).IsFalse();
 
         var replaced = await bench.RunAsync(With(register, "--replace"));
 
         await Assert.That(replaced.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(bench.Runner.Calls.All(call => call.Environment.GetValueOrDefault("CODEX_HOME") == home)).IsTrue();
+        await Assert.That(bench.Runner.Calls.Where(call => !call.Arguments.Contains("app-server")).All(call => call.Environment.GetValueOrDefault("CODEX_HOME") == home)).IsTrue();
+        await Assert.That(bench.Runner.Calls.Where(call => call.Arguments.Contains("app-server")).All(call => Path.GetDirectoryName(call.Environment["CODEX_HOME"]) == bench.Temp)).IsTrue();
         await Assert.That(bench.Runner.Calls.Any(call => call.Arguments.Contains("--scope"))).IsFalse();
         await Assert.That(first.Results[0].Advice.Select(advice => advice.Code)).IsEquivalentTo(["codex-new-thread", "codex-trust-project"]);
     }
@@ -573,7 +576,7 @@ internal sealed class EngineTests
         await Assert.That(refused.Results[0].Action).IsEqualTo(Change.RefusedForeign);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
 
-        File.Delete(Path.Combine(home, "fake-codex-servers.json"));
+        File.Delete(Path.Combine(home, ClientModel.CodexStateFile));
         bench.Runner.Calls.Clear();
 
         var nothing = await bench.RunAsync(unregister);

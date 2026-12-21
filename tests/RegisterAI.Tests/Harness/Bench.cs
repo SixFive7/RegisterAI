@@ -26,6 +26,12 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <summary>Whether every call throws, the way a runner fails when a client cannot be started.</summary>
     public bool Throws { get; set; }
 
+    /// <summary>
+    /// What a test does after a conversation's talk and before its app-server exits, with
+    /// the home it runs in: what another program could do meanwhile.
+    /// </summary>
+    public Action<string>? DuringTalk { get; set; }
+
     /// <summary>The verb of each call: add, remove, list, get or app-server.</summary>
     public List<string> Verbs => [.. Calls.Select(call => ClientModel.Overrides(call.Arguments).Command switch
     {
@@ -104,6 +110,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
             }
         }
 
+        DuringTalk?.Invoke(server.Home);
         server.EndOfInput();
 
         return new RunOutcome(server.ExitCode, server.Error.Trim(), false, null) { Printed = string.Empty };
@@ -187,6 +194,7 @@ internal sealed class Bench : IDisposable
         Clients = Directory.CreateDirectory(Scratch.In("clients")).FullName;
         Root = Directory.CreateDirectory(Scratch.In("apps", "Demo")).FullName;
         Project = Directory.CreateDirectory(Scratch.In("repo")).FullName;
+        Temp = Directory.CreateDirectory(Scratch.In("temp")).FullName;
         Server = Path.Combine(Root, "demo-mcp.exe");
         File.WriteAllText(Server, "a server");
         File.WriteAllText(Path.Combine(Clients, "claude.exe"), "the model answers for it");
@@ -221,6 +229,9 @@ internal sealed class Bench : IDisposable
     /// <summary>A project folder.</summary>
     public string Project { get; }
 
+    /// <summary>The temporary folder the engine makes a scratch Codex home in.</summary>
+    public string Temp { get; }
+
     /// <summary>The environment the engine and the clients see.</summary>
     public Dictionary<string, string?> Variables { get; }
 
@@ -249,6 +260,7 @@ internal sealed class Bench : IDisposable
         Clock = Clock,
         UserPath = UserPath,
         GitWorkTree = folder => GitWorkTree.Find(folder, Scratch.Folder),
+        Temp = Temp,
     };
 
     /// <summary>Claude Code's user configuration file.</summary>

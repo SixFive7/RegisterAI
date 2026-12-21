@@ -23,7 +23,8 @@ internal static class HelpText
             .Append("Claude Code has no command that approves a server or its tools, so RegisterAI adds one\n")
             .Append("rule to Claude Code's settings.json itself, and at project scope one answer to the\n")
             .Append("project's .claude\\settings.local.json, and leaves the rest of each file as it was.\n")
-            .Append("A Codex entry's settings are written through Codex's own app-server, and read back.\n")
+            .Append("A Codex entry's settings are written through Codex's own app-server, and read back;\n")
+            .Append("at project scope it writes into a copy of the project's config.toml, put back in one step.\n")
             .Append("It changes the user PATH only when asked to, with path add and path remove.\n");
 
         Section(text, "USAGE");

@@ -213,13 +213,14 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// At project scope this version writes no approval, by default or with the option, and
-    /// reports none missing. An approval the entry has stays while the entry is kept, and
-    /// one a rewrite drops is reported, unless the caller asked for it to go.
+    /// At project scope the approval is written as at user scope: by default where the
+    /// entry says nothing, over another word with <c>approve</c>, and taken out with
+    /// <c>unset</c>. A word a person wrote into the project's file stays, across a rewrite
+    /// as well, unless the caller asked for the approval to go.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AtProjectScopeNoDefaultIsWritten()
+    public async Task AtProjectScopeTheDefaultIsWrittenAsAtUserScope()
     {
         using var bench = Bench.Create("projectdefault");
         string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
@@ -228,42 +229,40 @@ internal sealed class CodexSettingsTests
         var again = (await bench.RunAsync(register)).Results[0];
 
         await Assert.That(added.Action).IsEqualTo(Change.Added);
+        await Assert.That(Values(added.After.Codex)).IsEqualTo("approve - -");
         await Assert.That(again.Action).IsEqualTo(Change.None);
-        await Assert.That(Values(again.After.Codex)).IsEqualTo("- - -");
-        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
+        await Assert.That(Values(again.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(bench.Runner.Verbs.Count(verb => verb is "app-server")).IsEqualTo(1);
         await Assert.That(added.Advice.Concat(again.Advice).Select(item => item.Code)).DoesNotContain(NotSet);
 
-        foreach (var mode in new[] { "approve", "unset" })
-        {
-            var asked = (await bench.RunAsync(With(register, "--tool-approval", mode))).Results[0];
+        var unset = (await bench.RunAsync(With(register, "--tool-approval", "unset"))).Results[0];
 
-            await Assert.That(asked.Action).IsEqualTo(Change.None);
-            await Assert.That(Values(asked.After.Codex)).IsEqualTo("- - -");
-            await Assert.That(asked.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-        }
+        await Assert.That(unset.Action).IsEqualTo(Change.Updated);
+        await Assert.That(Values(unset.After.Codex)).IsEqualTo("- - -");
 
-        // An approval a person wrote into the project's file.
+        // A word a person wrote into the project's file.
         var home = Path.Combine(bench.Project, ".codex");
-        Bench.SetCodexKeys(home, ("default_tools_approval_mode", "approve"));
+        Bench.SetCodexKeys(home, ("default_tools_approval_mode", "prompt"));
 
-        var kept = (await bench.RunAsync(With(register, "--tool-approval", "unset"))).Results[0];
+        var kept = (await bench.RunAsync(register)).Results[0];
 
         await Assert.That(kept.Action).IsEqualTo(Change.None);
-        await Assert.That(Values(kept.After.Codex)).IsEqualTo("approve - -");
-        await Assert.That(kept.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+        await Assert.That(Values(kept.After.Codex)).IsEqualTo("prompt - -");
 
-        var dropped = (await bench.RunAsync(With(register, "--replace"))).Results[0];
+        var carried = (await bench.RunAsync(With(register, "--replace"))).Results[0];
 
-        await Assert.That(Values(dropped.After.Codex)).IsEqualTo("- - -");
-        await Assert.That(dropped.Advice.Single(item => item.Code == NotSet).Text).Contains("default_tools_approval_mode asked approve, reads not set: writing the entry again dropped it");
+        await Assert.That(carried.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(Values(carried.After.Codex)).IsEqualTo("prompt - -");
+        await Assert.That(carried.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
-        Bench.SetCodexKeys(home, ("default_tools_approval_mode", "approve"));
+        var approved = (await bench.RunAsync(With(register, "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(Values(approved.After.Codex)).IsEqualTo("approve - -");
 
         var wanted = (await bench.RunAsync(With(register, "--replace", "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(Values(wanted.After.Codex)).IsEqualTo("- - -");
         await Assert.That(wanted.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
     }
 
     /// <summary>
@@ -461,11 +460,11 @@ internal sealed class CodexSettingsTests
 
         await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.ToolApproval).IsNull();
 
-        // At project scope the settings are read and this version writes none of them.
+        // At project scope the approval is written and read as at user scope.
         string[] project = ["--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
 
-        await Assert.That((await bench.RunAsync(["register", "--name", "demo", .. project])).Results[0].After.ToolApproval).IsNull();
-        await Assert.That((await bench.RunAsync(["status", "--name", "demo", .. project])).Results[0].Before.ToolApproval).IsNull();
+        await Assert.That((await bench.RunAsync(["register", "--name", "demo", .. project])).Results[0].After.ToolApproval).IsEqualTo("approve");
+        await Assert.That((await bench.RunAsync(["status", "--name", "demo", .. project])).Results[0].Before.ToolApproval).IsEqualTo("approve");
     }
 
     /// <summary>
@@ -781,12 +780,12 @@ internal sealed class CodexSettingsTests
 
     /// <summary>
     /// At project scope the settings are read and reported, and a setting a rewrite
-    /// dropped is reported and not written, because Codex's app-server would put its own
-    /// state files into the project's .codex folder.
+    /// dropped is written back, as at user scope, through an app-server that runs in a
+    /// scratch home and not in the project's .codex folder.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AtProjectScopeACarriedSettingIsReportedAndNotWritten()
+    public async Task AtProjectScopeACarriedSettingIsWrittenBack()
     {
         using var bench = Bench.Create("projectcarry");
         var home = Path.Combine(bench.Project, ".codex");
@@ -797,16 +796,16 @@ internal sealed class CodexSettingsTests
 
         var status = (await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
-        await Assert.That(Values(status.Before.Codex)).IsEqualTo("- - 700");
+        await Assert.That(Values(status.Before.Codex)).IsEqualTo("approve - 700");
 
         bench.Runner.Calls.Clear();
         var replaced = (await bench.RunAsync(With(register, "--replace"))).Results[0];
 
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
-        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("- - -");
-        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text)
-            .Contains("tool_timeout_sec asked 700, reads not set: writing the entry again dropped it, and RegisterAI writes Codex settings only at --scope user");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get remove add list get app-server get");
+        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve - 700");
+        await Assert.That(replaced.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+        await Assert.That(bench.Runner.Calls.Single(call => call.Arguments.Contains("app-server")).Environment["CODEX_HOME"]).DoesNotStartWith(home);
     }
 
     /// <summary>A dry run predicts the settings and the action, and starts no app-server.</summary>
@@ -994,7 +993,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(refusal(["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--codex-tool-timeout", "600", "--", "x.exe"])!)
             .Contains("--codex-tool-timeout sets a Codex setting, and --client names only Claude Code.");
         await Assert.That(refusal(["register", "--name", "demo", "--client", "all", "--scope", "project", "--project", project, "--codex-tool-timeout", "600", "--", "x.exe"])!)
-            .Contains("--codex-tool-timeout is for --scope user.");
+            .IsEqualTo("accepted");
 
         var request = Bench.Parse([.. codex, "--codex-tool-approval", "unset", "--codex-startup-timeout", "86400", "--codex-tool-timeout", "1", "--", "x.exe"]);
 

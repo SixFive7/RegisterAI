@@ -62,10 +62,6 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve"], "status");
         yield return () => (["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
 
-        // The project is the row's own scratch folder and both clients are executables no
-        // machine has, so not even a parser that let the row through could register
-        // anything anywhere.
-        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "project", "--project", RowScratch, "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600", "--", "x.exe"], "register");
         yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve"], "status");
         yield return () => (["unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600"], "unregister");
         yield return () => (["describe", "--name", "demo"], "describe");

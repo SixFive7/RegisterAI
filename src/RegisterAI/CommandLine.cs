@@ -191,10 +191,10 @@ internal static partial class CommandLine
         new("--project", "dir", "The folder for --scope project. Required with it; never guessed."),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
-        new(ApprovalWords.Option, "word", "approve: the client runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every client and scope. For Claude Code it is the rule mcp__<name>__* in the user's settings.json, and at --scope project also the server's name in enabledMcpjsonServers of the project's .claude\\settings.local.json, which unset leaves; this version sets nothing with it for Codex at --scope project.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
-        new("--codex-tool-approval", "mode", "Codex only, --scope user: exactly what the entry's default_tools_approval_mode has to be, one of auto, prompt, writes and approve, or unset to remove it. For Codex it goes before --tool-approval.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
-        new("--codex-startup-timeout", "seconds|unset", "Codex only, --scope user: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
-        new("--codex-tool-timeout", "seconds|unset", "Codex only, --scope user: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
+        new(ApprovalWords.Option, "word", "approve: the client runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every client and scope. For Claude Code it is the rule mcp__<name>__* in the user's settings.json, and at --scope project also the server's name in enabledMcpjsonServers of the project's .claude\\settings.local.json, which unset leaves. For Codex it is the entry's default_tools_approval_mode, at --scope project in the project's .codex\\config.toml.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
+        new("--codex-tool-approval", "mode", "Codex only: exactly what the entry's default_tools_approval_mode has to be, one of auto, prompt, writes and approve, or unset to remove it. For Codex it goes before --tool-approval.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
+        new("--codex-startup-timeout", "seconds|unset", "Codex only: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
+        new("--codex-tool-timeout", "seconds|unset", "Codex only: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
@@ -220,7 +220,7 @@ internal static partial class CommandLine
             Verb.Register,
             "register",
             Writes: true,
-            "Make the entry exist and name <command>. In Codex at --scope user its tools then run without asking, unless the entry or the call says otherwise. Safe to repeat.",
+            "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise, at --scope project once the client trusts the folder. Safe to repeat.",
             "--name <server> --client <id> --scope <scope> [options] -- <command> [args...]",
             ["--name", "--client", "--scope"],
             ["--project", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
@@ -673,19 +673,9 @@ internal static partial class CommandLine
             }
         }
 
-        if (CodexSetting.All.FirstOrDefault(setting => given.ContainsKey(setting.Option)) is { } codexOption)
+        if (CodexSetting.All.FirstOrDefault(setting => given.ContainsKey(setting.Option)) is { } codexOption && !clients.Contains(ClientId.Codex))
         {
-            if (!clients.Contains(ClientId.Codex))
-            {
-                return Usage(spec, $"{codexOption.Option} sets a Codex setting, and --client names only Claude Code. Add --client codex, or leave {codexOption.Option} out.");
-            }
-
-            // Codex's app-server keeps state files in the home it is started with, and at
-            // project scope that home is the project's own .codex folder.
-            if (scope is Scope.Project)
-            {
-                return Usage(spec, $"{codexOption.Option} is for --scope user. Codex's settings are written through 'codex app-server', which at --scope project would put Codex's own state files into the project's .codex folder.");
-            }
+            return Usage(spec, $"{codexOption.Option} sets a Codex setting, and --client names only Claude Code. Add --client codex, or leave {codexOption.Option} out.");
         }
 
         string? pathFolder = null;

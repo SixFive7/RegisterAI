@@ -61,8 +61,10 @@ internal sealed class RealClientTests
     /// on the real Codex in scratch homes, and starts no app-server when they already read
     /// as asked. No app-server it starts begins the plugin sync, whose git would run on
     /// after the app-server with the app-server's output in hand. At project scope it
-    /// writes no setting, and nothing but the configuration file is left in the project's
-    /// .codex folder.
+    /// approves the tools and writes a setting through an app-server in a scratch home, a
+    /// person's comment and key in the project's file stay, nothing but the configuration
+    /// file is left in the project's .codex folder, and no scratch home is left in the
+    /// temporary folder.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -111,10 +113,25 @@ internal sealed class RealClientTests
             .IsEqualTo(("status", "prompt - -", "-"));
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
 
-        await Assert.That(await run(["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", project, "--owned-root", root, "--client-exe", "codex=" + real.Codex, "--", server]))
-            .IsEqualTo(("added", "- - -", "add list get"));
+        string[] inProject(params string[] options) =>
+            ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", project, "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options, "--", server];
+
+        await Assert.That(await run(inProject()))
+            .IsEqualTo(("added", "approve - -", "add list get app-server get"));
+
+        var config = Path.Combine(project, ".codex", "config.toml");
+        const string Own = "# the team's own note\nmodel_reasoning_effort = \"high\"\n";
+
+        await File.WriteAllTextAsync(config, Own + await File.ReadAllTextAsync(config));
+
+        await Assert.That(await run(inProject("--codex-tool-timeout", "600")))
+            .IsEqualTo(("updated", "approve - 600", "list get app-server get"));
+        await Assert.That((await File.ReadAllTextAsync(config)).StartsWith(Own, StringComparison.Ordinal)).IsTrue();
+        await Assert.That(await run(inProject("--codex-tool-approval", "prompt")))
+            .IsEqualTo(("updated", "prompt - 600", "list get app-server get"));
         await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex"), "*", SearchOption.AllDirectories).Select(Path.GetFileName)))
             .IsEqualTo("config.toml");
+        await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-codex-*")).IsEmpty();
     }
 
     /// <summary>

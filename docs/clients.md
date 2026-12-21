@@ -58,7 +58,7 @@ Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, on Windows 11 x64.
 | `mcp get <name>` prints `startup_timeout_sec`, `tool_timeout_sec` and `default_tools_approval_mode` after the entry's `env` line, each only when it is set, so an argument holding a line break comes before them and RegisterAI reads each key only below that line | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
 | With `-c mcp_servers.<name>.enabled=true`, `mcp get` of a name with no entry exits 1 with `invalid transport`; without it, with `No MCP server named` | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
 | `mcp add` over an existing name writes the entry without its settings | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
-| The published executable sets, changes, carries over and clears the settings, starts no app-server when they read as asked, and leaves only `config.toml` in a project's `.codex` folder | `ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex` |
+| The published executable sets, changes, carries over and clears the settings, and starts no app-server when they read as asked. At project scope, since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, it approves the tools and writes a setting through a scratch home, keeps a person's comment and key in the project's file, and leaves only `config.toml` in the project's `.codex` folder and no scratch home in the temporary folder | `ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex` |
 
 These are not held by a test:
 
@@ -87,6 +87,29 @@ These are not held by a test:
   `disabled_tools` and the approval mode and no rule for one tool, and `mcp get --json`
   printed `disabled_tools` and neither of the other two. `mcp add` over the name left a
   table holding only `command`.
+- Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes, for the settings
+  at project scope:
+  - A user configuration holding only `[mcp_servers.demo]` with
+    `default_tools_approval_mode`, the entry's command being in the project's file, made
+    `mcp list`, `mcp get` and `exec` fail in a folder outside the project with
+    `invalid transport in mcp_servers.demo`, exit 1. So the approval of a project's server
+    cannot go into the user's file.
+  - A write whose `filePath` names any file but the home's own `config.toml` was refused
+    with `configLayerReadonly`, `Only writes to the user config are allowed`.
+  - Started with `CODEX_HOME` set to a scratch home holding a copy of a project's
+    `config.toml`, the app-server wrote the settings into the copy and kept its comments
+    and every other key, and the copy put back read as written in the trusted project.
+  - In a fresh home the app-server left 73 or 74 files, about 1 MB, in a tree four
+    folders deep: the `goals_1`, `logs_2`, `memories_1`, `queue_1` and `state_5`
+    databases with their `-shm` and `-wal` files, `installation_id`, a log under
+    `.sandbox` and the system skills under `skills\.system`. A conversation in a fresh home
+    took 0.69, 0.41, 0.40, 0.44 and 0.38 s with the executable warm, and 9.74 s at the
+    executable's first start.
+  - With two servers and a `notify` program in the copy, each a `cmd.exe` line that
+    writes a file when it runs, the app-server started none of them while it wrote two
+    settings, nor in the 5 s after it exited; the same line run directly wrote its file.
+  - In a home whose `config.toml` is not valid TOML, every write was answered with error
+    -32603, `failed to load configuration`, and nothing was written.
 - Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
   0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by

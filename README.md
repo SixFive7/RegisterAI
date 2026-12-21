@@ -4,7 +4,9 @@ RegisterAI adds a local MCP server to Claude Code and Codex from the command lin
 takes it out again. It is one small executable for Windows x64.
 
 It writes each entry through the client's own interface: `mcp add` and `mcp remove`, and
-three settings of a Codex entry through Codex's own app-server. Claude Code has no command
+three settings of a Codex entry through Codex's own app-server, which at project scope
+writes into a copy of the project's `.codex\config.toml` that RegisterAI then puts back in
+one step. Claude Code has no command
 that approves a server or its tools, so for that RegisterAI adds one line to your Claude
 Code `settings.json` itself, and at project scope one to the project's
 `.claude\settings.local.json`, and leaves the rest of each file as it was. After each
@@ -144,9 +146,8 @@ stays. Taking the line out does not keep Codex asking, because the next `registe
 it again: to be asked, set `prompt`, with `--codex-tool-approval prompt` or in
 `config.toml`. `--tool-approval` says the same for every client: `approve` approves, also
 over another mode, and `unset` takes an approval away and writes none in that run, so a
-caller that wants Codex to ask passes it on every call. Every `register` takes it; this version
-sets it for Codex at user scope and for Claude Code at both scopes, and changes nothing for
-Codex at project scope. Given both, `--codex-tool-approval` decides for Codex.
+caller that wants Codex to ask passes it on every call. Every `register` takes it, for
+every client and both scopes. Given both, `--codex-tool-approval` decides for Codex.
 
 In Claude Code, `register` approves the server's tools at both scopes with one rule,
 `mcp__<name>__*`, in the `permissions.allow` list of your own `settings.json`:
@@ -204,6 +205,20 @@ the new entry gets the approval too. A setting Codex does not take leaves the en
 the advice `codex-settings-not-set` names the setting, what it reads and why. When a kept
 entry's settings cannot be read, `register` writes no approval over them, and the advice
 says so.
+
+At project scope the settings go into the project's `.codex\config.toml`, a file everyone
+who works in the repository shares once it is committed: an approval written there holds
+for every person whose Codex trusts the project. Codex's app-server writes only the
+configuration of the home it is started in, and leaves files of its own there, about a
+megabyte of databases, logs and skills, so RegisterAI does not start it in the project.
+It makes a scratch Codex home in your temporary folder, copies the project's `config.toml`
+into it, has the app-server write the settings there, and puts the result back over the
+project's file in one step, only while that file is still what it copied. A file that
+changed meanwhile is copied and written again once; when it changed again, nothing is put
+back and `codex-settings-not-set` says so. The scratch home is removed right after,
+entry by entry. When something in it cannot be removed, the advice `codex-copy-left` names
+what is left, and whether the copy, which holds your entry's command and the values of
+its variables, is among it.
 
 A rule a person set for one tool in `config.toml`, and the list of disabled tools, are
 not among the settings RegisterAI reads: writing the entry again drops them, as
@@ -279,9 +294,9 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--project <dir>` | status, register, unregister | The folder for `--scope project`: a full path to a folder that exists. It is never guessed. |
 | `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
 | `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
-| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope; this version sets it for Codex at `--scope user` and for Claude Code at both scopes, as the rule `mcp__<name>__*` in your `settings.json` and at project scope also the answer yes in the project's `.claude\settings.local.json`, which `unset` leaves. |
-| `--codex-tool-approval <mode>` | register | Codex only, at `--scope user`: exactly what the entry's `default_tools_approval_mode` has to be, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. For Codex it goes before `--tool-approval`. |
-| `--codex-startup-timeout <seconds\|unset>` | register | Codex only, at `--scope user`: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
+| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope: for Codex as the entry's `default_tools_approval_mode`, and for Claude Code as the rule `mcp__<name>__*` in your `settings.json` and at project scope also the answer yes in the project's `.claude\settings.local.json`, which `unset` leaves. |
+| `--codex-tool-approval <mode>` | register | Codex only: exactly what the entry's `default_tools_approval_mode` has to be, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. For Codex it goes before `--tool-approval`. |
+| `--codex-startup-timeout <seconds\|unset>` | register | Codex only: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
 | `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
@@ -303,9 +318,10 @@ takes.
 | Codex | project | the same with `CODEX_HOME` set to `<project>\.codex` | `codex mcp list --json`, with the same variable |
 
 The settings of a Codex entry are written with `codex -c features.plugins=false
-app-server` and read with `codex -c mcp_servers.<name>.enabled=true mcp get <name>`, at
-user scope only: at project scope the app-server would put its own state files into the
-project's `.codex` folder.
+app-server` and read with `codex -c mcp_servers.<name>.enabled=true mcp get <name>`. At
+project scope the read runs with `CODEX_HOME` set to `<project>\.codex`, and the
+app-server with `CODEX_HOME` set to a scratch home in your temporary folder that holds a
+copy of the project's `config.toml`, as [register](#register) describes.
 
 Claude Code keeps its user entries in `.config.json` in its configuration folder
 (`%CLAUDE_CONFIG_DIR%`, else `%USERPROFILE%\.claude`) when that file exists, and
@@ -414,9 +430,9 @@ word is the client's own: Codex's `prompt`, `writes` or `auto`, or Claude Code's
 `deny` when a rule of that kind in your `settings.json` covers the server. For Claude Code
 it is read from that file, and at project scope it is `approve` only when the project's
 `.claude\settings.local.json`, or your `settings.json`, also answers yes about the server
-itself, and `deny` when either names it in `disabledMcpjsonServers`. It is null where
-this version does not set it, which is for Codex at project scope, and where it is not
-known. They carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
+itself, and `deny` when either names it in `disabledMcpjsonServers`. It is null for an
+entry that is not yours, where there is no entry, for `unregister`, after a write that
+failed, and where it could not be read. They carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
 `toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
 `error`, which says why they could not be read. `codex` is null for Claude Code, for an
 entry that is not yours, where there is no entry, for `unregister`, and after a write
@@ -434,6 +450,7 @@ Each result's `advice` lists what a person still has to do:
 | `codex-trust-project` | After writing a Codex project entry: Codex reads it only in a project it trusts. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over from your old entry or written by default does not read back as asked, or a kept entry's settings could not be read, so no approval was written. It names each setting, what it reads and why. The entry stays registered and the exit code does not change. |
+| `codex-copy-left` | The scratch Codex home in which the app-server wrote a project's settings into a copy of its `config.toml` could not be removed. It names what is left and whether the copy, which holds the entry's command and the values of its variables, is still there. |
 | `path-missing` | An entry names a bare command and the folder it needs is not on the PATH a new program gets. With `--path-folder`, the advice carries the `registerai path add` line for it. |
 
 ## Exit codes
@@ -471,9 +488,16 @@ RegisterAI changes these, and nothing else:
   `.claude` folder are made when they are missing. The file is in the project folder, so
   the answer holds for everyone who starts Claude Code in that folder, and committed it
   reaches everyone who clones the repository.
-- **The settings of a Codex entry**, at user scope, only through `codex app-server`, and
-  only those you ask for, those your own old entry had, and the approval of its tools
-  where the entry has none.
+- **The settings of a Codex entry**, only through `codex app-server`, and only those you
+  ask for, those your own old entry had, and the approval of its tools where the entry
+  has none. At project scope the app-server writes them into a copy of the project's
+  `.codex\config.toml`, and RegisterAI puts the copy back over the project's file in one
+  step, only while that file is still what it copied. Every other byte the app-server
+  leaves as it was. That file is shared with everyone in the repository once it is
+  committed, and so is the approval in it.
+- **A scratch Codex home in your temporary folder**, `registerai-codex-<pid>-<hex>`, made
+  for one app-server conversation at project scope and removed right after it, entry by
+  entry and without following a link out of it.
 - **The user PATH**, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
   `path remove`.
 - **A project's `.codex` folder.** Codex refuses a configuration folder that does not
@@ -487,7 +511,8 @@ It never:
 
 - edits a client's configuration file itself, apart from that rule in Claude Code's
   `settings.json` and that answer in a project's `settings.local.json`, which no Claude
-  Code command writes;
+  Code command writes, and the copy of a Codex project's `config.toml` that Codex's own
+  app-server wrote, which it puts in place of the project's file;
 - changes an entry that is not yours, unless you pass `register --take-over`;
 - changes the PATH as a side effect of another command, or touches the machine PATH,
   which it only reads;

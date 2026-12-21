@@ -67,8 +67,12 @@ internal static class ClientModel
     /// <summary>How long a <c>|</c> in a rule's bytes waits after sending what came before it, so that a reader gets the bytes in more than one read.</summary>
     public static TimeSpan BytesPause { get; } = TimeSpan.FromMilliseconds(400);
 
-    /// <summary>The file the Codex model keeps its servers in, inside the home.</summary>
-    public const string CodexStateFile = "fake-codex-servers.json";
+    /// <summary>
+    /// The file the Codex model keeps its servers in, inside the home: config.toml, where
+    /// the real Codex keeps them, so that a copy of it carries them to another home as the
+    /// real file does. The model writes JSON into it.
+    /// </summary>
+    public const string CodexStateFile = "config.toml";
 
     /// <summary>The keys of a server's settings, in the order <c>codex mcp get</c> prints them.</summary>
     public static IReadOnlyList<string> SettingKeys { get; } = ["startup_timeout_sec", "tool_timeout_sec", "default_tools_approval_mode"];

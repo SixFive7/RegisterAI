@@ -234,8 +234,8 @@ its key alone, and `unset` removes the key; the approval has a default, below.
 runs the real Codex through them.
 
 - **Written through Codex's own interface.** Codex has no `mcp` command for these keys,
-  and RegisterAI never edits `config.toml`, so it writes them the way Codex's own apps
-  do: `config/value/write` requests to `codex app-server` over its standard input and
+  and RegisterAI makes no edit of its own in `config.toml`, so it writes them the way
+  Codex's own apps do: `config/value/write` requests to `codex app-server` over its standard input and
   output. Each request is answered before the next is sent, and every answer arrives
   before the input ends, because the app-server stops taking requests when its input
   ends. All of a run's writes go to one app-server. A write of `startup_timeout_sec`
@@ -273,10 +273,9 @@ runs the real Codex through them.
   other word for the reason above, and writes no default in that run. An entry without the
   line looks the same as one that never had it, so a caller that wants Codex to ask passes
   `unset` on every call. Every register takes the option, for any client and either scope,
-  so a caller can hand the same option to every call; this version sets it for Claude Code
-  at both scopes, as [Claude Code's approval](#claude-codes-approval) says, and changes
-  nothing with it for Codex at project scope. `--codex-tool-approval` says exactly what the
-  Codex entry holds, and goes before `--tool-approval`.
+  so a caller can hand the same option to every call; for Claude Code it works as
+  [Claude Code's approval](#claude-codes-approval) says. `--codex-tool-approval` says
+  exactly what the Codex entry holds, and goes before `--tool-approval`.
 - **Carried over from the caller's own entry.** `codex mcp add` writes a fresh table, so
   a rewrite of the caller's own entry writes back every setting the old one had that the
   caller did not name. A foreign entry taken over passes nothing on, because its settings
@@ -289,11 +288,31 @@ runs the real Codex through them.
   rewrite the entry's approval holds for that tool as well. A register writes the entry
   again only when its command changed or `--replace` is given, so an entry that names the
   caller's command keeps them.
-- **User scope only.** At `--scope project` the Codex options are a usage error and no
-  approval is written, because the app-server keeps state files in the home it runs with,
-  and at project scope that home is the project's own `.codex` folder. A setting carried
-  over at project scope is reported and not written, unless `--tool-approval unset` asked
-  for that approval to go.
+- **At project scope through a copy.** The app-server writes only the configuration of
+  the home it is started with and refuses a write to any other file with
+  `configLayerReadonly`, and it leaves files of its own in that home: 73 or 74 files and
+  about 1 MB in a fresh one, its databases with their `-shm` and `-wal` files, an
+  installation id, a sandbox log and the system skills, measured at codex-cli
+  0.179.0-alpha.5.1. So at `--scope project` it is never started in the project.
+  RegisterAI makes a scratch home, `registerai-codex-<pid>-<12 hex>` in the user's
+  temporary folder, writes a copy of the project's `.codex\config.toml` into it, and starts
+  the app-server in it with `CODEX_HOME` set to it. The app-server writes the settings into
+  the copy as into its own file, and keeps its comments and every other key. When the
+  copy changed, RegisterAI puts it back over the project's file in one step, as every
+  settings file is written: a temporary file beside it renamed over it, through a link
+  when the file is one, and read back. It does so only while the project's file is still,
+  byte for byte, what was copied. A file that changed meanwhile is copied and written
+  again once, in a fresh home; when it changed again, nothing is put back and
+  `codex-settings-not-set` names each setting with why. The scratch home is removed right
+  after each conversation, entry by entry, a read-only file included, and a link in it is
+  unlinked without being followed; what cannot be removed gets the advice
+  `codex-copy-left`, because the copy holds the entry's command and the values of its
+  variables. The read back runs with `CODEX_HOME` set to the project's `.codex` folder,
+  as every read at that scope does. A fresh home takes 0.4 to 0.7 s per conversation once
+  the executable is warm, so no home is kept between runs, and RegisterAI keeps no files
+  of its own. The project's `config.toml` is shared with everyone in the repository once
+  it is committed, and an approval in it holds for every person whose Codex trusts the
+  project, as the entry itself does.
 - **A setting that does not take is reported, not failed.** The entry is added, kept or
   replaced as the table above says, and the action and the exit code are the entry's. A
   setting that does not read back as asked gets the advice `codex-settings-not-set`,
@@ -426,6 +445,7 @@ hold the edit and the write.
 | `codex-trust-project` | After writing a Codex project entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or a kept entry's settings could not be read, so no approval was written; it names each one, what it reads and why. |
+| `codex-copy-left` | The scratch Codex home in which the app-server wrote a project's settings into a copy of its `config.toml` could not be removed; it names what is left and whether the copy, which holds the entry's command and the values of its variables, is among it. |
 | `path-missing` | An entry names a bare command, and the folder `--path-folder` names is not on the new-program PATH; its `command` is `registerai path add` for that folder. Without `--path-folder`, the bare command is found in no folder there, and `command` is null because no folder is known. |
 
 ## The user PATH

@@ -15,9 +15,10 @@ internal static class Tool
     public static TimeSpan Budget { get; } = TimeSpan.FromSeconds(90);
 
     /// <summary>
-    /// The variables every run gets: the client configuration folders and the profile
-    /// variables point into the scratch folder, so neither the tool nor a client it
-    /// starts can reach a real configuration through them.
+    /// The variables every run gets: the client configuration folders, the profile
+    /// variables and the temporary folder point into the scratch folder, so neither the
+    /// tool nor a client it starts can reach a real configuration through them, and a
+    /// scratch Codex home the tool makes is made there too.
     /// </summary>
     /// <param name="scratch">The test's scratch folder.</param>
     /// <returns>The variables.</returns>
@@ -28,6 +29,7 @@ internal static class Tool
         var profile = Directory.CreateDirectory(scratch.In("profile")).FullName;
         var claude = Directory.CreateDirectory(scratch.In("profile", ".claude")).FullName;
         var codex = Directory.CreateDirectory(scratch.In("profile", ".codex")).FullName;
+        var temp = Directory.CreateDirectory(scratch.In("profile", "AppData", "Local", "Temp")).FullName;
 
         return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -35,6 +37,8 @@ internal static class Tool
             ["CODEX_HOME"] = codex,
             ["USERPROFILE"] = profile,
             ["HOME"] = profile,
+            ["TEMP"] = temp,
+            ["TMP"] = temp,
             ["DISABLE_AUTOUPDATER"] = "1",
         };
     }
