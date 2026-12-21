@@ -311,7 +311,7 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
 | `--dry-run` | register, unregister, path add, path remove | Decide and report, and change nothing. |
-| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite that removes an entry and adds it again only while twice that is left, or three times that when it writes a Codex entry's settings back. Codex's write of your own entry in place is one write. |
+| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite that removes an entry and adds it again only while twice that is left, or three times that when it then writes settings of a Codex entry, the old entry's or those the call names. Codex's write of your own entry in place is one write. |
 | `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. A batch file is refused: name the program it runs. A file that is not a Windows program is not started, and the client's commands fail with that reason. Repeatable. |
 | `--path-folder <dir>` | status, register | The folder a bare command lives in. When it is not on the PATH a new program gets, the advice carries the `registerai path add` line for it. |
 
@@ -554,8 +554,8 @@ ran them yourself.
 - `--timeout` bounds the whole run; the default is 30 seconds. A write that would start
   with less than 3 seconds left, or a rewrite that removes the entry and adds it again
   with less than 6, is not started, fails with exit code 1, and says how much was left.
-  Such a rewrite of a Codex entry with settings to write back needs 9, and an entry
-  RegisterAI approved by default has one.
+  Such a rewrite of a Codex entry that then writes settings, the old entry's or those
+  the call names, needs 9, and an entry RegisterAI approved by default has one.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
 - In Claude Code and in Codex, at both scopes, `register` approves the server's tools

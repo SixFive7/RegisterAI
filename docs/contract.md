@@ -199,15 +199,20 @@ place, and needs what one write needs. A rewrite that removes the entry and adds
 Claude Code's and Codex's where the app-server did not take the entry in place, is a
 remove and an add, and twice that has to be left before the remove, what one needs for
 each: 6 s, or all of a `--timeout` of 6 s or less, which the reads before the remove leave
-short. Where it removes your own Codex entry, at either scope, and that entry has settings
-the call leaves alone, it is three: `codex mcp add` writes no settings, so the
-conversation after it writes them back. Three times that has to be left, 9 s, which the
-reads leave short at a `--timeout` of 9 s or less. The approval RegisterAI writes by
-default is such a setting, unless the call passes `--tool-approval`. Time an app-server
-spent on a write it did not take counts, so the remove can then be refused, and the entry
-stays as it was. Once the remove has run, the add and that conversation start with
-whatever is left, also with less than they need, because refusing them would lose the
-entry or its settings. Only a budget already spent keeps one from starting. What the
+short. Where it removes a Codex entry, at either scope, it is three when the conversation
+after the add writes settings: `codex mcp add` writes none, so that conversation writes
+back each setting your own old entry had that the call leaves alone, and writes each
+setting the call names. Three times that has to be left, 9 s, which the reads leave short
+at a `--timeout` of 9 s or less. The approval is such a setting where the old entry has
+one, the one RegisterAI wrote by default among them, and where the call asks for one:
+with a word of `--codex-tool-approval`, or with `--tool-approval approve` where that
+option is not given. A setting the call takes away is not, because the new entry is
+without it, and neither is the approval a new entry gets by default where the old entry
+had none or was taken over. Time an app-server spent on a write it did not take counts,
+so the remove can then be refused, and the entry stays as it was.
+Once the remove has run, the add and that conversation start with whatever is left, also
+with less than they need, because refusing them would lose the entry, its settings or
+those the call asked for. Only a budget already spent keeps one from starting. What the
 result then says differs by client. Claude Code's entries are read from its file, so the
 entry reads absent. For Codex the read afterwards, `codex mcp list`, is a command and is
 not started either, so the entry reads `unreadable`. When the add ran and only the
@@ -226,8 +231,9 @@ whatever is left, also with nothing, because a later status reads the entry abse
 later call would take them out. At Codex's project scope the copy is put back with the time left after the
 conversation, which was started with what it needs. The 3 s are above every whole write
 measured on an idle machine and below what one took on a busy one; see
-[the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests` holds
-both sides of each limit, with a clock that stands still.
+[the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests`,
+`CodexRewriteTests` and `CodexProjectSettingsTests` hold both sides of each limit, with a
+clock that stands still.
 
 ## Confirming a write
 

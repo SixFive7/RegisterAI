@@ -365,13 +365,13 @@ internal static partial class Engine
                 return Settled(result, Holding(result.After, current.Error is null ? current.With(changes) : current), updated: true, [], notes);
             }
 
-            // Once the old entry is gone, so are the settings this talk writes back, so it
-            // starts with whatever is left, as the add does.
-            var carries = result.Action is Change.Replaced && Carried(result.Before).Count > 0;
+            // Once the old entry is gone, this talk writes the settings it had and those the
+            // call names with whatever is left, as the add does.
+            var whateverIsLeft = result.Action is Change.Replaced && AfterTheRemove(result.Before) is not null;
             List<CodexAppServer.Edit> edits = [.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key].Value))];
             var talked = request.Scope is Scope.Project
-                ? await TalkInProjectAsync(edits, carries).ConfigureAwait(false)
-                : await TalkAsync(edits, carries).ConfigureAwait(false);
+                ? await TalkInProjectAsync(edits, whateverIsLeft).ConfigureAwait(false)
+                : await TalkAsync(edits, whateverIsLeft).ConfigureAwait(false);
             var read = await GetSettingsAsync().ConfigureAwait(false);
             var missing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Error is not null || !setting.Same(read[setting], wish.Value)))
@@ -463,6 +463,38 @@ internal static partial class Engine
             }
 
             return carried;
+        }
+
+        /// <summary>
+        /// What the conversation after the add of a rewrite that removed the Codex entry
+        /// writes, as the words of a refusal, or null when it writes nothing that counts: the
+        /// settings of the caller's own old entry that are carried, and the settings the call
+        /// names, the approval <c>--tool-approval approve</c> asks for among them where
+        /// <c>--codex-tool-approval</c> does not take its place.
+        /// <c>codex mcp add</c> writes none of them, so such a conversation starts with
+        /// whatever is left, and its time is reserved before the remove. A setting the call
+        /// takes away is not there after the add, so nothing writes it, and the approval a
+        /// new entry gets by default counts only where the old entry had it, as a carried
+        /// one. A rewrite in place removed nothing.
+        /// </summary>
+        /// <param name="before">The entry as it was before the write, with its settings.</param>
+        /// <returns>The words, or null.</returns>
+        private string? AfterTheRemove(EntryView before)
+        {
+            if (_inPlace || client is not ClientId.Codex)
+            {
+                return null;
+            }
+
+            if (Carried(before).Count > 0)
+            {
+                return "writing back its settings";
+            }
+
+            return request.CodexAsked.Values.Any(value => value is not null)
+                || (request.ToolApproval is ApprovalWords.Approve && !request.CodexAsked.ContainsKey(CodexSetting.Approval.Key))
+                ? "writing the settings asked for"
+                : null;
         }
 
         /// <summary>
@@ -848,10 +880,11 @@ internal static partial class Engine
 
         /// <summary>
         /// Writes settings through one conversation with <c>codex app-server</c>, within what
-        /// is left of the budget: with what a write needs left, or, when it writes back what
-        /// a rewrite removed, with whatever is left. It runs in the user's Codex home, or with
-        /// <paramref name="home"/> in that home, where it is started and which it takes for
-        /// its own. With <paramref name="entry"/> it writes the entry again in place first.
+        /// is left of the budget: with what a write needs left, or, when it writes settings
+        /// after a rewrite removed the entry, with whatever is left. It runs in the user's
+        /// Codex home, or with <paramref name="home"/> in that home, where it is started and
+        /// which it takes for its own. With <paramref name="entry"/> it writes the entry again
+        /// in place first.
         /// </summary>
         private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, string? home = null, CodexAppServer.Entry? entry = null)
         {
@@ -1004,12 +1037,13 @@ internal static partial class Engine
         private async Task<ClientResult> WriteAsync(EntryView before, Change change, string manual)
         {
             // A rewrite is two commands, and three when the conversation after the add writes
-            // back settings of the old entry, and is started only with what one needs left
-            // for each. Once the old entry is gone the new one is written with whatever is
-            // left, because without it there is no entry at all, and so are those settings.
-            var carries = change is Change.Replaced && Carried(before).Count > 0;
+            // settings, the old entry's or those the call names, of which the add writes none.
+            // It is started only with what one needs left for each. Once the old entry is gone
+            // the new one is written with whatever is left, because without it there is no
+            // entry at all, and so are those settings.
+            var alsoWrites = change is Change.Replaced ? AfterTheRemove(before) : null;
             var left = Left;
-            var needed = Needed(change is Change.Replaced ? (carries ? 3 : 2) : 1);
+            var needed = Needed(change is Change.Replaced ? (alsoWrites is null ? 2 : 3) : 1);
 
             if (left < needed)
             {
@@ -1017,7 +1051,7 @@ internal static partial class Engine
                 {
                     Change.Added => "writing the entry",
                     Change.Removed => "removing the entry",
-                    _ when carries => "removing the entry, writing it again and writing back its settings",
+                    _ when alsoWrites is not null => "removing the entry, writing it again and " + alsoWrites,
                     _ => "removing the entry and writing it again",
                 };
 

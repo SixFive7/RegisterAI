@@ -367,6 +367,105 @@ internal sealed class CodexRewriteTests
     }
 
     /// <summary>
+    /// Once a rewrite has removed the entry, a setting the call names is gone with it, as
+    /// one the old entry had is, because <c>codex mcp add</c> writes none of them: the
+    /// conversation after the add that writes it starts with whatever is left. That holds
+    /// at both scopes, for an entry taken over, which passes nothing on, and for the
+    /// approval <c>--tool-approval approve</c> asks for. Before the remove such a rewrite
+    /// needs what a write needs for each of its three commands. A setting the call takes
+    /// away is not there after the add, so nothing writes it, also an approval
+    /// <c>--codex-tool-approval unset</c> takes away where <c>--tool-approval approve</c>
+    /// asks for one, and the approval a new entry gets by default is not counted for an old
+    /// entry that had none: such a rewrite needs what a write needs for two.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ASettingTheCallNamesIsWrittenAfterTheRemoveWithWhateverIsLeft()
+    {
+        static async Task<(EngineResult Run, string Verbs, JsonObject? Entry)> run(string scope, string[] options, string verb, double seconds, bool foreign = false)
+        {
+            var clock = new StoppedClock();
+            using var bench = Bench.Create("codexnamedtime");
+            var home = Home(bench, scope);
+
+            bench.WriteCodexEntry(home, foreign ? Path.Combine(bench.Profile, "elsewhere", "other-mcp.exe") : bench.Server);
+            bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
+            bench.Clock = clock;
+            Spend(bench, clock, verb, seconds);
+
+            var result = await bench.RunAsync(Register(bench, scope, options));
+
+            return (result, Sequence(bench.Runner.Verbs), ClientModel.LoadServers(home)["demo"]?.AsObject());
+        }
+
+        const string Again = "list get app-server remove add list get app-server get";
+        string[] named = ["--replace", "--codex-tool-timeout", "700"];
+
+        // The add left less than a write needs, and the setting asked for is written all the same.
+        var (late, talked, entry) = await run("user", named, "add", 30 - 2.99);
+
+        await Assert.That(talked).IsEqualTo(Again);
+        await Assert.That(late.Results[0].Action).IsEqualTo(Change.Replaced);
+        await Assert.That(late.ExitCode).IsEqualTo(0);
+        await Assert.That(entry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
+        await Assert.That(late.Results[0].Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        var (project, inProject, projectEntry) = await run("project", named, "add", 30 - 2.99);
+
+        await Assert.That(inProject).IsEqualTo(Again);
+        await Assert.That(project.Results[0].Action).IsEqualTo(Change.Replaced);
+        await Assert.That(projectEntry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
+
+        var (taken, takenOver, takenEntry) = await run("user", ["--take-over", "--codex-tool-timeout", "700"], "add", 30 - 2.99, foreign: true);
+
+        await Assert.That(takenOver).IsEqualTo("list remove add list get app-server get");
+        await Assert.That(taken.Results[0].Action).IsEqualTo(Change.Replaced);
+        await Assert.That(takenEntry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
+
+        var (approved, approving, approvedEntry) = await run("user", ["--replace", "--tool-approval", "approve"], "add", 30 - 2.99);
+
+        await Assert.That(approving).IsEqualTo(Again);
+        await Assert.That(approved.Results[0].Action).IsEqualTo(Change.Replaced);
+        await Assert.That(approvedEntry!["default_tools_approval_mode"]?.ToJsonString()).IsEqualTo("\"approve\"");
+
+        // Before the remove, three commands: the remove, the add and the conversation. The
+        // conversation that did not write the entry in place came before and spent nothing.
+        var (enough, all, _) = await run("user", named, "list", 30 - 9);
+
+        await Assert.That(all).IsEqualTo(Again);
+        await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Replaced);
+
+        var (tooLittle, read, still) = await run("user", named, "list", 30 - 8.99);
+
+        await Assert.That(read).IsEqualTo("list get app-server");
+        await Assert.That(tooLittle.Results[0].Action).IsEqualTo(Change.Failed);
+        await Assert.That(tooLittle.ExitCode).IsEqualTo(1);
+        await Assert.That(still!.ContainsKey("tool_timeout_sec")).IsFalse();
+        await Assert.That(tooLittle.Results[0].Error).EndsWith(
+            "codex.exe was not started: removing the entry, writing it again and writing the settings asked for needs 9 s, and 8.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
+
+        // A setting taken away is written by nothing after the add, and the approval an
+        // entry that had none gets by default is not counted: two commands.
+        string[] unset = ["--replace", "--codex-tool-timeout", "unset"];
+        var (two, both, _) = await run("user", unset, "list", 30 - 6);
+
+        await Assert.That(both).IsEqualTo(Again);
+        await Assert.That(two.Results[0].Action).IsEqualTo(Change.Replaced);
+
+        var (tooLittleForTwo, refusedRead, _) = await run("user", unset, "list", 30 - 5.99);
+
+        await Assert.That(refusedRead).IsEqualTo("list get app-server");
+        await Assert.That(tooLittleForTwo.Results[0].Error).EndsWith(
+            "codex.exe was not started: removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
+
+        // For Codex the Codex option wins, so nothing is written after the add.
+        var (overruled, overruling, _) = await run("user", ["--replace", "--tool-approval", "approve", "--codex-tool-approval", "unset"], "list", 30 - 6);
+
+        await Assert.That(overruling).IsEqualTo("list get app-server remove add list get");
+        await Assert.That(overruled.Results[0].Action).IsEqualTo(Change.Replaced);
+    }
+
+    /// <summary>
     /// Time that runs out after the entry was written in place loses nothing of it: the
     /// setting asked for is then not written, which the advice says, and every key the
     /// person set stays.

@@ -117,18 +117,19 @@ lines in this file.
   Or half of `--timeout` when that is less, and a rewrite that removes an entry and adds
   it again needs that for each of its two commands before the first: 6 seconds, or all of
   a `--timeout` of 6 or less, which the reads before it leave short. A rewrite of a Codex
-  entry whose settings it writes back, the approval RegisterAI writes by default among
-  them, needs it for three, at either scope: 9 seconds, which the reads leave short at a
-  `--timeout` of 9 or less. Codex's rewrite of the caller's own entry in place is one
-  write. A write cut off by the budget can leave the client's lock behind: a Claude Code
-  add ended in the middle left `.claude.json.lock` in 3 of 13 tries, and the next add
+  entry that writes settings after the add needs it for three, at either scope: 9 seconds,
+  which the reads leave short at a `--timeout` of 9 or less. Those are the settings the
+  old entry had, the approval RegisterAI writes by default among them, and those the call
+  names, because the add writes none. Codex's rewrite of the caller's own entry in place
+  is one write. A write cut off by the budget can leave the client's lock behind: a Claude
+  Code add ended in the middle left `.claude.json.lock` in 3 of 13 tries, and the next add
   took 10 to 13 seconds. A write that is not started fails with exit code 1 and changes
   nothing, it stands in `ran` without an exit code, and its error says how much was left
   and how much is needed. The conversation that writes Codex settings follows the same
   rule and says so in `codex-settings-not-set`, also for the approval a new Codex entry
-  gets by default: the entry is added all the same, and its `toolApproval` reads `none`.
-  A read still starts while anything is left, and once a rewrite has removed the old
-  entry, the new one and the settings it writes back are written with whatever is left.
+  gets by default: the entry is added all the same, and its `toolApproval` reads `none`. A
+  read still starts while anything is left, and once a rewrite has removed the old entry,
+  the new one and those settings are written with whatever is left.
 
 - 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
   cmd.exe reads a batch file's arguments a second time. Measured once per case on
