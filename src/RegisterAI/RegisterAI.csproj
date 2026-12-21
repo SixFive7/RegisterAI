@@ -36,9 +36,10 @@
          without them a failure reads as a resource key and not a sentence. -->
     <StackTraceSupport>true</StackTraceSupport>
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
-    <!-- The one P/Invoke, the environment broadcast after a PATH write, is
-         generated at compile time by LibraryImport, whose marshalling code
-         needs this. -->
+    <!-- The P/Invokes, the environment broadcast after a PATH write and the
+         start of a client in its job, are generated at compile time by
+         LibraryImport, whose marshalling code needs this, and the start passes
+         its structures by pointer. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

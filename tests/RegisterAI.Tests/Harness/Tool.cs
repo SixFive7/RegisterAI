@@ -46,6 +46,13 @@ internal static class Tool
     public static Task<ChildResult> RunAsync(IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
         Child.RunAsync(Published.Require(), arguments, Budget, environment: environment);
 
+    /// <summary>Starts the published executable and returns while it runs.</summary>
+    /// <param name="environment">The variables, from <see cref="Sandbox"/>.</param>
+    /// <param name="arguments">The command line.</param>
+    /// <returns>The running tool.</returns>
+    public static RunningChild Start(IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
+        Child.Start(Published.Require(), arguments, environment: environment);
+
     /// <summary>
     /// Reads stdout as exactly one JSON document: UTF-8 with no byte order mark, LF
     /// line ends, one trailing line feed, and nothing before or after it.

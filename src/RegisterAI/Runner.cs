@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.ComponentModel;
-using System.Diagnostics;
-
 namespace RegisterAI;
 
 /// <summary>What one client invocation did.</summary>
@@ -39,9 +36,8 @@ internal interface IRunner
 }
 
 /// <summary>
-/// The real runner: the client is started directly and never through a shell, so a
-/// path with a space, an ampersand or a percent sign reaches it as one argument and
-/// unchanged.
+/// The real runner: a <see cref="ClientProcess"/> whose input is ended at once and whose
+/// output is read to its end.
 /// </summary>
 internal sealed class ProcessRunner : IRunner
 {
@@ -53,101 +49,34 @@ internal sealed class ProcessRunner : IRunner
         IReadOnlyDictionary<string, string> environment,
         TimeSpan budget)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(environment);
+        using var client = ClientProcess.Start(executable, arguments, workingDirectory, environment, out var failure);
 
-        var start = new ProcessStartInfo(executable)
+        if (client is null)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-
-            // Without these a non-ASCII path in the client's answer is decoded with
-            // the console code page and reads as somebody else's path.
-            StandardOutputEncoding = Terminal.Utf8,
-            StandardErrorEncoding = Terminal.Utf8,
-            WorkingDirectory = workingDirectory,
-        };
-
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        foreach (var (name, value) in environment)
-        {
-            start.Environment[name] = value;
-        }
-
-        using var process = new Process { StartInfo = start };
-
-        try
-        {
-            _ = process.Start();
-        }
-        catch (Exception failure) when (failure is Win32Exception or InvalidOperationException)
-        {
-            return new RunOutcome(null, string.Empty, false, failure.Message);
+            return new RunOutcome(null, string.Empty, false, failure);
         }
 
         // A client that asks a question gets end of input at once.
-        process.StandardInput.Close();
+        client.Input.Close();
 
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        var timedOut = false;
+        var output = client.Output.ReadToEndAsync();
+        var error = client.Error.ReadToEndAsync();
+        int? exitCode = null;
 
         using (var limit = new CancellationTokenSource(budget))
         {
             try
             {
-                await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+                exitCode = await client.EndAsync(limit.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                timedOut = true;
-                Stop(process);
+                await client.StopAsync().ConfigureAwait(false);
             }
         }
 
-        var said = await Collect(output, error).ConfigureAwait(false);
+        var said = await ClientProcess.CollectAsync(output, error).ConfigureAwait(false);
 
-        return timedOut
-            ? new RunOutcome(null, said, true, null)
-            : new RunOutcome(process.ExitCode, said, false, null);
-    }
-
-    /// <summary>
-    /// What the two streams held. A child of the client that kept the pipes open would
-    /// hold them forever, so the wait is bounded.
-    /// </summary>
-    private static async Task<string> Collect(Task<string> output, Task<string> error)
-    {
-        try
-        {
-            var both = await Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-
-            return string.Join('\n', both.Where(text => text.Trim().Length > 0).Select(text => text.Trim()));
-        }
-        catch (TimeoutException)
-        {
-            return string.Empty;
-        }
-    }
-
-    /// <summary>Stops the process this runner started, and nothing else.</summary>
-    private static void Stop(Process process)
-    {
-        try
-        {
-            process.Kill();
-            process.WaitForExit();
-        }
-        catch (Exception failure) when (failure is InvalidOperationException or Win32Exception)
-        {
-            // It exited between the timeout and the kill.
-        }
+        return new RunOutcome(exitCode, said, exitCode is null, null);
     }
 }

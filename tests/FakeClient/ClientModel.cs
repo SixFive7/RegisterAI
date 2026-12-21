@@ -13,7 +13,8 @@ namespace RegisterAI.FakeClient;
 /// <param name="Output">What it wrote to stdout.</param>
 /// <param name="Error">What it wrote to stderr.</param>
 /// <param name="SleepMilliseconds">How long the process waits before exiting, to provoke a timeout.</param>
-internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0);
+/// <param name="ReadsInput">Whether the process reads its input to the end before it answers, and exits <see cref="ClientModel.InputHeldSomething"/> when that held anything.</param>
+internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false);
 
 /// <summary>
 /// A model of the two clients' MCP commands, close enough to the real ones that the
@@ -30,9 +31,11 @@ internal sealed record ModelOutcome(int ExitCode, string Output, string Error, i
 /// </para>
 /// <para>
 /// Variables steer it. <c>FAKECLIENT_SCRIPT</c> names a JSON file of rules,
-/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0}]}</c>;
+/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false}]}</c>;
 /// the first rule whose <c>args</c> begin the argument vector answers in place of the
 /// model. <c>FAKECLIENT_LOG</c> names a file that gets one JSON line per invocation.
+/// <c>FAKECLIENT_LOOK</c> names a file that gets each process's <see cref="FirstLook"/>,
+/// and <c>FAKECLIENT_STARTS</c> asks for a <see cref="StandIn"/>.
 /// <c>FAKECLIENT_CODEX_LACKS</c> names, comma-separated, the Codex keys the modelled
 /// version does not know: it stores them and never prints them, as Codex 0.103 and
 /// older do with <c>default_tools_approval_mode</c>. <c>FAKECLIENT_CODEX_MANAGED</c>
@@ -54,6 +57,9 @@ internal static class ClientModel
 
     /// <summary>The variable holding the keys a layer above the user configuration sets.</summary>
     public const string ManagedVariable = "FAKECLIENT_CODEX_MANAGED";
+
+    /// <summary>The exit code of a call that was told to read its input and found anything in it.</summary>
+    public const int InputHeldSomething = 97;
 
     /// <summary>The file the Codex model keeps its servers in, inside the home.</summary>
     public const string CodexStateFile = "fake-codex-servers.json";
@@ -539,7 +545,8 @@ internal static class ClientModel
                     rule["exitCode"]?.GetValue<int>() ?? 0,
                     rule["stdout"]?.GetValue<string>() ?? string.Empty,
                     rule["stderr"]?.GetValue<string>() ?? string.Empty,
-                    rule["sleepMs"]?.GetValue<int>() ?? 0);
+                    rule["sleepMs"]?.GetValue<int>() ?? 0,
+                    rule["readsInput"]?.GetValue<bool>() ?? false);
             }
         }
 

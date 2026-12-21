@@ -39,6 +39,25 @@ internal static class Child
         IReadOnlyDictionary<string, string?>? environment = null,
         bool holdInputOpen = false)
     {
+        using var running = Start(executable, arguments, workingDirectory, environment, holdInputOpen);
+
+        return await running.EndAsync(budget);
+    }
+
+    /// <summary>Starts a program and returns while it runs.</summary>
+    /// <param name="executable">The program, absolute or found on PATH.</param>
+    /// <param name="arguments">Its arguments, passed one by one.</param>
+    /// <param name="workingDirectory">Where it runs, or the repository root.</param>
+    /// <param name="environment">Variables to set, or to remove when the value is null.</param>
+    /// <param name="holdInputOpen">Whether stdin stays open until it exits.</param>
+    /// <returns>The running program.</returns>
+    public static RunningChild Start(
+        string executable,
+        IEnumerable<string> arguments,
+        string? workingDirectory = null,
+        IReadOnlyDictionary<string, string?>? environment = null,
+        bool holdInputOpen = false)
+    {
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -68,43 +87,91 @@ internal static class Child
             }
         }
 
-        using var process = Process.Start(start)
+        var process = Process.Start(start)
             ?? throw new InvalidOperationException($"'{executable}' did not start.");
+
+        return new RunningChild(process, holdInputOpen);
+    }
+}
+
+/// <summary>A program the suite started and has not seen the end of. Disposing it ends it.</summary>
+internal sealed class RunningChild : IDisposable
+{
+    private readonly Process _process;
+    private readonly bool _holdInputOpen;
+    private readonly Task<byte[]> _output;
+    private readonly Task<string> _error;
+
+    /// <summary>Takes over a process that was just started with its three streams redirected.</summary>
+    /// <param name="process">The process.</param>
+    /// <param name="holdInputOpen">Whether stdin stays open until it exits.</param>
+    public RunningChild(Process process, bool holdInputOpen)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+
+        _process = process;
+        _holdInputOpen = holdInputOpen;
 
         if (!holdInputOpen)
         {
             process.StandardInput.Close();
         }
 
-        var reading = ReadAllAsync(process.StandardOutput.BaseStream);
-        var error = process.StandardError.ReadToEndAsync();
+        _output = ReadAllAsync(process.StandardOutput.BaseStream);
+        _error = process.StandardError.ReadToEndAsync();
+    }
+
+    /// <summary>Waits for it to end, or kills it when the budget runs out.</summary>
+    /// <param name="budget">How long it may still run.</param>
+    /// <returns>What it did.</returns>
+    public async Task<ChildResult> EndAsync(TimeSpan budget)
+    {
         var timedOut = false;
 
         using (var limit = new CancellationTokenSource(budget))
         {
             try
             {
-                await process.WaitForExitAsync(limit.Token);
+                await _process.WaitForExitAsync(limit.Token);
             }
             catch (OperationCanceledException)
             {
                 timedOut = true;
-                process.Kill();
-                await process.WaitForExitAsync();
+                await KillAsync();
             }
         }
 
-        if (holdInputOpen)
+        if (_holdInputOpen)
         {
-            process.StandardInput.Close();
+            _process.StandardInput.Close();
         }
 
         // A grandchild that kept the pipes open would hold these forever; the
         // budget bounds them too.
-        var bytes = await reading.WaitAsync(budget);
-        var said = await error.WaitAsync(budget);
+        var bytes = await _output.WaitAsync(budget);
+        var said = await _error.WaitAsync(budget);
 
-        return new ChildResult(timedOut ? -1 : process.ExitCode, bytes, said, timedOut);
+        return new ChildResult(timedOut ? -1 : _process.ExitCode, bytes, said, timedOut);
+    }
+
+    /// <summary>Ends it from outside, the way a person or a program that gave up on it would.</summary>
+    /// <returns>When it is gone.</returns>
+    public async Task KillAsync()
+    {
+        _process.Kill();
+        await _process.WaitForExitAsync();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_process.HasExited)
+        {
+            _process.Kill();
+        }
+
+        _process.WaitForExit();
+        _process.Dispose();
     }
 
     private static async Task<byte[]> ReadAllAsync(Stream stream)

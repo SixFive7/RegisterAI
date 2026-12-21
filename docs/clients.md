@@ -3,8 +3,9 @@
 What RegisterAI relies on in each client, with the version it was measured at. Every
 fact in a table here is held by a test in `RealClientTests`, which runs this machine's
 own clients, copied into scratch, with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE`
-and `HOME` pointed into scratch. To re-establish all of it, publish and run the suite; to
-see one fact, run its test. A fact in a list is not held by a test, and says how it was
+and `HOME` pointed into scratch, except the table on starting a client, which
+`ClientStartTests` holds against the fake client. To re-establish all of it, publish and
+run the suite; to see one fact, run its test. A fact in a list is not held by a test, and says how it was
 measured.
 
 Measured 2026-10-04 at Claude Code 2.1.289 and codex-cli 0.159.0-alpha.12.1, on
@@ -94,6 +95,106 @@ These are not held by a test:
   server table does not refuse a key it does not know. The fake client plays such a
   Codex, and one whose app-server is missing, lacks `config/value/write`, never answers,
   crashes, or writes a line that is not JSON before its answers.
+
+## Starting a client
+
+Measured 2026-12-21 on Windows 11 x64, build 26300, with the fake client. These are held
+by `ClientStartTests` through the published executable:
+
+| Fact | Test |
+|---|---|
+| Every client RegisterAI starts, for a read, a write and the conversation with `codex app-server`, is in a job from its first look, with exactly `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`; no other process shares its console; and of its handles only its standard input, output and error can be inherited, although RegisterAI held one more that could | `EveryClientStartsInAJobWithTwoLimitsAndHoldsOnlyItsThreeHandles` |
+| RegisterAI ended from outside during a command that hangs, or during a conversation with an app-server that does not read its input, takes the client along, and a process the client started lives on | `AClientDiesWithRegisterAIAndWhatItStartedLivesOn` |
+| After RegisterAI has run to its end, a process a client started lives on, and the run is the same as without it | `WhatAClientStartedLivesOnWhenRegisterAIIsDone` |
+| A process a client left behind with the client's output in hand holds up neither the run nor the end of RegisterAI's own output | `AProcessThatHoldsAClientsOutputHoldsNothingUp` |
+| 33 arguments with blanks of every kind, quotes, backslashes, percent signs, shell characters and non-ASCII letters arrive unchanged, and the client's command line is the one an ordinary start makes, to the character | `EveryArgumentReachesTheClientUnchanged` |
+| A batch file named with `--client-exe` gets its arguments the way an ordinary start gives them | `ABatchFileGetsItsArgumentsTheWayAnOrdinaryStartGivesThem` |
+| The client's environment is RegisterAI's own, with `CODEX_HOME` changed for a Codex project entry and nothing else | `TheClientGetsRegisterAIsEnvironmentWithOneVariableChanged` |
+| An app execution alias starts, outside the job, and a file this account may not run or read is not started a second time | `AnAppExecutionAliasIsStartedWithoutTheJob`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
+| A start that fails says what `Process.Start` says, for a missing file, a text file, an empty file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhatAnOrdinaryStartSays` |
+
+These are not held by a test:
+
+- **What Windows answers when a job comes with the start.** A probe started copies of
+  `whoami.exe` in scratch, and the alias `pwsh.exe` with `-Version`, each with
+  `PROC_THREAD_ATTRIBUTE_JOB_LIST` and without it, beside `Process.Start` of the same
+  file. An app execution alias was refused with error 5 with the job and started without
+  it, both the installed alias and a copy of its reparse data in scratch, and opening it
+  for reading and running failed with 1920. The alias of a package that is not installed
+  failed with 1920 either way. A file whose rules deny this account execute, or read
+  data, failed with 5 either way, although the second could be opened for execute alone,
+  which is why RegisterAI opens it for both. Every other file answered the same either
+  way: a missing file 2, a folder 5, an empty file 193, a text file and an ARM64 program
+  216, a PowerPC program 193, a file held without sharing 32. A client started without the
+  job could be put in it afterwards; RegisterAI does not, because that leaves the window a
+  job given at the creation closes.
+- **A batch file and the application name.** Started with its full path as the
+  application name, a `.cmd` file lost the quotes around every argument that had them;
+  started from the command line alone, as `Process.Start` starts one, each argument
+  arrived as given. A missing folder in a client's path gives error 3 with the name
+  apart and 2 from the command line alone, and a full path without its extension,
+  `%SystemRoot%\System32\whoami`, starts from the command line alone and gives 2 with the
+  name apart. RegisterAI starts a file only after finding it as named.
+- **The .NET runtime's own handle.** Seen from outside, a .NET program started with its
+  three standard handles held those three and no other while suspended, and once its
+  runtime ran it also held an unnamed event with the inherit flag, also with
+  `DOTNET_EnableDiagnostics=0`. The fake client's look leaves out a handle that is no
+  file and that no other process holds.
+- **Ended inside its own start of a client.** A rig made a job with kill-on-close and a
+  completion port, started the published executable into it for `status` with the fake
+  client as Codex, and ended it by its own handle when the port reported the creation of
+  the client, 0.15 to 0.39 ms after the report. With this start the client was gone in 25
+  of 25 tries, 0.25 to 0.63 ms after RegisterAI was ended, with the exit code 0xC000004B
+  and no CPU time used. With the start of the commit before this change, which is
+  0.3.0's, ended 0.15 to 0.28 ms after the report, the client was still there in 25 of 25
+  tries, its threads suspended and no CPU time used, until the rig ended it. A run of
+  each to its end, with nothing ended, exited 0 and wrote its document.
+- **Not covered.** Creating a symbolic link needs a privilege this account does not
+  hold, so a client reached through a link was not started. A client started through an
+  alias is outside the job and was not ended with RegisterAI.
+
+To measure again: a program that makes a job with kill-on-close and a completion port,
+starts the published `registerai status --client codex --client-exe codex=<fake>` into it
+suspended, below normal and without a window, resumes it, and ends it by the handle its
+start returned when the port reports the creation of the fake client, which it tells by
+its image path. It then reads the client through the handle it opened at that report:
+whether it has ended, its exit code, its CPU time and whether its threads are suspended.
+TerminateJobObject on its own job ends whatever is left. The control is the executable
+published from the commit before this change.
+
+## How long a client command takes
+
+Measured 2026-12-21 with Claude Code 2.1.353 and codex-cli 0.179.0-alpha.5.1, each in
+scratch homes, through RegisterAI's own runner and converser built from the commit before
+this change, below normal priority, on the machine as it was in use. Times in seconds.
+
+| Command | Tries | Fastest | Median | 9 in 10 within | Slowest |
+|---|---|---|---|---|---|
+| `claude mcp add`, the first in a home | 15 | 0.64 | 0.70 | 1.05 | 1.16 |
+| `claude mcp add`, another name | 15 | 0.47 | 0.61 | 0.91 | 1.19 |
+| `claude mcp remove` | 15 | 0.49 | 0.61 | 1.69 | 1.75 |
+| `claude mcp add` after a remove | 15 | 0.48 | 0.59 | 1.03 | 1.25 |
+| `claude mcp add --scope project` | 15 | 0.47 | 0.55 | 0.91 | 1.50 |
+| `claude mcp remove --scope project` | 15 | 0.49 | 0.55 | 0.73 | 1.07 |
+| `codex mcp add` | 15 | 0.10 | 0.11 | 0.22 | 0.34 |
+| `codex mcp remove` | 15 | 0.08 | 0.09 | 0.16 | 0.22 |
+| `codex mcp add` after a remove | 15 | 0.10 | 0.12 | 0.18 | 0.25 |
+| `codex mcp list --json` | 30 | 0.09 | 0.11 | 0.15 | 0.29 |
+| `codex mcp get` | 15 | 0.10 | 0.11 | 0.14 | 0.15 |
+| `codex app-server`, writing all three settings | 51 | 0.18 | 0.51 | 1.35 | 10.36 |
+
+The conversations took less than 3 s in 49 of 51, and 3.75 s and 10.36 s in the other
+two. With two busy threads for each processor at the same priority, in three rounds and
+part of a fourth, a Claude Code write took 2.5 to 16.7 s, a Codex command 1.1 to 10.8 s
+and a conversation 3.2 to 14.6 s. Nothing failed. Through the new start, 15 rounds the
+same day, a Claude Code write took 0.48 to 1.98 s, a Codex write 0.09 to 0.36 s and a
+conversation 0.48 to 2.51 s, and each median differed from the one above by less than
+0.1 s, up or down.
+
+To measure again: a program that calls `ProcessRunner` and `ProcessConverser` of a build
+of RegisterAI for each command in turn, against copies of the clients with
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `HOME` and `USERPROFILE` in scratch, and times each
+call with a stopwatch.
 
 ## Where Claude Code is found
 

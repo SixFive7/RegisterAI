@@ -58,9 +58,10 @@ internal sealed class RealClientTests
     /// <summary>
     /// The published executable sets, changes, carries over and clears the three settings
     /// on the real Codex in scratch homes, and starts no app-server when they already read
-    /// as asked. No app-server it starts begins the plugin sync, whose git would hold the
-    /// executable's output open after it exits. At project scope it writes no setting, and
-    /// nothing but the configuration file is left in the project's .codex folder.
+    /// as asked. No app-server it starts begins the plugin sync, whose git would run on
+    /// after the app-server with the app-server's output in hand. At project scope it
+    /// writes no setting, and nothing but the configuration file is left in the project's
+    /// .codex folder.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]

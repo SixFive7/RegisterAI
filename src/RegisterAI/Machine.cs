@@ -36,6 +36,9 @@ internal sealed class Machine
     /// <summary>Starts a client that is talked to over its standard input and output: <c>codex app-server</c>.</summary>
     public required IConverser Converser { get; init; }
 
+    /// <summary>Tells how much of the run's budget has gone.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// The user PATH that <c>path add</c> and <c>path remove</c> change and status reads.
     /// Only <see cref="Real"/> hands out the real one.

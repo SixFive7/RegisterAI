@@ -158,6 +158,22 @@ internal sealed class ModelConversation(AppServerModel server) : IConversation
     }
 }
 
+/// <summary>A clock that stands still until a test moves it.</summary>
+internal sealed class StoppedClock : TimeProvider
+{
+    private long _ticks;
+
+    /// <inheritdoc/>
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    /// <inheritdoc/>
+    public override long GetTimestamp() => _ticks;
+
+    /// <summary>Lets time pass.</summary>
+    /// <param name="seconds">How much.</param>
+    public void Pass(double seconds) => _ticks += TimeSpan.FromSeconds(seconds).Ticks;
+}
+
 /// <summary>
 /// A scratch machine for the decision tests: a profile, both fake clients on its PATH,
 /// an owned root holding a server, and the model answering for the clients.
@@ -185,17 +201,6 @@ internal sealed class Bench : IDisposable
         };
 
         Runner = new ModelRunner(Variables);
-        Machine = new Machine
-        {
-            Variable = name => Variables.GetValueOrDefault(name),
-            Profile = Profile,
-            LocalAppData = Path.Combine(Profile, "AppData", "Local"),
-            AppData = Path.Combine(Profile, "AppData", "Roaming"),
-            NewProgramPath = () => NewProgramPath,
-            Runner = Runner,
-            Converser = Runner,
-            UserPath = UserPath,
-        };
     }
 
     /// <summary>The scratch folder.</summary>
@@ -228,8 +233,22 @@ internal sealed class Bench : IDisposable
     /// <summary>The fake client runner.</summary>
     public ModelRunner Runner { get; }
 
+    /// <summary>What the engine reads the time from: the machine's own clock unless a test gives another.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     /// <summary>The machine handed to the engine.</summary>
-    public Machine Machine { get; }
+    public Machine Machine => new()
+    {
+        Variable = name => Variables.GetValueOrDefault(name),
+        Profile = Profile,
+        LocalAppData = Path.Combine(Profile, "AppData", "Local"),
+        AppData = Path.Combine(Profile, "AppData", "Roaming"),
+        NewProgramPath = () => NewProgramPath,
+        Runner = Runner,
+        Converser = Runner,
+        Clock = Clock,
+        UserPath = UserPath,
+    };
 
     /// <summary>Claude Code's user configuration file.</summary>
     public string ClaudeUserFile => Path.Combine(Variables["CLAUDE_CONFIG_DIR"]!, ".claude.json");

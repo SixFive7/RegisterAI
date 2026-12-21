@@ -12,7 +12,8 @@ product project, one test project, one fake client.
 | Warnings are errors; no build file suppresses one | `Directory.Build.props`, `HouseRuleTests.WarningsAreErrorsAndNoBuildFileSuppressesOne` |
 | Banned calls: process lookup by name, tree kill, recursive delete, the timed wait alone, a start that cannot hide its window, console reads | `build/BannedSymbols.txt` through BannedApiAnalyzers, every project |
 | Only `Terminal` writes to stdout or stderr in the product | `src/RegisterAI/BannedSymbols.txt` bans `System.Console` there |
-| Every process start sets `CreateNoWindow` and reads output as UTF-8 | `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
+| The product starts a client in `ClientProcess` and nowhere else: with `CreateProcessW`, `CREATE_NO_WINDOW`, the job list and the handle list | `src/RegisterAI/BannedSymbols.txt` bans `Process` and `ProcessStartInfo` there; `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` finds one `CreateProcess` call in the tree, in `ClientProcess`, and reads its flag, both lists and its UTF-8 readers |
+| Every process start hides its window and reads output as UTF-8: `CreateNoWindow` for a `ProcessStartInfo`, `CREATE_NO_WINDOW` for `CreateProcessW` | `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
 | No skipped test | `HouseRuleTests.NoTestIsSkipped` |
 | No en or em dash, ellipsis character, curly quote, no-break space, zero-width space or byte order mark in any text file | `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
 | No user name, machine name, profile path, account SID, foreign e-mail address or drive path outside `C:\Apps\`, `C:\Tools\`, `C:\src\`, `D:\Other\`, `C:\Users\<you>\` and `X:\` in any tracked file, commit or published executable | `build/Find-MachineDetails.ps1`, run by `MachineDetailsTests` and by `build/hooks/pre-commit` |

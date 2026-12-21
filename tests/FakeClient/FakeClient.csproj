@@ -11,6 +11,9 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>RegisterAI.FakeClient</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- FirstLook.cs asks Windows about its own process through LibraryImport,
+         whose marshalling code needs this. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
 </Project>

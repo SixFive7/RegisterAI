@@ -16,6 +16,36 @@ if (args is [AppServerModel.StandInArgument])
     return 0;
 }
 
+// A process the client leaves behind. Its file appears whole, so whoever waits for it
+// never reads half a line.
+if (args is [StandIn.Argument, var file])
+{
+    await File.WriteAllTextAsync(file + ".partial", FirstLook.Take(args)).ConfigureAwait(false);
+    File.Move(file + ".partial", file);
+    await Task.Delay(StandIn.Hold).ConfigureAwait(false);
+    return 0;
+}
+
+if (Environment.GetEnvironmentVariable(FirstLook.Variable) is { Length: > 0 } look)
+{
+    await File.AppendAllTextAsync(look, FirstLook.Take(args)).ConfigureAwait(false);
+}
+
+if (StandIn.For(args, Environment.GetEnvironmentVariable) is { } standIn)
+{
+    if (!standIn.HoldsThePipes)
+    {
+        FirstLook.KeepStandardHandles();
+    }
+
+    startStandIn(StandIn.Argument, standIn.File);
+
+    while (!File.Exists(standIn.File))
+    {
+        await Task.Delay(20).ConfigureAwait(false);
+    }
+}
+
 if (AppServerModel.IsAppServer(executable, args))
 {
     return await converseAsync().ConfigureAwait(false);
@@ -26,6 +56,20 @@ var outcome = ClientModel.Run(
     args,
     Environment.CurrentDirectory,
     Environment.GetEnvironmentVariable);
+
+if (outcome.ReadsInput)
+{
+#pragma warning disable RS0030 // A client that asks a question reads its input; a scripted call plays one.
+    using var input = Console.OpenStandardInput();
+#pragma warning restore RS0030
+    using var held = new MemoryStream();
+    await input.CopyToAsync(held).ConfigureAwait(false);
+
+    if (held.Length > 0)
+    {
+        return ClientModel.InputHeldSomething;
+    }
+}
 
 using (var output = Console.OpenStandardOutput())
 {
@@ -59,11 +103,18 @@ async Task<int> converseAsync()
 
     if (server.PluginSync)
     {
-        startStandIn();
+        startStandIn(AppServerModel.StandInArgument);
     }
 
+    if (server.Stuck)
+    {
+        await Task.Delay(StandIn.Hold).ConfigureAwait(false);
+    }
+
+    // A byte order mark in front of the first line is left in it, where it makes the
+    // line unreadable JSON, as it would for the real one.
 #pragma warning disable RS0030 // The model of codex app-server is a conversation over stdin; the fake client is the one program here that reads it.
-    using var input = new StreamReader(Console.OpenStandardInput(), utf8);
+    using var input = new StreamReader(Console.OpenStandardInput(), utf8, detectEncodingFromByteOrderMarks: false);
 #pragma warning restore RS0030
     using var output = Console.OpenStandardOutput();
 
@@ -91,9 +142,9 @@ async Task<int> converseAsync()
     return server.ExitCode;
 }
 
-// Starts the stand-in the way the real sync starts git: with its output piped back, and
+// Starts a stand-in the way the real sync starts git: with its output piped back, and
 // with every handle this process may hand on, which is what keeps them open after it.
-void startStandIn()
+void startStandIn(params string[] arguments)
 {
     var start = new ProcessStartInfo(executable)
     {
@@ -105,7 +156,10 @@ void startStandIn()
         StandardErrorEncoding = utf8,
     };
 
-    start.ArgumentList.Add(AppServerModel.StandInArgument);
+    foreach (var argument in arguments)
+    {
+        start.ArgumentList.Add(argument);
+    }
 
-    using var standIn = Process.Start(start);
+    using var started = Process.Start(start);
 }

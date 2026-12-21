@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using RegisterAI.Tests.Harness;
 
@@ -16,6 +17,18 @@ internal sealed partial class HouseRuleTests
 {
     /// <summary>The licence identifier every source file names.</summary>
     private const string LicenseLine = "SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr";
+
+    /// <summary>The one file in the product that starts a process.</summary>
+    private const string OnePlace = "src/RegisterAI/ClientProcess.cs";
+
+    /// <summary><c>CREATE_NO_WINDOW</c>, from winbase.h.</summary>
+    private const ulong CreateNoWindow = 0x08000000;
+
+    /// <summary><c>PROC_THREAD_ATTRIBUTE_JOB_LIST</c>, from winbase.h.</summary>
+    private const ulong JobListAttribute = 0x0002000D;
+
+    /// <summary><c>PROC_THREAD_ATTRIBUTE_HANDLE_LIST</c>, from winbase.h.</summary>
+    private const ulong HandleListAttribute = 0x00020002;
 
     /// <summary>Extensions that carry the header.</summary>
     private static readonly string[] HeaderedExtensions = [".cs", ".ps1", ".csproj", ".props", ".targets", ".slnx"];
@@ -133,13 +146,20 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>
     /// Every process the tree starts is started without a console window and reads
-    /// the child's output as UTF-8.
+    /// the child's output as UTF-8. The product starts its clients in one place,
+    /// <c>ClientProcess</c>, with the one <c>CreateProcessW</c> call in the tree, which
+    /// passes <c>CREATE_NO_WINDOW</c> and stands beside the job list and the handle list.
     /// </summary>
     /// <remarks>
     /// Redirecting the streams does not suppress the window: from a parent with no
     /// console, a child started without the flag opens a terminal on the screen. And
     /// a child's output decoded with the console code page turns a non-ASCII path
-    /// into question marks, which then reads as somebody else's path.
+    /// into question marks, which then reads as somebody else's path. A client
+    /// started without the job list stays running when RegisterAI is ended, or
+    /// suspended for good when that happens during its start, and one started without
+    /// the handle list gets every handle RegisterAI may pass on. The product's ban list
+    /// refuses <c>Process</c> and <c>ProcessStartInfo</c>, which can start nothing into a
+    /// job; what this scan reads is the start that is left.
     /// </remarks>
     /// <returns>The test.</returns>
     [Test]
@@ -147,14 +167,20 @@ internal sealed partial class HouseRuleTests
     {
         var offenders = new List<string>();
         var sites = 0;
+        var creations = new List<string>();
 
         foreach (var file in (await RepositoryTree.FilesAsync()).Where(IsCodeFile))
         {
             var lines = (await RepositoryTree.ReadTextAsync(file) ?? string.Empty).Split('\n');
 
-            foreach (var (line, offence) in LaunchOffences(lines))
+            foreach (var (line, offence) in LaunchOffences(file, lines))
             {
                 sites++;
+
+                if (CreationSite().IsMatch(lines[line - 1]))
+                {
+                    creations.Add($"{file}:{line}");
+                }
 
                 if (offence is not null)
                 {
@@ -165,6 +191,8 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
         await Assert.That(sites).IsGreaterThan(1);
+        await Assert.That(creations.Count).IsEqualTo(1);
+        await Assert.That(creations[0]).StartsWith(OnePlace + ":");
 
         // The controls, one per missing setting and one with both.
         string[] bare = ["var start = new Process" + "StartInfo(\"git\")", "{", "    UseShellExecute = false,", "};"];
@@ -172,10 +200,39 @@ internal sealed partial class HouseRuleTests
         string[] both = ["var start = new Process" + "StartInfo(\"git\")", "{", "    CreateNoWindow = true,", "    StandardOutputEncoding = Utf8,", "};"];
         string[] script = ["$start = [System.Diagnostics.Process" + "StartInfo]::new('git')", "$start.UseShellExecute = $false"];
 
-        await Assert.That(LaunchOffences(bare).Single().Offence).IsNotNull();
-        await Assert.That(LaunchOffences(windowOnly).Single().Offence!).Contains("UTF-8");
-        await Assert.That(LaunchOffences(both).Single().Offence).IsNull();
-        await Assert.That(LaunchOffences(script).Single().Offence).IsNotNull();
+        await Assert.That(LaunchOffences("tests/A.cs", bare).Single().Offence).IsNotNull();
+        await Assert.That(LaunchOffences("tests/A.cs", windowOnly).Single().Offence!).Contains("UTF-8");
+        await Assert.That(LaunchOffences("tests/A.cs", both).Single().Offence).IsNull();
+        await Assert.That(LaunchOffences("build/A.ps1", script).Single().Offence).IsNotNull();
+        await Assert.That(LaunchOffences("src/RegisterAI/A.cs", both).Single().Offence!).Contains(OnePlace);
+
+        // The controls for the product's own start: as it stands, without the flag, the
+        // job list, the handle list or the UTF-8 readers, and in another file.
+        string[] client =
+        [
+            "private const uint NoWindow = 0x08000000;",
+            "private const nuint JobList = 0x0002000D;",
+            "private const nuint HandleList = 0x00020002;",
+            "Output = new StreamReader(output, Terminal.Utf8);",
+            "_ = UpdateProcThreadAttribute(attributes, 0, HandleList, handles, size, 0, 0);",
+            "_ = UpdateProcThreadAttribute(attributes, 0, JobList, jobs, size, 0, 0);",
+            "if (!Create" + "ProcessW(application, line, 0, 0, true,",
+            "    ExtendedStartupInfo | NoWindow, block, folder, &startup, out var created))",
+            "private static partial bool Create" + "ProcessW(string? application, char* line);",
+        ];
+
+        string? without(string file, params string[] dropped) =>
+            LaunchOffences(file, [.. client.Select(line => dropped.Aggregate(line, (text, part) => text.Replace(part, string.Empty, StringComparison.Ordinal)))]).Single().Offence;
+
+        await Assert.That(without(OnePlace)).IsNull();
+        await Assert.That(without(OnePlace, " | NoWindow")!).Contains("CREATE_NO_WINDOW");
+        await Assert.That(without(OnePlace, "JobList, ")!).Contains("job");
+        await Assert.That(without(OnePlace, "HandleList, ")!).Contains("three");
+        await Assert.That(without(OnePlace, ", Terminal.Utf8")!).Contains("UTF-8");
+        await Assert.That(without("src/RegisterAI/Runner.cs")!).Contains(OnePlace);
+        await Assert.That(without("tests/A.cs", " | NoWindow")!).Contains("CREATE_NO_WINDOW");
+        await Assert.That(without("tests/A.cs", "JobList, ")).IsNull();
+        await Assert.That(LaunchOffences("src/RegisterAI/A.cs", ["Shell" + "ExecuteExW(ref info);"]).Single().Offence!).Contains(OnePlace);
     }
 
     /// <summary>Warnings are errors, and no build file suppresses one.</summary>
@@ -245,30 +302,103 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>
     /// Each place a process start is configured, with what it lacks, or null when it
-    /// lacks nothing. A site's settings are read up to the end of its initializer.
+    /// lacks nothing. A <c>ProcessStartInfo</c>'s settings are read up to the end of its
+    /// initializer. A <c>CreateProcess</c> call's flags are read up to the end of the
+    /// call, and the job list, the handle list and the UTF-8 readers from the file it
+    /// stands in; a constant counts by the value the file gives it. In the product only
+    /// <see cref="OnePlace"/> starts a process.
     /// </summary>
-    private static List<(int Line, string? Offence)> LaunchOffences(string[] lines)
+    private static List<(int Line, string? Offence)> LaunchOffences(string file, string[] lines)
     {
         var sites = new List<(int, string?)>();
+        var product = file.StartsWith("src/", StringComparison.Ordinal);
+        var constants = lines
+            .Select(line => Constant().Match(line))
+            .Where(match => match.Success)
+            .GroupBy(match => match.Groups[1].Value, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => ulong.Parse(group.First().Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture), StringComparer.Ordinal);
+
+        bool names(string text, ulong value) =>
+            text.Contains(string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}"), StringComparison.OrdinalIgnoreCase)
+            || constants.Any(constant => constant.Value == value && Regex.IsMatch(text, $@"\b{constant.Key}\b"));
+
+        bool attribute(ulong value) =>
+            lines.Any(line => line.Contains("UpdateProcThreadAttribute(", StringComparison.Ordinal) && names(line, value));
 
         for (var index = 0; index < lines.Length; index++)
         {
-            if (!LaunchSite().IsMatch(lines[index]))
+            var line = lines[index];
+
+            if (LaunchSite().IsMatch(line))
             {
-                continue;
+                var settings = string.Join('\n', lines.Skip(index).Take(30).TakeWhile((each, offset) => offset is 0 || !each.TrimStart().StartsWith('}')));
+                var hidden = settings.Contains("CreateNoWindow = true", StringComparison.Ordinal)
+                    || settings.Contains("CreateNoWindow = $true", StringComparison.Ordinal);
+                var utf8 = settings.Contains("StandardOutputEncoding = ", StringComparison.Ordinal);
+
+                sites.Add((index + 1, (product, hidden, utf8) switch
+                {
+                    (true, _, _) => "starts a process in the product, which starts its clients in " + OnePlace + " and nowhere else",
+                    (_, false, _) => "starts a process without CreateNoWindow",
+                    (_, true, false) => "starts a process without reading its output as UTF-8",
+                    _ => null,
+                }));
             }
-
-            var settings = string.Join('\n', lines.Skip(index).Take(30).TakeWhile((line, offset) => offset is 0 || !line.TrimStart().StartsWith('}')));
-            var hidden = settings.Contains("CreateNoWindow = true", StringComparison.Ordinal)
-                || settings.Contains("CreateNoWindow = $true", StringComparison.Ordinal);
-            var utf8 = settings.Contains("StandardOutputEncoding = ", StringComparison.Ordinal);
-
-            sites.Add((index + 1, (hidden, utf8) switch
+            else if (CreationSite().IsMatch(line) && !Declaration().IsMatch(line))
             {
-                (false, _) => "starts a process without CreateNoWindow",
-                (true, false) => "starts a process without reading its output as UTF-8",
-                _ => null,
-            }));
+                var call = new StringBuilder();
+                var depth = 0;
+
+                foreach (var each in lines.Skip(index).Take(10))
+                {
+                    _ = call.Append(each).Append('\n');
+                    depth += each.Count(character => character is '(') - each.Count(character => character is ')');
+
+                    if (depth <= 0)
+                    {
+                        break;
+                    }
+                }
+
+                var readers = lines.Where(each => each.Contains("new StreamReader(", StringComparison.Ordinal)).ToList();
+                string? creation()
+                {
+                    if (product && file != OnePlace)
+                    {
+                        return "starts a process in the product, which starts its clients in " + OnePlace + " and nowhere else";
+                    }
+
+                    if (!names(call.ToString(), CreateNoWindow))
+                    {
+                        return "starts a process without CREATE_NO_WINDOW";
+                    }
+
+                    if (!product)
+                    {
+                        return null;
+                    }
+
+                    if (!attribute(JobListAttribute))
+                    {
+                        return "starts a client without the job list, so it outlives RegisterAI";
+                    }
+
+                    if (!attribute(HandleListAttribute))
+                    {
+                        return "starts a client without the handle list, so it gets more than its three handles";
+                    }
+
+                    return readers.Count is 0 || readers.Any(each => !each.Contains("Terminal.Utf8", StringComparison.Ordinal))
+                        ? "starts a client without reading its output as UTF-8"
+                        : null;
+                }
+
+                sites.Add((index + 1, creation()));
+            }
+            else if (product && OtherStart().IsMatch(line))
+            {
+                sites.Add((index + 1, "starts a process in the product, which starts its clients in " + OnePlace + " and nowhere else"));
+            }
         }
 
         return sites;
@@ -276,6 +406,18 @@ internal sealed partial class HouseRuleTests
 
     [GeneratedRegex(@"new\s+ProcessStartInfo\b|ProcessStartInfo\]::new\(")]
     private static partial Regex LaunchSite();
+
+    [GeneratedRegex(@"\bCreateProcess\w*\s*\(")]
+    private static partial Regex CreationSite();
+
+    [GeneratedRegex(@"\b(partial|extern)\b")]
+    private static partial Regex Declaration();
+
+    [GeneratedRegex(@"\b(ShellExecute\w*|WinExec)\s*\(|\bProcess\.Start\s*\(")]
+    private static partial Regex OtherStart();
+
+    [GeneratedRegex(@"\bconst\s+\w+\s+(\w+)\s*=\s*0x([0-9A-Fa-f]+)\s*;")]
+    private static partial Regex Constant();
 
     [GeneratedRegex(@"<(NoWarn|WarningsNotAsErrors)\b|<TreatWarningsAsErrors>\s*false", RegexOptions.IgnoreCase)]
     private static partial Regex SuppressionInBuildFile();

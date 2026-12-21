@@ -90,10 +90,10 @@ internal sealed class EndToEndTests
     /// <summary>
     /// The Codex settings through the published executable and the fake client as a
     /// process: written in one conversation with app-server over its pipes, read back,
-    /// reported by status, and left alone by a repeat that starts no app-server. The
-    /// executable's output ends when it exits: an app-server started with plugins on
-    /// would leave the stand-in for its plugin sync's git holding that output, and every
-    /// run here would then fail on the suite's budget. An app-server that never answers
+    /// reported by status, and left alone by a repeat that starts no app-server. No
+    /// app-server it starts begins the plugin sync, which would take its lock under
+    /// <c>.tmp</c> in Codex's home and leave a stand-in for the sync's git running after
+    /// it, holding the app-server's output. An app-server that never answers
     /// is stopped when the budget is spent, and one that is not there exits at once; in
     /// both the entry stays registered and the run succeeds.
     /// </summary>
@@ -159,6 +159,8 @@ internal sealed class EndToEndTests
             await Assert.That(appServer.GetProperty("timedOut").GetBoolean()).IsEqualTo(mode is "silent");
             await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(50));
         }
+
+        await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
     }
 
     /// <summary>

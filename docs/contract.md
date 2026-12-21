@@ -78,6 +78,78 @@ with its product name.
 
 What each place holds, measured, is in [the client notes](clients.md#where-claude-code-is-found).
 
+## Starting a client
+
+A client is started in one place, `ClientProcess`, directly and never through a shell.
+`ClientStartTests` holds each rule here through the published executable, against the
+fake client, which writes down what it was given before it does anything else.
+
+- **No window, and the arguments as given.** The client is started with
+  `CREATE_NO_WINDOW`. Each argument is quoted by the rules `ProcessStartInfo.ArgumentList`
+  follows, so the command line Windows holds for the client is the one an ordinary start
+  makes, to the character. A batch file named with `--client-exe` runs through cmd.exe
+  from the command line alone, the way an ordinary start runs it; the search never takes
+  one.
+- **RegisterAI's own environment**, with `CODEX_HOME` moved for a Codex project entry and
+  nothing else.
+- **Its input ends at once**, or after the last request to the app-server. Its output
+  and error are read at the same time, as UTF-8, to their end. A process the client left
+  behind with them in hand gets 5 s after the client has gone, and what it still holds is
+  not read.
+- **Three handles and no other.** The client gets its standard input, output and error
+  through `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, and none of the other handles RegisterAI
+  could pass on. A client given RegisterAI's own output would hand it on to whatever it
+  starts, and a process left running would hold that output open after RegisterAI
+  exits, for whoever reads it to its end.
+- **A job of its own, which ends it with RegisterAI.** For each client RegisterAI makes a
+  job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and holds the only handle to it. Windows
+  ends what is in a job when its last handle closes, however the holder ended, and
+  RegisterAI closes it only after the client has gone. The creation itself puts the
+  client in the job, through `PROC_THREAD_ATTRIBUTE_JOB_LIST`: a client created suspended
+  and assigned afterwards stays suspended for good when RegisterAI is ended between the
+  two. When the budget is spent, RegisterAI ends the client itself, as before.
+- **The job holds the client alone.** With `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`, what
+  the client starts is not in the job, so it lives on when RegisterAI is ended, and after
+  a normal end nothing is ended at all, because the client has gone before the job
+  closes. A client may start a process that is meant to outlive it, and ending that is
+  not RegisterAI's to decide. `ProcessStartInfo.KillOnParentExit` of .NET 11 sets
+  `JOB_OBJECT_LIMIT_BREAKAWAY_OK` in its place, under which everything the client starts
+  stays in the job and dies with it, after a normal end as well.
+- **An app execution alias runs without the job.** Windows refuses to start an alias, one
+  of the zero-byte files in `%LOCALAPPDATA%\Microsoft\WindowsApps`, when a job comes with
+  the start, and answers access denied, as it does for a file this account may not run.
+  RegisterAI then opens the file itself for reading and running. Windows opens no alias
+  that way and says so with another error, and refuses a file that is denied with access
+  denied again. Only a file that is not denied is started a second time, without the job,
+  so a denied file keeps its own failure. A client started without the job does not end
+  with RegisterAI.
+- **A start that fails says what an ordinary start says:** the file, the folder to run in
+  and Windows' own reason, in the words `Process.Start` uses.
+
+What Windows answers for each kind of file, and what happened to a client when the
+published RegisterAI was ended in the middle of starting it, is in
+[the client notes](clients.md#starting-a-client).
+
+## Time left for a write
+
+`--timeout` is the budget for the whole run, and a client still running when it is spent
+is ended. A write ended that way can leave the client's own state behind: on 2026-12-15 a
+Claude Code `mcp add` ended in the middle left `.claude.json.lock` in 3 of 13 tries, and
+the next add then took 10 to 13 s. So a client command that writes, `mcp add`,
+`mcp remove` and the conversation with `codex app-server`, is started only while 3 s are
+left, or half of `--timeout` when that is less. A rewrite is a remove and an add, and the
+time for both has to be left before the remove. Once the old entry is gone the add starts
+with whatever is left, because without it there is no entry at all. A read starts while
+anything is left.
+
+A write that is not started for this fails with the exit code 1 and changes nothing. Its
+command stands in `ran` with no exit code, and the error says how much was left, how much
+is needed and that a larger `--timeout` gives it. For the Codex settings the entry stays
+as it is, and `codex-settings-not-set` says the same. The 3 s are above every whole write
+measured on an idle machine and below what one took on a busy one; see
+[the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests` holds
+both sides of each limit, with a clock that stands still.
+
 ## Confirming a write
 
 Every write is followed by the same read that preceded it. A register counts only
@@ -104,10 +176,10 @@ runs the real Codex through them.
 - **Plugins switched off for that app-server.** It is started as
   `codex -c features.plugins=false app-server`. Otherwise the app-server syncs Codex's
   curated plugins at its start with `git ls-remote`, RegisterAI ends the app-server's
-  input a moment later, the app-server exits, and the git stays behind holding the
-  handles it inherited, RegisterAI's own output among them, so a program that reads
-  RegisterAI's output to its end waits for that git. The override is a layer of that one
-  process and is not written to `config.toml`.
+  input a moment later, the app-server exits, and the git stays behind with the
+  app-server's output in hand: RegisterAI would wait 5 s for that output to end, and
+  leave behind a git that nobody asked for. The override is a layer of that one process
+  and is not written to `config.toml`.
 - **Read back before it counts.** The read is the text that
   `codex -c mcp_servers.<name>.enabled=true mcp get <name>` prints. It is the one read
   that shows all three keys without starting an app-server, which keeps `status` a read:

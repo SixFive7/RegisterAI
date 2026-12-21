@@ -44,10 +44,12 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits)
     /// app-server's handles. Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, in scratch
     /// homes: in each of 4 starts without the override, git was started 190 to 400 ms
     /// after the app-server, the app-server exited about 20 ms after its input ended, and
-    /// git was still running 45 s later, holding the app-server's output open. Through the
-    /// app-server it also holds RegisterAI's own output, so a program that reads
-    /// RegisterAI's output to its end waits for that git; one such git was found 11
-    /// minutes after its start with its only thread suspended and no CPU time used. In
+    /// git was still running 45 s later, holding the app-server's output open. RegisterAI
+    /// reads that output for 5 s after the app-server has gone, and the git, which is not
+    /// in the app-server's job, runs on. While a client was given every handle RegisterAI
+    /// could pass on, that git held RegisterAI's own output as well, and one such git was
+    /// found 11 minutes after its start with its only thread suspended and no CPU time
+    /// used. In
     /// each of 4 starts with the override the app-server started no process, its output
     /// ended when it exited, and nothing was added under <c>.tmp</c> in Codex's home.
     /// </para>

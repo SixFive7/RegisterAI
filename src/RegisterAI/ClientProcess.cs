@@ -1,0 +1,546 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+
+using System.Collections;
+using System.ComponentModel;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace RegisterAI;
+
+/// <summary>
+/// A client this process started, with its three standard streams. This is the one place
+/// a client is started: directly and never through a shell, without a window, and in a
+/// job of its own.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The job is what ends the client when RegisterAI ends before it. This process holds the
+/// only handle to it, and Windows ends whatever is in a job with
+/// <c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c> when its last handle closes, whatever ended
+/// the holder. The client is put in it by the creation itself, through
+/// <c>PROC_THREAD_ATTRIBUTE_JOB_LIST</c>: a client created first and assigned afterwards
+/// stays suspended for good when this process is ended between the two.
+/// </para>
+/// <para>
+/// The job holds the client alone. <c>JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK</c> leaves out
+/// whatever the client starts, so that lives on when RegisterAI ends, and also when
+/// RegisterAI is done: closing the job ends nothing then, because the client has gone.
+/// <c>ProcessStartInfo.KillOnParentExit</c> of .NET 11 sets
+/// <c>JOB_OBJECT_LIMIT_BREAKAWAY_OK</c> in its place, under which everything the client
+/// starts stays in the job and dies with it.
+/// </para>
+/// <para>
+/// The client gets three handles, its standard input, output and error, and no other that
+/// this process could pass on: a client that held this process's own output, or a process
+/// it left behind, would keep that open for whoever reads it to its end.
+/// </para>
+/// </remarks>
+internal sealed partial class ClientProcess : IDisposable
+{
+    // Windows' own names and numbers, from winbase.h, winnt.h and winerror.h.
+    private const uint KillOnJobClose = 0x2000;
+    private const uint SilentBreakaway = 0x1000;
+    private const int ExtendedLimitInformation = 9;
+    private const nuint HandleList = 0x00020002;
+    private const nuint JobList = 0x0002000D;
+    private const uint UseStandardHandles = 0x100;
+    private const uint UnicodeEnvironment = 0x400;
+    private const uint ExtendedStartupInfo = 0x00080000;
+    private const uint NoWindow = 0x08000000;
+    private const uint FileReadData = 0x1;
+    private const uint FileExecute = 0x20;
+    private const uint Synchronize = 0x00100000;
+    private const int AccessDenied = 5;
+    private const int BadExeFormat = 193;
+    private const int MachineTypeMismatch = 216;
+
+    private readonly JobHandle _job;
+    private readonly ProcessEnd _process;
+    private readonly AnonymousPipeServerStream _input;
+    private readonly AnonymousPipeServerStream _output;
+    private readonly AnonymousPipeServerStream _error;
+
+    private ClientProcess(JobHandle job, ProcessEnd process, AnonymousPipeServerStream input, AnonymousPipeServerStream output, AnonymousPipeServerStream error)
+    {
+        _job = job;
+        _process = process;
+        _input = input;
+        _output = output;
+        _error = error;
+
+        // The client has its own ends of the pipes by now. While this process held them
+        // too, the client's output would never come to an end.
+        input.DisposeLocalCopyOfClientHandle();
+        output.DisposeLocalCopyOfClientHandle();
+        error.DisposeLocalCopyOfClientHandle();
+
+        // No byte order mark goes out: in front of the first line of a conversation it
+        // would make that line unreadable. What comes in is UTF-8 whatever the console
+        // code page is, or a non-ASCII path in an answer reads as somebody else's path.
+        Input = new StreamWriter(input, Terminal.Utf8) { AutoFlush = true };
+        Output = new StreamReader(output, Terminal.Utf8);
+        Error = new StreamReader(error, Terminal.Utf8);
+    }
+
+    /// <summary>How long the client's streams, and a talk over them, get to end after the client has gone.</summary>
+    public static TimeSpan AfterTheEnd { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The client's standard input, UTF-8. Closing it is how the client learns there is no more.</summary>
+    public StreamWriter Input { get; }
+
+    /// <summary>The client's standard output, UTF-8.</summary>
+    public StreamReader Output { get; }
+
+    /// <summary>The client's standard error, UTF-8.</summary>
+    public StreamReader Error { get; }
+
+    /// <summary>Starts a client.</summary>
+    /// <param name="executable">The client, a full path.</param>
+    /// <param name="arguments">Its arguments, one element each. Each reaches it unchanged.</param>
+    /// <param name="workingDirectory">Where it runs.</param>
+    /// <param name="environment">Variables to set on top of this process's own.</param>
+    /// <param name="failure">Why Windows did not start it, naming the file, the folder and Windows' own reason; null when it did.</param>
+    /// <returns>The running client, or null when it did not start.</returns>
+    public static ClientProcess? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, out string? failure)
+    {
+        ArgumentNullException.ThrowIfNull(executable);
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(environment);
+
+        var commandLine = CommandLine(executable, arguments);
+        var variables = environment.Count is 0 ? null : EnvironmentBlock(environment);
+        JobHandle? job = null;
+        ProcessEnd? process = null;
+        AnonymousPipeServerStream? input = null;
+        AnonymousPipeServerStream? output = null;
+        AnonymousPipeServerStream? error = null;
+
+        try
+        {
+            job = CreateJob(out var refused);
+            input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+            output = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+            error = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+
+            if (refused is 0)
+            {
+                process = Create(executable, commandLine, variables, workingDirectory, job, input, output, error, out refused);
+            }
+
+            // Windows refuses an app execution alias when a job comes with it, and starts it
+            // without one: measured 2026-12-21. Such a client is started outside the job, and
+            // what that start says is what is reported.
+            if (refused is AccessDenied && !IsDenied(executable))
+            {
+                process = Create(executable, commandLine, variables, workingDirectory, job: null, input, output, error, out refused);
+            }
+
+            if (process is null)
+            {
+                failure = NotStarted(executable, workingDirectory, refused);
+
+                return null;
+            }
+
+            failure = null;
+
+            var client = new ClientProcess(job, process, input, output, error);
+            (job, process, input, output, error) = (null, null, null, null, null);
+
+            return client;
+        }
+        finally
+        {
+            input?.Dispose();
+            output?.Dispose();
+            error?.Dispose();
+            job?.Dispose();
+            process?.Dispose();
+        }
+    }
+
+    /// <summary>Waits until the client has ended.</summary>
+    /// <param name="cancellationToken">Ends the wait, and not the client.</param>
+    /// <returns>Its exit code.</returns>
+    public async Task<int> EndAsync(CancellationToken cancellationToken)
+    {
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wait = ThreadPool.RegisterWaitForSingleObject(
+            _process,
+            static (state, _) => ((TaskCompletionSource)state!).TrySetResult(),
+            ended,
+            Timeout.Infinite,
+            executeOnlyOnce: true);
+
+        try
+        {
+            await ended.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = wait.Unregister(null);
+        }
+
+        return GetExitCodeProcess(_process.SafeWaitHandle, out var exitCode)
+            ? unchecked((int)exitCode)
+            : throw new Win32Exception(Marshal.GetLastPInvokeError());
+    }
+
+    /// <summary>Ends the client, and nothing it started, and waits until it has gone.</summary>
+    /// <returns>When it has.</returns>
+    public async Task StopAsync()
+    {
+        // Refused when the client ended by itself a moment before.
+        if (TerminateProcess(_process.SafeWaitHandle, unchecked((uint)-1)))
+        {
+            _ = await EndAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// What readings of a client's streams held, once the client has gone. A process it
+    /// left behind with its streams in hand would hold them open for as long as that
+    /// lives, so the wait is bounded, and then nothing of it is known.
+    /// </summary>
+    /// <param name="readings">The readings, each of a whole stream.</param>
+    /// <returns>What they held, each trimmed, one after the other.</returns>
+    public static async Task<string> CollectAsync(params Task<string>[] readings)
+    {
+        try
+        {
+            var said = await Task.WhenAll(readings).WaitAsync(AfterTheEnd).ConfigureAwait(false);
+
+            return string.Join('\n', said.Select(text => text.Trim()).Where(text => text.Length > 0));
+        }
+        catch (TimeoutException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>Lets go of the client. One that still runs, because something failed on the way, is ended by this.</summary>
+    public void Dispose()
+    {
+        // The pipes and not the writer: a writer closed with text left in it sends that
+        // text first, and there may be nobody to take it.
+        _input.Dispose();
+        _output.Dispose();
+        _error.Dispose();
+        _job.Dispose();
+        _process.Dispose();
+    }
+
+    /// <summary>
+    /// The command line Windows hands the client, from which the client's own runtime makes
+    /// its arguments again. An argument goes in as it is unless it is empty or holds a blank
+    /// or a quote. Then it goes in quotes, a quote inside is written <c>\"</c>, and the
+    /// backslashes before a quote or before the closing one are doubled. These are the rules
+    /// <c>ProcessStartInfo.ArgumentList</c> follows, blanks beyond the space and the tab
+    /// included, read from .NET 10.0.16.
+    /// </summary>
+    /// <param name="executable">The client.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <returns>The command line.</returns>
+    internal static string CommandLine(string executable, IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(executable);
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        var line = new StringBuilder().Append('"').Append(executable.AsSpan().Trim()).Append('"');
+
+        foreach (var argument in arguments)
+        {
+            _ = line.Append(' ');
+
+            if (argument.Length > 0 && !argument.Any(character => char.IsWhiteSpace(character) || character is '"'))
+            {
+                _ = line.Append(argument);
+                continue;
+            }
+
+            var backslashes = 0;
+            _ = line.Append('"');
+
+            foreach (var character in argument)
+            {
+                if (character is '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+
+                _ = line.Append('\\', character is '"' ? (backslashes * 2) + 1 : backslashes).Append(character);
+                backslashes = 0;
+            }
+
+            _ = line.Append('\\', backslashes * 2).Append('"');
+        }
+
+        return line.ToString();
+    }
+
+    /// <summary>
+    /// Whether this account is denied the file itself: a program is read as well as run, and
+    /// a file whose own rules forbid either cannot be started with a job or without.
+    /// </summary>
+    /// <param name="executable">The file.</param>
+    /// <returns>Whether it is. An app execution alias is not: Windows opens none, and says so with another error.</returns>
+    internal static bool IsDenied(string executable)
+    {
+        using var file = CreateFileW(executable, FileReadData | FileExecute | Synchronize, FileShare.Read | FileShare.Delete, 0, FileMode.Open, 0, 0);
+
+        return file.IsInvalid && Marshal.GetLastPInvokeError() is AccessDenied;
+    }
+
+    /// <summary>This process's variables with some of them set, the way Windows takes them: sorted by name, each ended by a null and the whole by one more, which is the string's own.</summary>
+    private static string EnvironmentBlock(IReadOnlyDictionary<string, string> changes)
+    {
+        var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables())
+        {
+            variables[(string)variable.Key] = (string?)variable.Value ?? string.Empty;
+        }
+
+        foreach (var (name, value) in changes)
+        {
+            variables[name] = value;
+        }
+
+        return string.Concat(variables.Select(variable => variable.Key + "=" + variable.Value + "\0"));
+    }
+
+    /// <summary>The failure of a start, in the words <c>Process.Start</c> has for it.</summary>
+    private static string NotStarted(string executable, string workingDirectory, int error)
+    {
+        var reason = error is BadExeFormat or MachineTypeMismatch
+            ? "The specified executable is not a valid application for this OS platform."
+            : Marshal.GetPInvokeErrorMessage(error);
+
+        return $"An error occurred trying to start process '{executable}' with working directory '{workingDirectory}'. {reason}";
+    }
+
+    /// <summary>Makes the client's job, with its two limits. Its handle is this process's alone: no other can inherit it.</summary>
+    private static unsafe JobHandle CreateJob(out int error)
+    {
+        var job = CreateJobObjectW(0, null);
+        var limits = default(ExtendedLimits);
+        limits.LimitFlags = KillOnJobClose | SilentBreakaway;
+
+        error = !job.IsInvalid && SetInformationJobObject(job, ExtendedLimitInformation, &limits, (uint)sizeof(ExtendedLimits)) ? 0 : Marshal.GetLastPInvokeError();
+
+        return job;
+    }
+
+    /// <summary>Asks Windows for the client, in the job when one is given.</summary>
+    /// <returns>Its process, or null with Windows' error.</returns>
+    private static unsafe ProcessEnd? Create(
+        string executable,
+        string commandLine,
+        string? variables,
+        string workingDirectory,
+        JobHandle? job,
+        AnonymousPipeServerStream input,
+        AnonymousPipeServerStream output,
+        AnonymousPipeServerStream error,
+        out int refused)
+    {
+        var handles = stackalloc nint[]
+        {
+            input.ClientSafePipeHandle.DangerousGetHandle(),
+            output.ClientSafePipeHandle.DangerousGetHandle(),
+            error.ClientSafePipeHandle.DangerousGetHandle(),
+        };
+        var jobs = stackalloc nint[] { job?.DangerousGetHandle() ?? 0 };
+        var count = job is null ? 1u : 2u;
+        nuint size = 0;
+
+        // The first call only says how much room the list takes.
+        _ = InitializeProcThreadAttributeList(null, count, 0, ref size);
+        var attributes = stackalloc byte[(int)size];
+
+        if (!InitializeProcThreadAttributeList(attributes, count, 0, ref size))
+        {
+            refused = Marshal.GetLastPInvokeError();
+
+            return null;
+        }
+
+        try
+        {
+            if (!UpdateProcThreadAttribute(attributes, 0, HandleList, handles, 3 * (nuint)sizeof(nint), 0, 0)
+                || (job is not null && !UpdateProcThreadAttribute(attributes, 0, JobList, jobs, (nuint)sizeof(nint), 0, 0)))
+            {
+                refused = Marshal.GetLastPInvokeError();
+
+                return null;
+            }
+
+            var startup = default(StartupInfoEx);
+            startup.Size = (uint)sizeof(StartupInfoEx);
+            startup.Flags = UseStandardHandles;
+            startup.StandardInput = handles[0];
+            startup.StandardOutput = handles[1];
+            startup.StandardError = handles[2];
+            startup.Attributes = attributes;
+
+            // The executable is named apart from the command line, so Windows searches for
+            // nothing. A batch file is not: Windows runs it through cmd.exe, and with a name
+            // apart it leaves out the outer quotes cmd.exe takes off, so an argument in
+            // quotes would arrive broken. Measured 2026-12-21.
+            var application = Path.GetExtension(executable).ToUpperInvariant() is ".CMD" or ".BAT" ? null : executable;
+
+            // Windows may write into the command line, so it gets a copy.
+            fixed (char* line = (commandLine + '\0').ToCharArray())
+            fixed (char* block = variables)
+            {
+                if (!CreateProcessW(application, line, 0, 0, inheritHandles: true, ExtendedStartupInfo | NoWindow | UnicodeEnvironment, block, workingDirectory, &startup, out var created))
+                {
+                    refused = Marshal.GetLastPInvokeError();
+
+                    return null;
+                }
+
+                refused = 0;
+                new SafeWaitHandle(created.Thread, ownsHandle: true).Dispose();
+
+                return new ProcessEnd(new SafeWaitHandle(created.Process, ownsHandle: true));
+            }
+        }
+        finally
+        {
+            DeleteProcThreadAttributeList(attributes);
+
+            // The values copied out above keep none of these open by themselves.
+            GC.KeepAlive(input);
+            GC.KeepAlive(output);
+            GC.KeepAlive(error);
+            GC.KeepAlive(job);
+        }
+    }
+
+    /// <summary>A job's handle.</summary>
+    private sealed class JobHandle() : SafeHandleZeroOrMinusOneIsInvalid(ownsHandle: true)
+    {
+        /// <inheritdoc/>
+        protected override bool ReleaseHandle() => CloseHandle(handle);
+    }
+
+    /// <summary>The client's process, as something to wait for: it is signalled when the client has ended.</summary>
+    private sealed class ProcessEnd : WaitHandle
+    {
+        /// <summary>Takes over a process's handle.</summary>
+        /// <param name="process">The handle.</param>
+        public ProcessEnd(SafeWaitHandle process) => SafeWaitHandle = process;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial JobHandle CreateJobObjectW(nint security, string? name);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool SetInformationJobObject(JobHandle job, int informationClass, ExtendedLimits* information, uint size);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool InitializeProcThreadAttributeList(byte* attributes, uint count, uint flags, ref nuint size);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool UpdateProcThreadAttribute(byte* attributes, uint flags, nuint attribute, nint* value, nuint size, nint previous, nint returned);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll")]
+    private static unsafe partial void DeleteProcThreadAttributeList(byte* attributes);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool CreateProcessW(string? application, char* commandLine, nint processSecurity, nint threadSecurity, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, char* environment, string workingDirectory, StartupInfoEx* startup, out ProcessInformation created);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetExitCodeProcess(SafeWaitHandle process, out uint exitCode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool TerminateProcess(SafeWaitHandle process, uint exitCode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFileW(string file, uint access, FileShare share, nint security, FileMode mode, uint flags, nint template);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint handle);
+
+    /// <summary><c>STARTUPINFOEXW</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct StartupInfoEx
+    {
+        public uint Size;
+        public nint Reserved;
+        public nint Desktop;
+        public nint Title;
+        public uint X;
+        public uint Y;
+        public uint Width;
+        public uint Height;
+        public uint WidthInCharacters;
+        public uint HeightInCharacters;
+        public uint FillAttribute;
+        public uint Flags;
+        public ushort ShowWindow;
+        public ushort ReservedSize;
+        public nint ReservedBytes;
+        public nint StandardInput;
+        public nint StandardOutput;
+        public nint StandardError;
+        public byte* Attributes;
+    }
+
+    /// <summary><c>PROCESS_INFORMATION</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessInformation
+    {
+        public nint Process;
+        public nint Thread;
+        public uint ProcessId;
+        public uint ThreadId;
+    }
+
+    /// <summary><c>JOBOBJECT_EXTENDED_LIMIT_INFORMATION</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedLimits
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public nuint MinimumWorkingSetSize;
+        public nuint MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public nuint Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+        public nuint ProcessMemoryLimit;
+        public nuint JobMemoryLimit;
+        public nuint PeakProcessMemoryUsed;
+        public nuint PeakJobMemoryUsed;
+    }
+}

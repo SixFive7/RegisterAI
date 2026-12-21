@@ -24,7 +24,8 @@ namespace RegisterAI.FakeClient;
 /// <c>FAKECLIENT_APPSERVER</c> makes it misbehave: <c>absent</c> exits at once the way a
 /// Codex without the subcommand does, taking the word for a prompt and finding no
 /// terminal; <c>no-value-write</c> does not have <c>config/value/write</c>;
-/// <c>silent</c> never answers; <c>crash</c> answers <c>initialize</c> and exits 101 at
+/// <c>silent</c> never answers; <c>stuck</c> does not even read its input, so the end of
+/// it does not end the process; <c>crash</c> answers <c>initialize</c> and exits 101 at
 /// the first write; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive.
 /// </para>
@@ -79,8 +80,11 @@ internal sealed class AppServerModel
     /// <summary>What it wrote to stderr.</summary>
     public string Error => _error.ToString();
 
-    /// <summary>Whether it reads its input and never answers.</summary>
-    public bool Silent => _mode is "silent";
+    /// <summary>Whether it never answers.</summary>
+    public bool Silent => _mode is "silent" or "stuck";
+
+    /// <summary>Whether it does not read its input either, so only something that ends the process ends it.</summary>
+    public bool Stuck => _mode is "stuck";
 
     /// <summary>
     /// Starts it for one invocation, or returns what the invocation printed and exited

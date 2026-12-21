@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 
 namespace RegisterAI;
@@ -121,12 +120,12 @@ internal static class Engine
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(machine);
 
-        var clock = Stopwatch.StartNew();
+        var started = machine.Clock.GetTimestamp();
         var results = new List<ClientResult>();
 
         foreach (var client in request.Clients)
         {
-            var run = new ClientRun(client, request, machine, clock);
+            var run = new ClientRun(client, request, machine, started);
             results.Add(await run.ExecuteAsync().ConfigureAwait(false));
         }
 
@@ -228,14 +227,32 @@ internal static class Engine
     }
 
     /// <summary>One client's part of a run.</summary>
-    private sealed class ClientRun(ClientId client, Request request, Machine machine, Stopwatch clock)
+    private sealed class ClientRun(ClientId client, Request request, Machine machine, long started)
     {
         private const string SettingsNotSet = "codex-settings-not-set";
+
+        /// <summary>
+        /// What a client command that writes needs left before it is started, 3 s, or half
+        /// of --timeout when that is less. A write cut off half way can leave the client's
+        /// own lock behind, and the next write then waits for it: measured 2026-12-15, a
+        /// Claude Code add ended in the middle left it in 3 of 13 tries, and the next add
+        /// took 10 to 13 s. A whole write took 0.47 to 2.4 s then. On 2026-12-21 a Claude
+        /// Code write took 0.47 to 1.75 s in 90 tries and a Codex write 0.08 to 0.34 s in
+        /// 45, and a conversation with app-server less than 3 s in 49 of 51 and 3.75 s and
+        /// 10.36 s in the other two (docs/clients.md).
+        /// </summary>
+        private static readonly TimeSpan WriteNeeds = TimeSpan.FromSeconds(3);
 
         private readonly List<Ran> _ran = [];
         private readonly List<string> _said = [];
         private readonly string? _clientPath = ClientRules.Locate(client, request, machine);
         private readonly string _config = ClientRules.ConfigFile(client, request.Scope, request.Project, machine);
+
+        /// <summary>What is left of the run's budget.</summary>
+        private TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
+
+        /// <summary>What has to be left before client commands that write are started, one after the other.</summary>
+        private TimeSpan Needed(int commands) => TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks * commands, request.Timeout.Ticks / 2));
 
         public async Task<ClientResult> ExecuteAsync()
         {
@@ -539,12 +556,13 @@ internal static class Engine
         private async Task<(CodexAppServer Talk, RunOutcome Outcome)> TalkAsync(List<CodexAppServer.Edit> edits)
         {
             var talk = new CodexAppServer(edits);
-            var remaining = request.Timeout - clock.Elapsed;
+            var remaining = Left;
+            var needed = Needed(1);
             RunOutcome outcome;
 
-            if (remaining <= TimeSpan.Zero)
+            if (remaining < needed)
             {
-                outcome = new RunOutcome(null, string.Empty, false, Spent());
+                outcome = new RunOutcome(null, string.Empty, false, TooLate("writing the settings", needed, remaining));
             }
             else
             {
@@ -598,8 +616,36 @@ internal static class Engine
         private string Spent() =>
             string.Create(CultureInfo.InvariantCulture, $"the run's --timeout of {request.Timeout.TotalSeconds} s was spent before it started");
 
+        /// <summary>Why a write was not started, with what was left rounded down, so that it never reads as enough.</summary>
+        private string TooLate(string what, TimeSpan needed, TimeSpan left) =>
+            string.Create(CultureInfo.InvariantCulture, $"{what} needs {needed.TotalSeconds:0.#} s, and {Math.Floor(Math.Max(left.TotalSeconds, 0) * 10) / 10:0.#} s of the run's --timeout of {request.Timeout.TotalSeconds} s was left");
+
         private async Task<ClientResult> WriteAsync(EntryView before, Change change, string manual)
         {
+            // A rewrite is two commands and is started only with the time for both. Once
+            // the old entry is gone the new one is written with whatever is left, because
+            // without it there is no entry at all.
+            var left = Left;
+            var needed = Needed(change is Change.Replaced ? 2 : 1);
+
+            if (left < needed)
+            {
+                var what = change switch
+                {
+                    Change.Added => "writing the entry",
+                    Change.Removed => "removing the entry",
+                    _ => "removing the entry and writing it again",
+                };
+
+                _ran.Add(new Ran(Argv(change is Change.Added ? ClientRules.AddArguments(client, request.Scope, request) : ClientRules.RemoveArguments(client, request.Scope, request.Name)), null, false));
+
+                return Result(before, Change.Failed, before with { Codex = null }) with
+                {
+                    Manual = manual,
+                    Error = $"{client.Info().Executable} was not started: {TooLate(what, needed, left)}. Nothing was changed. Run it again with a larger --timeout.",
+                };
+            }
+
             var home = request.Scope is Scope.Project && client is ClientId.Codex ? ClientRules.ProjectHome(request.Project!) : null;
             var createdHome = false;
 
@@ -709,12 +755,11 @@ internal static class Engine
                 : (new Reading(null, $"'codex mcp list --json' {listed.Ending}{(listed.Output.Length > 0 ? ", saying: " + Clip(listed.Output) : string.Empty)}, so what Codex has registered is not known."), false);
         }
 
-        private async Task<RunOutcome> RunAsync(List<string> arguments, bool write)
+        /// <summary>The client and its arguments as a result shows them: the value after each --env by its name alone.</summary>
+        private List<string> Argv(List<string> arguments)
         {
-            var remaining = request.Timeout - clock.Elapsed;
             var argv = new List<string> { _clientPath! };
 
-            // The value after each --env is shown by its name alone.
             for (var index = 0; index < arguments.Count; index++)
             {
                 argv.Add(index > 0 && arguments[index - 1] is "--env" && arguments[index].IndexOf('=', StringComparison.Ordinal) is > 0 and var equals
@@ -722,6 +767,13 @@ internal static class Engine
                     : arguments[index]);
             }
 
+            return argv;
+        }
+
+        private async Task<RunOutcome> RunAsync(List<string> arguments, bool write)
+        {
+            var remaining = Left;
+            var argv = Argv(arguments);
             RunOutcome outcome;
 
             if (remaining <= TimeSpan.Zero)

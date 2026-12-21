@@ -1,0 +1,574 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using RegisterAI.FakeClient;
+using RegisterAI.Tests.Harness;
+
+namespace RegisterAI.Tests;
+
+/// <summary>
+/// How RegisterAI starts a client and what becomes of it: the job it is in, what reaches
+/// it and what does not, and who lives on when RegisterAI ends. The published executable
+/// does the starting, so what is measured is what a caller gets.
+/// </summary>
+/// <remarks>
+/// No test here says that anything was fast. A wait ends with <see cref="Tool.Budget"/>,
+/// and a process that has to outlive something runs for minutes past it.
+/// </remarks>
+internal sealed class ClientStartTests
+{
+    /// <summary>Kill on job close and silent breakaway, and nothing else.</summary>
+    private const uint JobLimits = 0x2000 | 0x1000;
+
+    /// <summary>The folder a user-scope call runs in: the profile Windows names, which no variable moves.</summary>
+    private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>
+    /// Arguments that a start through a shell, a wrong quoting or a wrong encoding would
+    /// change: an empty one, blanks of every kind, quotes, backslashes before a quote and
+    /// at the end, and the characters cmd.exe and PowerShell read as their own.
+    /// </summary>
+    private static readonly string[] Awkward =
+    [
+        "", " ", "two words", " outer blanks ", "tab\there", "line\nbreak", "\u00A0", "a\u2003b",
+        "say \"hi\"", "\"", "\"\"", "\\", "\\\\", "trailing\\", "two words trailing\\", "two words trailing\\\\",
+        "a\\\"b", "a \\\\\" b", @"\\server\share\x y\", "%PATH%", "%", "100% sure", "^&|<>()!", "$env:PATH", "`", "'single quotes'",
+        "D\u00EBmo", "\u65E5\u672C\u8A9E", "\uD83D\uDE00", "--", "-c", "--flag=a b", "a=b;c,d",
+    ];
+
+    /// <summary>
+    /// Every client RegisterAI starts, for a read, a write and the conversation with
+    /// app-server alike, is in a job from its own first look, with exactly the two limits;
+    /// it has a console of its own, which has no window; and the only handles it was
+    /// given are its three standard ones, although RegisterAI itself was given more.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task EveryClientStartsInAJobWithTwoLimitsAndHoldsOnlyItsThreeHandles()
+    {
+        using var scratch = Scratch.Create("start-job");
+        using var planted = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var look = scratch.In("look.jsonl");
+        var handle = (long)planted.ClientSafePipeHandle.DangerousGetHandle();
+
+        sandbox[FirstLook.Variable] = look;
+
+        // The control: a client started the ordinary way is given everything its starter
+        // may hand on, the planted handle included, and the look sees that.
+        _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
+
+        var ordinary = (await Look.ReadAsync(look)).Single();
+
+        await Assert.That(ordinary.Inheritable).Contains(handle);
+        await Assert.That(ordinary.JobLimits).IsNotEqualTo(JobLimits);
+
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "all", "--scope", "user", "--codex-tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var clients = (await Look.ReadAsync(look)).Skip(1).ToList();
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(string.Join(" | ", clients.Select(client => string.Join(' ', client.Arguments.Where(argument => argument is "add" or "list" or "get" or "app-server")))))
+            .IsEqualTo("add | list | add | list | get | app-server | get");
+
+        foreach (var client in clients)
+        {
+            await Assert.That(client.JobLimits).IsEqualTo(JobLimits);
+            await Assert.That(client.OnConsole).IsEqualTo(1u);
+            await Assert.That(client.Standard.Distinct().Count()).IsEqualTo(3);
+            await Assert.That(string.Join(' ', client.Inheritable.Order())).IsEqualTo(string.Join(' ', client.Standard.Order()));
+        }
+    }
+
+    /// <summary>
+    /// RegisterAI ended from outside while a client runs takes that client along, and a
+    /// process the client started lives on: for a command that hangs, and for an
+    /// app-server that does not even read its input, so that the end of its input is not
+    /// what ends it.
+    /// </summary>
+    /// <param name="call">The call during which RegisterAI is ended.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("list")]
+    [Arguments("app-server")]
+    public async Task AClientDiesWithRegisterAIAndWhatItStartedLivesOn(string call)
+    {
+        using var scratch = Scratch.Create("start-ended");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var look = scratch.In("look.jsonl");
+        var left = scratch.In("left-behind.json");
+
+        sandbox[FirstLook.Variable] = look;
+        sandbox[StandIn.Variable] = call + "|" + left;
+
+        if (call is "list")
+        {
+            sandbox[ClientModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["sleepMs"] = (int)StandIn.Hold.TotalMilliseconds });
+        }
+        else
+        {
+            sandbox[AppServerModel.ModeVariable] = "stuck";
+        }
+
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--codex-tool-timeout", "700", "--timeout", "3600", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
+        using var client = OtherProcess.Open((await Look.ReadAsync(look))[^1].Pid, fakes.Codex);
+
+        await Assert.That((await Look.ReadAsync(look))[^1].Arguments).Contains(call);
+        await Assert.That(client.Running).IsTrue();
+
+        await tool.KillAsync();
+
+        await Assert.That(await client.EndedAsync()).IsTrue();
+        await Assert.That(standIn.Running).IsTrue();
+    }
+
+    /// <summary>
+    /// RegisterAI that runs to its own end leaves alone what a client started, after a
+    /// command and after the conversation with app-server alike, and the run is the same
+    /// as without it.
+    /// </summary>
+    /// <param name="call">The call that leaves a process behind.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("list")]
+    [Arguments("app-server")]
+    public async Task WhatAClientStartedLivesOnWhenRegisterAIIsDone(string call)
+    {
+        using var scratch = Scratch.Create("start-done");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var left = scratch.In("left-behind.json");
+
+        sandbox[StandIn.Variable] = call + "|" + left;
+
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--codex-tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
+        var run = await tool.EndAsync(Tool.Budget);
+
+        using var document = Tool.Document(run);
+        var result = document.RootElement.GetProperty("results")[0];
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
+        await Assert.That(ResultText.Codex(result.GetProperty("after"))).IsEqualTo("- - 700");
+        await Assert.That(standIn.Running).IsTrue();
+    }
+
+    /// <summary>
+    /// A process that a client left behind with the client's own output in its hands holds
+    /// up neither the run nor the end of RegisterAI's output. What that client printed is
+    /// not in the document; its exit code is, and the entry is read back.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AProcessThatHoldsAClientsOutputHoldsNothingUp()
+    {
+        using var scratch = Scratch.Create("start-holding");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var left = scratch.In("left-behind.json");
+
+        sandbox[StandIn.Variable] = "add|" + left + "|holding";
+
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
+        var run = await tool.EndAsync(Tool.Budget);
+
+        using var document = Tool.Document(run);
+        var result = document.RootElement.GetProperty("results")[0];
+
+        await Assert.That(run.TimedOut).IsFalse();
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
+        await Assert.That(result.GetProperty("ran")[1].GetProperty("exitCode").GetInt32()).IsEqualTo(0);
+        await Assert.That(standIn.Running).IsTrue();
+    }
+
+    /// <summary>
+    /// Every argument reaches the client as it was given, and the command line Windows
+    /// holds for the client is the one an ordinary start with the same argument list
+    /// makes, to the character.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task EveryArgumentReachesTheClientUnchanged()
+    {
+        using var scratch = Scratch.Create("start arguments");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var look = scratch.In("look.jsonl");
+
+        sandbox[FirstLook.Variable] = look;
+
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]);
+        var add = (await Look.ReadAsync(look)).Single(client => client.Arguments is ["mcp", "add", ..]);
+
+        using (var document = Tool.Document(run))
+        {
+            await Assert.That(run.ExitCode).IsEqualTo(0);
+            await Assert.That(document.RootElement.GetProperty("results")[0].GetProperty("action").GetString()).IsEqualTo("added");
+        }
+
+        await Assert.That(Quoted(add.Arguments)).IsEqualTo(Quoted(["mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]));
+
+        _ = await Child.RunAsync(fakes.Codex, add.Arguments, Tool.Budget, environment: sandbox);
+
+        await Assert.That(add.CommandLine).IsEqualTo((await Look.ReadAsync(look))[^1].CommandLine);
+    }
+
+    /// <summary>
+    /// A batch file named with <c>--client-exe</c> is started the way an ordinary start
+    /// starts one, through cmd.exe and from the command line alone, so every argument in
+    /// quotes reaches the program behind it as it was given.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ABatchFileGetsItsArgumentsTheWayAnOrdinaryStartGivesThem()
+    {
+        using var scratch = Scratch.Create("start-batch");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var look = scratch.In("look.jsonl");
+        var batch = Path.Combine(Path.GetDirectoryName(fakes.Codex)!, "codex.cmd");
+        string[] server = [@"C:\Apps\Demo\demo mcp.exe", "two words", "say \"hi\"", "two words trailing\\", "--flag=a b"];
+
+        await File.WriteAllTextAsync(batch, "@\"%~dp0codex.exe\" %*\r\n");
+        sandbox[FirstLook.Variable] = look;
+
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", "codex=" + batch, "--", .. server]);
+        var add = (await Look.ReadAsync(look)).Single(client => client.Arguments is ["mcp", "add", ..]);
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(Quoted(add.Arguments)).IsEqualTo(Quoted(["mcp", "add", "demo", "--", .. server]));
+
+        _ = await Child.RunAsync(batch, add.Arguments, Tool.Budget, environment: sandbox);
+
+        await Assert.That(add.CommandLine).IsEqualTo((await Look.ReadAsync(look))[^1].CommandLine);
+    }
+
+    /// <summary>
+    /// The client's environment is RegisterAI's own, and for a Codex project entry the
+    /// same with <c>CODEX_HOME</c> changed and nothing else. It runs in the profile
+    /// folder at either scope.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheClientGetsRegisterAIsEnvironmentWithOneVariableChanged()
+    {
+        using var scratch = Scratch.Create("start-environment");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var look = scratch.In("look.jsonl");
+        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
+
+        sandbox[FirstLook.Variable] = look;
+        sandbox["DEMO_VALUE"] = "d\u00EBmo = \"x\" %PATH%";
+
+        // What an ordinary start hands on, with CODEX_HOME as RegisterAI gets it and as a
+        // project entry needs it.
+        _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
+        _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: new Dictionary<string, string?>(sandbox) { ["CODEX_HOME"] = Path.Combine(project, ".codex") });
+
+        var user = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var before = (await Look.ReadAsync(look)).Count;
+        var projectRun = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", project, .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var looks = await Look.ReadAsync(look);
+
+        await Assert.That(user.ExitCode).IsEqualTo(0);
+        await Assert.That(projectRun.ExitCode).IsEqualTo(0);
+        await Assert.That(before).IsGreaterThan(2);
+        await Assert.That(looks.Count).IsGreaterThan(before);
+        await Assert.That(looks[0].Environment["CODEX_HOME"]).IsNotEqualTo(looks[1].Environment["CODEX_HOME"]);
+        await Assert.That(looks[0].Environment.ContainsKey("DEMO_VALUE")).IsTrue();
+
+        for (var index = 2; index < looks.Count; index++)
+        {
+            await Assert.That(Differences(looks[index].Environment, looks[index < before ? 0 : 1].Environment)).IsEmpty();
+            await Assert.That(looks[index].Directory).IsEqualTo(Profile);
+        }
+    }
+
+    /// <summary>
+    /// A client's standard input is at its end from the start: a client that reads it to
+    /// the end before it answers gets nothing and goes on.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AClientThatReadsItsInputFindsTheEndOfIt()
+    {
+        using var scratch = Scratch.Create("start-input");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+
+        sandbox[ClientModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["stdout"] = "[]\n", ["readsInput"] = true });
+
+        var run = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "codex", .. fakes.Arguments]);
+
+        using var document = Tool.Document(run);
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(document.RootElement.GetProperty("results")[0].GetProperty("state").GetString()).IsEqualTo("absent");
+    }
+
+    /// <summary>
+    /// What a client prints arrives whole from both of its streams, as UTF-8, however much
+    /// it is, with the client's own exit code. Each stream here is many times what a pipe
+    /// holds, so a stream that was read only after the other would stop the client.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task WhatAClientPrintsArrivesWholeFromBothStreams()
+    {
+        using var scratch = Scratch.Create("start-output");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var output = string.Concat(Enumerable.Repeat("D\u00EBmo \u65E5\u672C\u8A9E ", 20000)) + "end of output";
+        var error = string.Concat(Enumerable.Repeat("\u00E9rror \uD83D\uDE00 ", 20000)) + "end of error";
+
+        sandbox[ClientModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "add"), ["exitCode"] = 5, ["stdout"] = output, ["stderr"] = error });
+
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+
+        using var document = Tool.Document(run);
+        var result = document.RootElement.GetProperty("results")[0];
+
+        await Assert.That(run.ExitCode).IsEqualTo(1);
+        await Assert.That(result.GetProperty("ran")[1].GetProperty("exitCode").GetInt32()).IsEqualTo(5);
+        await Assert.That(result.GetProperty("said").GetString() == output + "\n" + error).IsTrue();
+    }
+
+    /// <summary>
+    /// A read in a conversation ends with its token while the client runs on and says
+    /// nothing, and the conversation goes on from there: its input is ended, and the
+    /// client exits by itself.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AReadThatWaitsEndsWithItsToken()
+    {
+        using var scratch = Scratch.Create("start-token");
+        var fakes = FakeClients.Install(scratch);
+        var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
+        var ended = false;
+
+        environment[AppServerModel.ModeVariable] = "silent";
+
+        var outcome = await new ProcessConverser().ConverseAsync(
+            fakes.Codex,
+            CodexAppServer.Arguments,
+            scratch.Folder,
+            environment,
+            TimeSpan.FromHours(1),
+            async (conversation, whole) =>
+            {
+                using var own = CancellationTokenSource.CreateLinkedTokenSource(whole);
+                own.CancelAfter(TimeSpan.FromMilliseconds(300));
+
+                try
+                {
+                    _ = await conversation.ReceiveAsync(own.Token).WaitAsync(Tool.Budget, CancellationToken.None);
+                }
+                catch (OperationCanceledException)
+                {
+                    ended = true;
+                }
+            });
+
+        await Assert.That(ended).IsTrue();
+        await Assert.That(outcome.TimedOut).IsFalse();
+        await Assert.That(outcome.ExitCode).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// A start that fails says what an ordinary start of the same file says, in Windows'
+    /// own words, for a command and for a conversation: a file that is not there, one that
+    /// is not a program, an empty one, one this account may not run or may not read, one
+    /// somebody holds open for himself, a folder to run in that is not there, and a
+    /// command line longer than Windows takes.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AStartThatFailsSaysWhatAnOrdinaryStartSays()
+    {
+        using var scratch = Scratch.Create("start-fails");
+        var folder = Directory.CreateDirectory(scratch.In("clients")).FullName;
+
+        string file(string name)
+        {
+            var path = Path.Combine(folder, name);
+            File.Copy(FakeClients.Executable, path);
+
+            return path;
+        }
+
+        var text = Path.Combine(folder, "text.exe");
+        var empty = Path.Combine(folder, "empty.exe");
+        var held = file("held.exe");
+        var program = file("program.exe");
+
+        await File.WriteAllTextAsync(text, "not a program");
+        await File.WriteAllTextAsync(empty, string.Empty);
+        await using var holding = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        foreach (var (executable, directory, arguments) in new[]
+        {
+            (Path.Combine(folder, "missing.exe"), folder, Array.Empty<string>()),
+            (text, folder, []),
+            (empty, folder, []),
+            (Deny(file("no-execute.exe"), FileSystemRights.ExecuteFile), folder, []),
+            (Deny(file("no-read.exe"), FileSystemRights.ReadData), folder, []),
+            (held, folder, []),
+            (program, Path.Combine(folder, "missing"), []),
+            (program, folder, [new string('x', 40000)]),
+        })
+        {
+            var expected = Ordinary(executable, directory, arguments);
+            var ran = await new ProcessRunner().RunAsync(executable, arguments, directory, new Dictionary<string, string>(), Tool.Budget);
+            var talked = await new ProcessConverser().ConverseAsync(executable, arguments, directory, new Dictionary<string, string>(), Tool.Budget, (_, _) => Task.CompletedTask);
+
+            await Assert.That(ran).IsEqualTo(new RunOutcome(null, string.Empty, false, expected));
+            await Assert.That(talked).IsEqualTo(new RunOutcome(null, string.Empty, false, expected));
+        }
+    }
+
+    /// <summary>
+    /// An app execution alias, which Windows refuses to start into a job, is started
+    /// without one: the program behind it answers. The client here is a console program
+    /// that does not know the call, so what comes back is its own refusal.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnAppExecutionAliasIsStartedWithoutTheJob()
+    {
+        using var scratch = Scratch.Create("start-alias");
+        var alias = AppAliases.Require();
+
+        var run = await Tool.RunAsync(Tool.Sandbox(scratch), "status", "--name", "demo", "--client", "codex", "--client-exe", "codex=" + alias);
+
+        using var document = Tool.Document(run);
+        var result = document.RootElement.GetProperty("results")[0];
+
+        await Assert.That(result.GetProperty("state").GetString()).IsEqualTo("unreadable");
+        await Assert.That(result.GetProperty("error").GetString()!).StartsWith("'codex mcp list --json' exited ");
+    }
+
+    /// <summary>
+    /// A start refused with access denied is tried again without the job only when the
+    /// file itself is not denied. An app execution alias, which Windows refuses to start
+    /// into a job, is tried again; a file this account may not run or may not read is not,
+    /// so its failure keeps its meaning.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob()
+    {
+        using var scratch = Scratch.Create("start-denied-or-alias");
+        var folder = Directory.CreateDirectory(scratch.In("clients")).FullName;
+
+        string file(string name)
+        {
+            var path = Path.Combine(folder, name);
+            File.Copy(FakeClients.Executable, path);
+
+            return path;
+        }
+
+        await Assert.That(ClientProcess.IsDenied(Deny(file("no-execute.exe"), FileSystemRights.ExecuteFile))).IsTrue();
+        await Assert.That(ClientProcess.IsDenied(Deny(file("no-read.exe"), FileSystemRights.ReadData))).IsTrue();
+        await Assert.That(ClientProcess.IsDenied(AppAliases.Require())).IsFalse();
+        await Assert.That(ClientProcess.IsDenied(file("program.exe"))).IsFalse();
+        await Assert.That(ClientProcess.IsDenied(Path.Combine(folder, "missing.exe"))).IsFalse();
+    }
+
+    /// <summary>
+    /// A client named with <c>--client-exe</c> that this account may not run is reported as
+    /// that, in the words an ordinary start gives.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AClientThisAccountMayNotRunIsReportedAsThat()
+    {
+        using var scratch = Scratch.Create("start-denied");
+        var fakes = FakeClients.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+
+        _ = Deny(fakes.Codex, FileSystemRights.ExecuteFile);
+
+        var run = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "codex", .. fakes.Arguments]);
+
+        using var document = Tool.Document(run);
+        var result = document.RootElement.GetProperty("results")[0];
+
+        await Assert.That(result.GetProperty("state").GetString()).IsEqualTo("unreadable");
+        await Assert.That(result.GetProperty("error").GetString())
+            .IsEqualTo($"'codex mcp list --json' could not be started: {Ordinary(fakes.Codex, Profile, [])}, so what Codex has registered is not known.");
+    }
+
+    /// <summary>What an ordinary start of a file that cannot be started says.</summary>
+    private static string Ordinary(string executable, string directory, string[] arguments)
+    {
+        var start = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Child.Utf8,
+            WorkingDirectory = directory,
+        };
+
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        try
+        {
+            using var process = Process.Start(start);
+        }
+        catch (Win32Exception failure)
+        {
+            return failure.Message;
+        }
+
+        throw new InvalidOperationException($"'{executable}' started.");
+    }
+
+    /// <summary>Takes a right on a file away from everybody, this account included.</summary>
+    private static string Deny(string file, FileSystemRights right)
+    {
+        var info = new FileInfo(file);
+        var rules = info.GetAccessControl();
+
+        rules.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), right, AccessControlType.Deny));
+        info.SetAccessControl(rules);
+
+        return file;
+    }
+
+    /// <summary>Writes the fake client's script with one rule.</summary>
+    private static async Task<string> ScriptAsync(Scratch scratch, JsonObject rule)
+    {
+        var script = scratch.In("script.json");
+        await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(rule) }.ToJsonString());
+
+        return script;
+    }
+
+    /// <summary>A list as one line of JSON, so a failure shows every character.</summary>
+    private static string Quoted(IEnumerable<string> values) => JsonSerializer.Serialize(values);
+
+    /// <summary>The names of the variables two environments do not agree on.</summary>
+    private static string Differences(IReadOnlyDictionary<string, string> one, IReadOnlyDictionary<string, string> other) =>
+        string.Join(' ', one.Keys.Union(other.Keys, StringComparer.OrdinalIgnoreCase)
+            .Where(name => one.GetValueOrDefault(name) != other.GetValueOrDefault(name))
+            .Order(StringComparer.OrdinalIgnoreCase));
+}

@@ -250,7 +250,7 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
 | `--dry-run` | register, unregister, path add, path remove | Decide and report, and change nothing. |
-| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. |
+| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less. |
 | `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. Repeatable. |
 | `--path-folder <dir>` | status, register | The folder a bare command lives in. When it is not on the PATH a new program gets, the advice carries the `registerai path add` line for it. |
 
@@ -440,6 +440,10 @@ It never:
 - needs administrator rights;
 - keeps files, settings or registry values of its own.
 
+A client it runs gets no window and only its own input, output and error. A client
+that is still running when RegisterAI is ended, from outside or by the budget, ends with
+it; whatever the client started itself keeps running.
+
 The clients it runs may write files of their own while they run, as they would if you
 ran them yourself.
 
@@ -451,7 +455,9 @@ ran them yourself.
   advice codes for what the person has to do next.
 - Show the `manual` line when a change fails: it is the PowerShell line that makes the
   same change by hand.
-- `--timeout` bounds the whole run; the default is 30 seconds.
+- `--timeout` bounds the whole run; the default is 30 seconds. A write that would start
+  with less than 3 seconds left is not started, fails with exit code 1, and says how much
+  was left.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
 - In Codex, `register` approves the server's tools unless told otherwise. When your user

@@ -635,6 +635,12 @@ internal sealed class CodexSettingsTests
     /// take its token: the client is stopped at the budget, and the converser returns
     /// after the 5 s it gives a cut-off talk to end, without waiting for the talk itself.
     /// </summary>
+    /// <remarks>
+    /// The talk lasts a minute, because the converser may need 5 s more here: another test
+    /// that starts a process at the same moment hands it this client's ends of the pipes,
+    /// and that process then holds the client's error stream open. RegisterAI starts one
+    /// process at a time, and gives each no more than its own three handles.
+    /// </remarks>
     /// <returns>The test.</returns>
     [Test]
     public async Task TheConverserStopsATalkThatIgnoresItsTokenAtTheBudget()
@@ -652,7 +658,7 @@ internal sealed class CodexSettingsTests
             TimeSpan.FromMilliseconds(500),
             async (_, _) =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(8), CancellationToken.None);
+                await Task.Delay(TimeSpan.FromMinutes(1), CancellationToken.None);
                 finished = true;
             });
 

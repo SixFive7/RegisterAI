@@ -9,7 +9,8 @@
     <RootNamespace>RegisterAI.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <!-- Harness/FileNames.cs asks Windows for a file's short name and makes a hard
-         link through LibraryImport, whose marshalling code needs this. -->
+         link through LibraryImport, and FirstLook.cs asks about a process, whose
+         marshalling code needs this. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
@@ -22,10 +23,13 @@
          the published executable instead; see Harness/Published.cs. -->
     <ProjectReference Include="..\..\src\RegisterAI\RegisterAI.csproj" />
     <!-- Built first so its output exists; the tests copy it as claude.exe and
-         codex.exe. Its model is also compiled in here, for the decision tests. -->
+         codex.exe. Its model is also compiled in here, for the decision tests,
+         and what the client start tests ask the process for. -->
     <ProjectReference Include="..\FakeClient\FakeClient.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\FakeClient\ClientModel.cs" Link="Harness\ClientModel.cs" />
     <Compile Include="..\FakeClient\AppServerModel.cs" Link="Harness\AppServerModel.cs" />
+    <Compile Include="..\FakeClient\FirstLook.cs" Link="Harness\FirstLook.cs" />
+    <Compile Include="..\FakeClient\StandIn.cs" Link="Harness\StandIn.cs" />
   </ItemGroup>
 
 </Project>
