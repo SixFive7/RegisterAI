@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Buffers.Binary;
 using System.Collections;
 using System.ComponentModel;
 using System.IO.Pipes;
@@ -55,6 +56,7 @@ internal sealed partial class ClientProcess : IDisposable
     private const uint FileReadData = 0x1;
     private const uint FileExecute = 0x20;
     private const uint Synchronize = 0x00100000;
+    private const int FileNotFound = 2;
     private const int AccessDenied = 5;
     private const int BadExeFormat = 193;
     private const int MachineTypeMismatch = 216;
@@ -114,7 +116,7 @@ internal sealed partial class ClientProcess : IDisposable
     public bool PrintedUtf8 => !_outputCheck.Met && !_errorCheck.Met;
 
     /// <summary>Starts a client.</summary>
-    /// <param name="executable">The client, a full path to a program. Never a batch file, whose arguments cmd.exe would change: the command line refuses one.</param>
+    /// <param name="executable">The client, a full path to a program. A batch file, whose arguments cmd.exe would change, and a file that is not a Windows program are refused before Windows is asked for them.</param>
     /// <param name="arguments">Its arguments, one element each. Each reaches it unchanged.</param>
     /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="environment">Variables to set on top of this process's own.</param>
@@ -125,6 +127,18 @@ internal sealed partial class ClientProcess : IDisposable
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(environment);
+
+        // Windows is never handed a batch file, whose arguments cmd.exe would read a second
+        // time, or a file that is not a Windows program, for which Windows may put up its
+        // dialog for a 16-bit application and wait for a person: seen on 2026-12-21 for a
+        // text file named with .exe. npm keeps a shell script where Claude Code's program
+        // goes until the package's install script has run.
+        if (Refusal(executable) is { } refusal)
+        {
+            failure = refusal;
+
+            return null;
+        }
 
         var commandLine = CommandLine(executable, arguments);
         var variables = environment.Count is 0 ? null : EnvironmentBlock(environment);
@@ -341,6 +355,70 @@ internal sealed partial class ClientProcess : IDisposable
         return file.IsInvalid && Marshal.GetLastPInvokeError() is AccessDenied;
     }
 
+    /// <summary>
+    /// Whether Windows would hand a file to cmd.exe: its extension is <c>.cmd</c> or
+    /// <c>.bat</c>, in capitals or not, once the dots and blanks Windows drops at the end of
+    /// a name are gone.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <returns>Whether its name makes it a batch file.</returns>
+    internal static bool IsBatchFile(string path)
+    {
+        try
+        {
+            return Path.GetExtension(Path.GetFullPath(path)).ToUpperInvariant() is ".CMD" or ".BAT";
+        }
+        catch (Exception failure) when (failure is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether a file is a Windows program by its first bytes: <c>MZ</c>, and <c>PE\0\0</c>
+    /// where the four bytes at 0x3C point. A file that cannot be opened to be read is left
+    /// to Windows: an app execution alias opens for nobody, and is started by its own path;
+    /// a file that is not there, a folder, one this account may not read and one somebody
+    /// holds for himself each get an error of Windows' own.
+    /// </summary>
+    /// <param name="executable">The file, named as Windows will be given it.</param>
+    /// <returns>Whether it is one; null when it could not be read.</returns>
+    internal static bool? IsWindowsProgram(string executable)
+    {
+        try
+        {
+            using var file = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0);
+            Span<byte> header = stackalloc byte[64];
+            Span<byte> signature = stackalloc byte[4];
+
+            if (file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length || header[0] is not (byte)'M' || header[1] is not (byte)'Z')
+            {
+                return false;
+            }
+
+            var at = BinaryPrimitives.ReadUInt32LittleEndian(header[0x3C..]);
+
+            if (at > file.Length - signature.Length)
+            {
+                return false;
+            }
+
+            file.Position = at;
+
+            return file.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) == signature.Length && signature.SequenceEqual("PE\0\0"u8);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Why a file is not handed to Windows, or null when it is.</summary>
+    private static string? Refusal(string executable) =>
+        IsBatchFile(executable) ? $"'{executable}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way."
+        : IsWindowsProgram(executable) is false ? $"'{executable}' is not a Windows program."
+        : null;
+
     /// <summary>This process's variables with some of them set, the way Windows takes them: sorted by name, each ended by a null and the whole by one more, which is the string's own.</summary>
     private static string EnvironmentBlock(IReadOnlyDictionary<string, string> changes)
     {
@@ -449,6 +527,13 @@ internal sealed partial class ClientProcess : IDisposable
             {
                 Watch.Value?.Starts.Add(job is not null);
 
+                if (Watch.Value is { OnlyCounts: true })
+                {
+                    refused = FileNotFound;
+
+                    return null;
+                }
+
                 if (!CreateProcessW(executable, line, 0, 0, inheritHandles: true, ExtendedStartupInfo | NoWindow | UnicodeEnvironment, block, workingDirectory, &startup, out var created))
                 {
                     refused = Marshal.GetLastPInvokeError();
@@ -540,6 +625,14 @@ internal sealed partial class ClientProcess : IDisposable
 
         /// <summary>Windows' errors to answer the next jobs with, one each, where 0 makes the job as usual.</summary>
         public Queue<int> JobRefusals { get; } = new();
+
+        /// <summary>
+        /// Whether an ask is counted and not made: Windows is not asked for the client, and
+        /// the start fails as for a file that is not there. A test that hands the start a
+        /// file Windows must never see sets it, so that a start which gets that far shows in
+        /// <see cref="Starts"/> and asks for nothing.
+        /// </summary>
+        public bool OnlyCounts { get; init; }
     }
 
     /// <summary>A job's handle.</summary>

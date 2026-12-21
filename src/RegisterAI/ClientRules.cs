@@ -82,22 +82,22 @@ internal static class ClientRules
             return $"--client-exe names '{named}', which does not exist, {consequence}.";
         }
 
-        if (client is ClientId.Codex)
-        {
-            return $"{info.Executable} was not found on PATH, in '{LocalBin(machine)}', in the Codex desktop manifest '{CodexManifest(machine)}' or under '{NpmPackage(machine)}', {consequence}. Install it, or name it with --client-exe {info.Word}=<path>.";
-        }
-
         var looked = new Looked();
         _ = Search(client, request, machine, looked);
 
-        var places = $"on PATH, in '{LocalBin(machine)}', in the npm package {Alternatives(looked.Packages)}, or in the VS Code extensions folder '{VsCodeExtensions(machine)}'";
-        var passedOver = looked.PassedOver.Count is 0
-            ? string.Empty
-            : " Passed over as not " + ClaudeCodeProduct + ": " + string.Join("; ", looked.PassedOver.Select(file => file.ProductName is null
-                ? $"'{file.Path}', whose product name could not be read"
-                : $"'{file.Path}', whose product name is '{file.ProductName}'")) + ".";
+        var passed = string.Join("; ", looked.PassedOver.Select(file => $"'{file.Path}', {file.Why}"));
 
-        return $"{info.Executable} was not found {places}, {consequence}.{passedOver} Install it, or name it with --client-exe {info.Word}=<path>.";
+        if (client is ClientId.Codex)
+        {
+            var passedOver = passed.Length is 0 ? string.Empty : $" Passed over: {passed}.";
+
+            return $"{info.Executable} was not found on PATH, in '{LocalBin(machine)}', in the Codex desktop manifest '{CodexManifest(machine)}' or under '{NpmPackage(machine)}', {consequence}.{passedOver} Install it, or name it with --client-exe {info.Word}=<path>.";
+        }
+
+        var places = $"on PATH, in '{LocalBin(machine)}', in the npm package {Alternatives(looked.Packages)}, or in the VS Code extensions folder '{VsCodeExtensions(machine)}'";
+        var notClaudeCode = passed.Length is 0 ? string.Empty : $" Passed over as not {ClaudeCodeProduct}: {passed}.";
+
+        return $"{info.Executable} was not found {places}, {consequence}.{notClaudeCode} Install it, or name it with --client-exe {info.Word}=<path>.";
     }
 
     /// <summary>The file an entry lives in, whether or not it exists.</summary>
@@ -253,8 +253,10 @@ internal static class ClientRules
     /// <summary>
     /// The CLI the Codex desktop app names in its native-host manifest, which is the only
     /// place a desktop install records it: such an install puts the CLI nowhere on PATH.
+    /// The manifest can name any file, and a batch file it names is passed over, because
+    /// cmd.exe would read the client's arguments a second time.
     /// </summary>
-    private static string? FromCodexManifest(Machine machine)
+    private static string? FromCodexManifest(Machine machine, Looked looked)
     {
         try
         {
@@ -275,16 +277,25 @@ internal static class ClientRules
 
             foreach (var entry in entries.EnumerateArray())
             {
-                if (entry.ValueKind is JsonValueKind.Object
-                    && entry.TryGetProperty("paths", out var paths)
-                    && paths.ValueKind is JsonValueKind.Object
-                    && paths.TryGetProperty("codexCliPath", out var cli)
-                    && cli.ValueKind is JsonValueKind.String
-                    && cli.GetString() is { Length: > 0 } candidate
-                    && File.Exists(candidate))
+                if (entry.ValueKind is not JsonValueKind.Object
+                    || !entry.TryGetProperty("paths", out var paths)
+                    || paths.ValueKind is not JsonValueKind.Object
+                    || !paths.TryGetProperty("codexCliPath", out var cli)
+                    || cli.ValueKind is not JsonValueKind.String
+                    || cli.GetString() is not { Length: > 0 } candidate
+                    || !File.Exists(candidate))
                 {
-                    return Path.GetFullPath(candidate);
+                    continue;
                 }
+
+                var full = Path.GetFullPath(candidate);
+
+                if (!ClientProcess.IsBatchFile(full))
+                {
+                    return full;
+                }
+
+                looked.PassOver(full, "a batch file, which RegisterAI does not start");
             }
 
             return null;
@@ -342,7 +353,7 @@ internal static class ClientRules
         }
 
         return client is ClientId.Codex
-            ? FromCodexManifest(machine) ?? FromNpm(machine)
+            ? FromCodexManifest(machine, looked) ?? FromNpm(machine)
             : FromClaudeCodeNpm(machine, looked) ?? FromVsCodeExtension(machine, looked);
     }
 
@@ -627,15 +638,28 @@ internal static class ClientRules
 
     /// <summary>
     /// Where the routes that check what they find have looked: the npm packages, in order,
-    /// and each file that was there and was not Claude Code, with the product name it gave.
+    /// and each file that was there and was not taken, with why: a file that was not Claude
+    /// Code, with the product name it gave, and a batch file the Codex desktop manifest
+    /// named.
     /// </summary>
     private sealed class Looked
     {
         /// <summary>The npm package folders looked in, in order.</summary>
         public List<string> Packages { get; } = [];
 
-        /// <summary>The files passed over, each once, in the order they were found.</summary>
-        public List<(string Path, string? ProductName)> PassedOver { get; } = [];
+        /// <summary>The files passed over, each once, in the order they were found, each with why.</summary>
+        public List<(string Path, string Why)> PassedOver { get; } = [];
+
+        /// <summary>Remembers a file as passed over, once.</summary>
+        /// <param name="full">The file, as a full path.</param>
+        /// <param name="why">Why, as the words after its path.</param>
+        public void PassOver(string full, string why)
+        {
+            if (!PassedOver.Exists(file => string.Equals(file.Path, full, StringComparison.OrdinalIgnoreCase)))
+            {
+                PassedOver.Add((full, why));
+            }
+        }
 
         /// <summary>
         /// A candidate as a full path when it exists and its version resource names Claude
@@ -656,10 +680,7 @@ internal static class ClientRules
                 return full;
             }
 
-            if (!PassedOver.Exists(file => string.Equals(file.Path, full, StringComparison.OrdinalIgnoreCase)))
-            {
-                PassedOver.Add((full, product));
-            }
+            PassOver(full, product is null ? "whose product name could not be read" : $"whose product name is '{product}'");
 
             return null;
         }

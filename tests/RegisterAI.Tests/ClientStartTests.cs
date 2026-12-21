@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -8,6 +9,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeClient;
@@ -494,10 +496,11 @@ internal sealed class ClientStartTests
 
     /// <summary>
     /// A start that fails says what an ordinary start of the same file says, in Windows'
-    /// own words, for a command and for a conversation: a file that is not there, one that
-    /// is not a program, an empty one, one this account may not run or may not read, one
-    /// somebody holds open for himself, a folder to run in that is not there, and a
-    /// command line longer than Windows takes.
+    /// own words, for a command and for a conversation: a file that is not there, one this
+    /// account may not run or may not read, one somebody holds open for himself, a folder
+    /// to run in that is not there, and a command line longer than Windows takes. A file
+    /// that is not a program is never handed to Windows, by RegisterAI or by this test:
+    /// <see cref="AFileThatIsNotAWindowsProgramIsNeverHandedToWindows"/> holds that.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -514,20 +517,14 @@ internal sealed class ClientStartTests
             return path;
         }
 
-        var text = Path.Combine(folder, "text.exe");
-        var empty = Path.Combine(folder, "empty.exe");
         var held = file("held.exe");
         var program = file("program.exe");
 
-        await File.WriteAllTextAsync(text, "not a program");
-        await File.WriteAllTextAsync(empty, string.Empty);
         await using var holding = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         foreach (var (executable, directory, arguments) in new[]
         {
             (Path.Combine(folder, "missing.exe"), folder, Array.Empty<string>()),
-            (text, folder, []),
-            (empty, folder, []),
             (Deny(file("no-execute.exe"), FileSystemRights.ExecuteFile), folder, []),
             (Deny(file("no-read.exe"), FileSystemRights.ReadData), folder, []),
             (held, folder, []),
@@ -541,6 +538,117 @@ internal sealed class ClientStartTests
 
             await Assert.That(ran).IsEqualTo(new RunOutcome(null, string.Empty, false, expected));
             await Assert.That(talked).IsEqualTo(new RunOutcome(null, string.Empty, false, expected));
+        }
+    }
+
+    /// <summary>
+    /// A batch file and a file that is not a Windows program are refused before Windows is
+    /// asked for them, for a command and for a conversation: cmd.exe would read a batch
+    /// file's arguments a second time, and for a file that is not a program Windows may put
+    /// up its dialog for a 16-bit application and wait for a person. A program starts with
+    /// <c>MZ</c> and has <c>PE\0\0</c> where the four bytes at 0x3C point. Refused are a
+    /// shell script where npm keeps Claude Code until its install script has run, a text
+    /// file, an empty file, a DOS header that points at a 16-bit header and one that points
+    /// past the end, a batch file named by its main stream and by a name that keeps its dot,
+    /// and a batch file by name, in capitals and with the dot Windows drops. A program and an
+    /// app execution alias, which cannot be opened to be read, get as far as the ask. Every
+    /// ask here is counted and not made, so none of these files reaches Windows, also where
+    /// the refusal is missing.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFileThatIsNotAWindowsProgramIsNeverHandedToWindows()
+    {
+        using var scratch = Scratch.Create("start-not-a-program");
+        var folder = Directory.CreateDirectory(scratch.In("clients")).FullName;
+        var program = Path.Combine(folder, "program.exe");
+        var batch = Encoding.ASCII.GetBytes("@echo off\r\nexit /b 7\r\n");
+
+        // A name that ends with a dot can only be made, and removed, past Windows' own
+        // reading of the path.
+        var kept = @"\\?\" + Path.Combine(folder, "kept.cmd") + ".";
+
+        File.Copy(FakeClients.Executable, program);
+        await File.WriteAllBytesAsync(kept, batch);
+
+        async Task<string> write(string name, byte[] bytes)
+        {
+            var path = Path.Combine(folder, name);
+            await File.WriteAllBytesAsync(path, bytes);
+
+            return path;
+        }
+
+        // A DOS header whose four bytes at 0x3C point at what follows it, or past the end.
+        static byte[] dos(uint pointer, string after)
+        {
+            var header = new byte[64];
+            header[0] = (byte)'M';
+            header[1] = (byte)'Z';
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x3C), pointer);
+
+            return [.. header, .. Encoding.ASCII.GetBytes(after)];
+        }
+
+        // One start of each kind, with the asks of Windows it got to, counted and not made.
+        async Task<(string? Failure, string Starts, RunOutcome Ran, RunOutcome Talked)> start(string executable)
+        {
+            var watch = new ClientProcess.StartWatch { OnlyCounts = true };
+            ClientProcess.Watch.Value = watch;
+
+            try
+            {
+                using var client = ClientProcess.Start(executable, [], folder, new Dictionary<string, string>(), out var failure);
+                var ran = await new ProcessRunner().RunAsync(executable, [], folder, new Dictionary<string, string>(), Tool.Budget);
+                var talked = await new ProcessConverser().ConverseAsync(executable, [], folder, new Dictionary<string, string>(), Tool.Budget, (_, _) => Task.CompletedTask);
+
+                return (failure, string.Join(' ', watch.Starts.Select(job => job ? "job" : "alone")), ran, talked);
+            }
+            finally
+            {
+                ClientProcess.Watch.Value = null;
+            }
+        }
+
+        try
+        {
+            var refusals = new List<(string File, string Said)>();
+
+            foreach (var file in new[]
+            {
+                await write("claude.exe", Encoding.ASCII.GetBytes("#!/bin/sh\nexec node \"$(dirname \"$0\")/../cli.js\" \"$@\"\n")),
+                await write("text.exe", Encoding.ASCII.GetBytes("not a program")),
+                await write("empty.exe", []),
+                await write("sixteen.exe", dos(64, "NE\0\0")),
+                await write("short.exe", dos(4096, "PE\0\0")),
+                await write("stream.cmd", batch) + "::$DATA",
+                kept,
+            })
+            {
+                refusals.Add((file, $"'{file}' is not a Windows program."));
+            }
+
+            foreach (var file in new[] { await write("codex.cmd", batch), await write("CODEX2.BAT", batch), await write("codex3.cmd", batch) + "." })
+            {
+                refusals.Add((file, $"'{file}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way."));
+            }
+
+            foreach (var (file, said) in refusals)
+            {
+                var (failure, starts, ran, talked) = await start(file);
+
+                await Assert.That(starts).IsEmpty();
+                await Assert.That(failure).IsEqualTo(said);
+                await Assert.That(ran).IsEqualTo(new RunOutcome(null, string.Empty, false, said));
+                await Assert.That(talked).IsEqualTo(new RunOutcome(null, string.Empty, false, said));
+            }
+
+            await Assert.That((await start(program)).Starts).IsEqualTo("job job job");
+            await Assert.That((await start(AppAliases.PowerShell())).Starts).IsEqualTo("job job job");
+        }
+        finally
+        {
+            File.Delete(kept);
         }
     }
 

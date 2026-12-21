@@ -97,8 +97,19 @@ the test's own process.
   command of its own that wrote a file, so a server path such as
   `C:\Apps\R&D\demo.exe` would not arrive as asked. And the program the file starts is
   not the client: it leaves the client's job, so RegisterAI's end does not end it. The
-  error names the file and asks for the program it runs. The search never takes a batch
-  file.
+  error names the file and asks for the program it runs. The search passes over a batch
+  file, also one the Codex desktop app's manifest names, and names it when it finds no
+  client. The start refuses one from any source, so no path reaches cmd.exe.
+- **A Windows program and nothing else.** Before Windows is asked for a client, RegisterAI
+  reads the file's first bytes: `MZ`, and `PE\0\0` where the four bytes at 0x3C point. A
+  file that is not a Windows program is not started, and the error says so. For such a
+  file Windows may put up its dialog for a 16-bit application and wait for a person to
+  close it, which was seen on 2026-12-21 for a text file named with `.exe`. npm keeps a
+  shell script where Claude Code's program goes until the package's install script has
+  run, so `--client-exe` or a broken install can name one. A file that cannot be opened to
+  be read is left to Windows: an app execution alias opens for nobody and is started by
+  its own path, and a file that is not there, a folder, one this account may not read and
+  one held by another get an error of Windows' own.
 - **RegisterAI's own environment**, with `CODEX_HOME` moved for a Codex project entry and
   nothing else.
 - **Its input ends at once**, or after the last request to the app-server. Its output

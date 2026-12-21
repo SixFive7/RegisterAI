@@ -722,7 +722,7 @@ internal static partial class CommandLine
 
             // cmd.exe runs a batch file. It would expand and drop characters of the
             // arguments, and what the file starts would leave the client's job.
-            if (Path.GetExtension(full).ToUpperInvariant() is ".CMD" or ".BAT")
+            if (ClientProcess.IsBatchFile(full))
             {
                 return Usage(spec, $"--client-exe {word}= '{path}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
             }

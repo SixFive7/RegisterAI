@@ -114,7 +114,8 @@ test's own process:
 | An app execution alias starts and the program behind it answers, and a file this account may not run or read is not started a second time. Counted in the test's own process as asks of Windows: one with the job for a file denied execute, one denied read, a missing file and the fake client, and for the alias one with the job and one without | `AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
 | A client started through an app execution alias is, from its own look, in a job with exactly the two limits, and it ends when that job closes. The client is PowerShell through its alias, started by `ClientProcess` in the test's own process, because the published executable gives a client only the arguments of a client command | `AClientStartedThroughAnAliasJoinsTheJobAndEndsWithIt` |
 | Output that is not UTF-8 fails the command that printed it, where a failure of that command is reported: the entries' read, a write of each client, the settings' read and the conversation with `codex app-server`, which stops at that line. Output of 150 KB in Latin-1 is read to its end, with U+FFFD for each byte that is not UTF-8 | `OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt` |
-| A start that fails says what `Process.Start` says, for a missing file, a text file, an empty file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhatAnOrdinaryStartSays` |
+| A start that fails says what `Process.Start` says, for a missing file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhatAnOrdinaryStartSays` |
+| A batch file and a file that is not a Windows program are refused before Windows is asked for them, for a command and for a conversation: npm's shell script as `claude.exe`, a text file, an empty file, a DOS header that points at a 16-bit header, one that points past the end, a batch file by its main stream's name and by a name that keeps its dot, and a batch file by name in three spellings. A program and an app execution alias get as far as the ask. Every ask is counted in the test's own process and not made | `AFileThatIsNotAWindowsProgramIsNeverHandedToWindows` |
 | A job that cannot be made starts no client and says so with Windows' reason, access denied included, before the first start of a program and of an alias and before the second start of an alias. The refusal is planted in place of the job in the test's own process, where Windows refused no job | `AJobThatCannotBeMadeStartsNoClientAndSaysSo` |
 
 These are not held by a test:
@@ -129,7 +130,11 @@ These are not held by a test:
   data, failed with 5 either way, although the second could be opened for execute alone,
   which is why RegisterAI opens it for both. Every other file answered the same either
   way: a missing file 2, a folder 5, an empty file 193, a text file and an ARM64 program
-  216, a PowerPC program 193, a file held without sharing 32. A client started through
+  216, a PowerPC program 193, a file held without sharing 32. The probe was a .NET program
+  started from a shell, and whether Windows put up a dialog for the text file or the empty
+  one was not seen. RegisterAI no longer asks Windows for either: for a text file named
+  with `.exe`, Windows' dialog for a 16-bit application was seen on 2026-12-21 waiting for
+  a person for 4 minutes, owned by the process that asked. A client started through
   the alias without the job list was in a job already, from a starter in none, and could
   be put in a job afterwards, while it ran. Then it saw that job's two limits, in 1 of 1
   try from a starter in no job and in 3 of 3 from a starter in a job of its own. The job

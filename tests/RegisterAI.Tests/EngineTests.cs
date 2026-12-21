@@ -663,6 +663,37 @@ internal sealed class EngineTests
         await Assert.That(refusal).Contains("--client-exe codex=<path>");
     }
 
+    /// <summary>
+    /// A batch file the Codex desktop manifest names is passed over, as the search passes
+    /// over every batch file, because cmd.exe would read the client's arguments a second
+    /// time. The search goes on to npm, and the refusal names the file and why.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ABatchFileTheDesktopManifestNamesIsPassedOver()
+    {
+        using var bench = Bench.Create("searchbatch");
+        var plain = Bench.Parse("status", "--name", "demo");
+        var shim = Path.Combine(bench.Profile, "desktop", "codex.cmd");
+        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
+        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
+
+        bench.Variables["PATH"] = string.Empty;
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(shim)!);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
+        await File.WriteAllTextAsync(shim, "@\"%~dp0codex.exe\" %*\r\n");
+        await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = shim } }) }.ToJsonString());
+        await File.WriteAllTextAsync(npm, "npm");
+
+        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(npm);
+
+        File.Delete(npm);
+
+        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsNull();
+        await Assert.That(ClientRules.NotFound(ClientId.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
+    }
+
     /// <summary>Both clients, always in the same order, whatever order they were asked in.</summary>
     /// <returns>The test.</returns>
     [Test]
