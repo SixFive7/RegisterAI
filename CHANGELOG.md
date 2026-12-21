@@ -30,6 +30,53 @@ lines in this file.
 
 ### Changed
 
+- 🔒 **In Claude Code, `register` approves every tool of the server with one rule in `settings.json`.**
+  Claude Code has no command for it, so RegisterAI adds `mcp__<name>__*` to
+  `permissions.allow` of the user's own `settings.json`, at both scopes, and leaves every
+  other byte of the file as it was: the order, the indentation, the line ends and a byte
+  order mark. The file is written in one step under Claude Code's own lock folder,
+  `settings.json.lock`, read again just before it is replaced, and read back. A rule the
+  file has for the server stays: an `ask` or a `deny` rule, or `mcp__<name>`.
+  `--tool-approval approve` takes out the server's own `ask` rules, and `unset` takes out
+  every rule that approves the whole server. `unregister` takes the rule out unless Claude
+  Code still holds an entry of that name at user scope or in a project's local scope. A
+  Claude Code entry's `toolApproval` is read from that file: `approve`, `ask`, `deny` or
+  `none`. A kept entry whose rule was written is `updated`, without the advice to restart
+  a session, because a running session picks the rule up on its next turn. A file Claude
+  Code would not read or that is not UTF-8, and a rule that wins over the approval, get
+  the new advice `claude-settings-not-set`; nothing is written into such a file, and the
+  entry stays registered. The file is written only while the time a write needs is left,
+  as a client command is; too late, it is not written and the advice says so.
+
+- 🔒 **At project scope, `register` also gives the answer yes Claude Code asks before it starts the server.**
+  Claude Code's dialog writes that answer as the server's name in `enabledMcpjsonServers`
+  of the project's `.claude\settings.local.json`. RegisterAI writes the same element
+  there, as text and read back, and makes the file where it is missing; it writes no
+  answer into the user's `settings.json` and never `enableAllProjectMcpServers`. A Claude
+  Code project entry's `toolApproval` is `approve` only when the rule and the answer both
+  approve, and `deny` when `disabledMcpjsonServers` names the server: that is a person's
+  answer no, and it stays. `unset` leaves the answer, and `unregister` takes the answer
+  yes out. The new advice `claude-local-file-git` names a local file RegisterAI made in a
+  git work tree, which git offers for a commit until an ignore file names it, and
+  `claude-approve-project` says where Claude Code still asks: in every other copy of the
+  project, and in a session that starts in a folder below it.
+
+- 🔒 **At project scope, `register` approves a Codex server's tools and writes its settings too.**
+  Codex's app-server writes only the configuration of the home it runs in and leaves
+  files of its own there, so RegisterAI copies the project's `.codex\config.toml` into a
+  scratch Codex home in the user's temporary folder, has the app-server write the
+  settings into the copy, and puts the copy back over the project's file in one step,
+  only while that file is still what was copied; a file that changed meanwhile is copied
+  and written again once. The scratch home is removed entry by entry right after the
+  conversation, and the new advice `codex-copy-left` names one that could not be removed,
+  because the copy holds the entry's command and the values of its variables. The
+  approval is written by default as at user scope, `--codex-tool-approval`,
+  `--codex-startup-timeout` and `--codex-tool-timeout` are taken at `--scope project`
+  instead of being a usage error, a rewrite carries the old entry's settings over there
+  too, and a Codex project entry's `toolApproval` is no longer null. The project's file
+  is shared with everyone in the repository once it is committed, and so is the approval
+  in it.
+
 - 🔧 **A client that is still starting or running when RegisterAI is ended now ends with it.**
   Each client is started in a job of its own, which only RegisterAI holds and which the
   creation itself puts the client in, so ending RegisterAI from outside ends the client,
@@ -79,6 +126,23 @@ lines in this file.
   and how long each client's commands took on 2026-12-21 with Claude Code 2.1.353 and
   codex-cli 0.179.0-alpha.5.1. The README gives the time rule under `--timeout`, the
   refusal of a batch file and what happens to a client.
+
+- 📝 **The documents say what RegisterAI writes into the clients' settings files, and how.**
+  They said that RegisterAI never edits a client's configuration file; Claude Code has no
+  command that writes a permission rule or the answer about a project's server, so those
+  two lines are the exception, and the documents say how they are written.
+  `docs/clients.md` records what was measured on 2026-12-21 at Claude Code 2.1.353 with
+  `claude -p` against a stand-in for the API: the rule for each kind of name, the `ask`
+  and `deny` rules that win, a session that picks the change up, and how Claude Code
+  writes the file itself, its lock included. It also records how Claude Code reads and
+  writes a project's `settings.local.json`: the trust it waits for, a session started in a
+  folder below, its write without a lock, and the git excludes it adds. `SECURITY.md` says
+  that the rule and the answer name the server and not its program, and that a committed
+  local file approves the server for everyone who clones the repository. They also say how
+  a Codex project's `config.toml` is written through a copy, and `docs/clients.md` records
+  what was measured for it at codex-cli 0.179.0-alpha.5.1: the app-server's refusal to
+  write any other file, the files it leaves in a fresh home and the time a conversation
+  there takes, and that it starts none of the programs the copy names.
 
 - ✅ **The tests read each client's job, handles, command line and environment from inside it.**
   The fake client writes down what it finds before it does anything else, and
