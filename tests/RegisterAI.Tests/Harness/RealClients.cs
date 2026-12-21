@@ -79,29 +79,47 @@ internal static class RealClients
     }
 
     /// <summary>
-    /// The person's real Claude Code and Codex configuration, read and never written,
-    /// for a test to show that its own scratch folder appears in neither.
+    /// Which of the person's real Claude Code and Codex configuration files hold a test's
+    /// scratch folder. The files are read and never written, and the answer is their names
+    /// alone, so a failed test cannot print what is in them.
     /// </summary>
-    /// <returns>Both files' text, or what exists of them.</returns>
-    public static async Task<string> RealConfigurationAsync()
+    /// <param name="scratch">The test's scratch folder.</param>
+    /// <returns>The names of the files that hold it, empty when none does.</returns>
+    public static Task<string> RealFilesHoldingAsync(Scratch scratch)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var text = string.Empty;
 
-        foreach (var file in new[] { Path.Combine(profile, ".claude.json"), Path.Combine(profile, ".codex", "config.toml") })
+        return FilesHoldingAsync(scratch, Path.Combine(profile, ".claude.json"), Path.Combine(profile, ".codex", "config.toml"));
+    }
+
+    /// <summary>Which of some files hold a test's scratch folder, by name alone.</summary>
+    /// <param name="scratch">The test's scratch folder.</param>
+    /// <param name="files">The files; one that does not exist holds nothing.</param>
+    /// <returns>The names of the files that hold it, in the order given, empty when none does.</returns>
+    /// <remarks>
+    /// The folder is looked for by its own name, which no other folder has. Its path is
+    /// spelled differently in each file: JSON doubles every backslash.
+    /// </remarks>
+    public static async Task<string> FilesHoldingAsync(Scratch scratch, params string[] files)
+    {
+        ArgumentNullException.ThrowIfNull(scratch);
+        ArgumentNullException.ThrowIfNull(files);
+
+        var needle = Path.GetFileName(scratch.Folder);
+        var holding = new List<string>();
+
+        foreach (var file in files.Where(File.Exists))
         {
-            if (!File.Exists(file))
-            {
-                continue;
-            }
-
             await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
 
-            text += await reader.ReadToEndAsync();
+            if ((await reader.ReadToEndAsync()).Contains(needle, StringComparison.OrdinalIgnoreCase))
+            {
+                holding.Add(Path.GetFileName(file));
+            }
         }
 
-        return text;
+        return string.Join(' ', holding);
     }
 
     /// <summary>Copies a client into scratch once per installed build, keyed by its size and time.</summary>

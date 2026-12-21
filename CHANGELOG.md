@@ -107,6 +107,14 @@ lines in this file.
   `ClientRules.Environment`, so 0.3.0's source did not build there. It is a collection
   expression with the comparer as its argument now.
 
+- ✅ **The tests' check on the person's own Claude Code settings can fail now.**
+  Three tests with the real clients end by looking for their scratch folder in the
+  person's own `.claude.json` and `config.toml`, to show that nothing was written there.
+  They looked for the folder's path as Windows spells it, and JSON doubles every
+  backslash, so the check on `.claude.json` could not find one. It looks for the folder's
+  own name now, and it answers with the names of the files, so a failure no longer prints
+  the settings.
+
 ## [0.3.0] - 2026-10-04
 
 RegisterAI registers a local MCP server with Claude Code and Codex by running each

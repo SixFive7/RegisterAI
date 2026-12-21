@@ -212,7 +212,7 @@ internal sealed class RealClientTests
             await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex")).Select(Path.GetFileName))).IsEqualTo("config.toml");
         }
 
-        await Assert.That(await RealClients.RealConfigurationAsync()).DoesNotContain(scratch.Folder);
+        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
     /// <summary>
@@ -244,7 +244,29 @@ internal sealed class RealClientTests
             await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         }
 
-        await Assert.That(await RealClients.RealConfigurationAsync()).DoesNotContain(scratch.Folder);
+        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
+    }
+
+    /// <summary>
+    /// The check that ends the tests above finds the test's folder as each client spells a
+    /// path in its file, and names the file without showing what else is in it.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCheckOnTheRealFilesFindsTheFolderInBothSpellingsAndNamesOnlyTheFile()
+    {
+        using var scratch = Scratch.Create("real-files");
+        var server = scratch.In("apps", "demo-mcp.exe");
+        var claude = scratch.In(".claude.json");
+        var codex = scratch.In("config.toml");
+        var other = scratch.In("other.json");
+
+        await File.WriteAllTextAsync(claude, "{\"mcpServers\":{\"demo\":{\"command\":\"" + server.Replace("\\", "\\\\", StringComparison.Ordinal) + "\",\"env\":{\"DEMO_KEY\":\"secret-value\"}}}}");
+        await File.WriteAllTextAsync(codex, "[mcp_servers.demo]\ncommand = '" + server + "'\n");
+        await File.WriteAllTextAsync(other, "{\"mcpServers\":{\"demo\":{\"env\":{\"DEMO_KEY\":\"secret-value\"}}}}");
+
+        await Assert.That(await RealClients.FilesHoldingAsync(scratch, claude, codex, other, scratch.In("absent.json"))).IsEqualTo(".claude.json config.toml");
+        await Assert.That(await RealClients.FilesHoldingAsync(scratch, other)).IsEqualTo(string.Empty);
     }
 
     /// <summary>A server path with a non-ASCII letter is stored and read back unchanged by both real clients.</summary>
@@ -266,7 +288,7 @@ internal sealed class RealClientTests
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(server + " " + server);
-        await Assert.That(await RealClients.RealConfigurationAsync()).DoesNotContain(scratch.Folder);
+        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
     /// <summary>
