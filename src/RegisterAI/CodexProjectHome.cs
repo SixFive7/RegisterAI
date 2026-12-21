@@ -121,7 +121,7 @@ internal static class CodexProjectHome
                 }
 
                 moved = true;
-                return Planned.Refused($"'{project}' changed while the settings were written into a copy of it, so the copy was not put back");
+                return Planned.Refused($"'{project}' changed while the app-server wrote into a copy of it, so the copy was not put back");
             },
             budget,
             locked: false).ConfigureAwait(false);

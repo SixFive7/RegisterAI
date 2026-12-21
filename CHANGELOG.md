@@ -63,20 +63,37 @@ lines in this file.
   project, and in a session that starts in a folder below it.
 
 - 🔒 **At project scope, `register` approves a Codex server's tools and writes its settings too.**
-  Codex's app-server writes only the configuration of the home it runs in and leaves
-  files of its own there, so RegisterAI copies the project's `.codex\config.toml` into a
-  scratch Codex home in the user's temporary folder, has the app-server write the
-  settings into the copy, and puts the copy back over the project's file in one step,
-  only while that file is still what was copied; a file that changed meanwhile is copied
-  and written again once. The scratch home is removed entry by entry right after the
-  conversation, and the new advice `codex-copy-left` names one that could not be removed,
-  because the copy holds the entry's command and the values of its variables. The
-  approval is written by default as at user scope, `--codex-tool-approval`,
-  `--codex-startup-timeout` and `--codex-tool-timeout` are taken at `--scope project`
-  instead of being a usage error, a rewrite carries the old entry's settings over there
-  too, and a Codex project entry's `toolApproval` is no longer null. The project's file
-  is shared with everyone in the repository once it is committed, and so is the approval
-  in it.
+  Codex's app-server writes only the configuration of the home it runs in and leaves files
+  of its own there, so RegisterAI copies the project's `.codex\config.toml` into a scratch
+  Codex home in the user's temporary folder, has the app-server write the settings into
+  the copy, and puts the copy back over the project's file in one step, only while that
+  file is still what was copied; a file that changed meanwhile is copied and written again
+  once. The scratch home is removed entry by entry right after the conversation, and the
+  new advice `codex-copy-left` names one that could not be removed, because the copy holds
+  the entry's command and the values of its variables. The approval is written by default
+  as at user scope, `--codex-tool-approval`, `--codex-startup-timeout` and
+  `--codex-tool-timeout` are taken at `--scope project` instead of being a usage error, a
+  rewrite keeps the old entry's settings there too, and a Codex project entry's
+  `toolApproval` is no longer null. The project's file is shared with everyone in the
+  repository once it is committed, and so is the approval in it.
+
+- 🔧 **A rewrite of the caller's own Codex entry writes it in place, so every other key of its table stays.**
+  Codex's app-server writes the entry's `command`, `args` and `env` in one
+  `config/batchWrite`, which leaves every other key of the table and the file's comments
+  as they were: the settings, a rule for one tool, `disabled_tools` and `enabled = false`.
+  Before, `register --replace` and a rewrite for a new command removed the entry and added
+  it again, which writes a fresh table, and wrote back only the three settings RegisterAI
+  reads. The write counts once `codex mcp list` reads the entry back as asked, and at
+  project scope it goes through the scratch copy, as the settings do. Where the app-server
+  does not take it, because it lacks `config/batchWrite`, refuses it, or stopped before it
+  answered while the entry still reads as before, the entry is removed and added again as
+  before, and `codex-settings-not-set` names the file and each key of the old table that
+  this dropped, read through `config/read` first. An app-server that stopped after the
+  write, for an entry that reads back the same either way, fails the run without a remove,
+  because the remove could undo what Codex took. A rewrite in place needs the time one
+  write needs. A refusal that repeats the value of a variable has it taken out, also where
+  it is quoted with escapes, before the refusal is cut short. Held against the real Codex
+  at codex-cli 0.179.0-alpha.5.1, at both scopes.
 
 - 🔧 **A client that is still starting or running when RegisterAI is ended now ends with it.**
   Each client is started in a job of its own, which only RegisterAI holds and which the
@@ -94,16 +111,17 @@ lines in this file.
   later, where the start before this change left it suspended in 25 of 25.
 
 - 🔧 **A client command that writes is started only while 3 seconds of `--timeout` are left.**
-  Or half of `--timeout` when that is less, and a rewrite of an entry needs that for each
-  of its two commands before the first: 6 seconds, or all of a `--timeout` of 6 or less,
-  which the reads before it leave short. A write cut off by the budget can leave the
-  client's lock behind: a Claude Code add ended in the middle left `.claude.json.lock` in
-  3 of 13 tries, and the next add took 10 to 13 seconds. A write that is not started
+  Or half of `--timeout` when that is less, and a rewrite that removes an entry and adds
+  it again needs that for each of its two commands before the first: 6 seconds, or all of
+  a `--timeout` of 6 or less, which the reads before it leave short. Codex's rewrite of
+  the caller's own entry in place is one write. A write cut off by the budget can leave
+  the client's lock behind: a Claude Code add ended in the middle left `.claude.json.lock`
+  in 3 of 13 tries, and the next add took 10 to 13 seconds. A write that is not started
   fails with exit code 1 and changes nothing, it stands in `ran` without an exit code, and
   its error says how much was left and how much is needed. The conversation that writes
   Codex settings follows the same rule and says so in `codex-settings-not-set`, also for
-  the approval a new Codex entry gets by default: the entry is added all the same, and
-  its `toolApproval` reads `none`. A read still starts while anything is left, and once a
+  the approval a new Codex entry gets by default: the entry is added all the same, and its
+  `toolApproval` reads `none`. A read still starts while anything is left, and once a
   rewrite has removed the old entry, the new one is written with whatever is left.
 
 - 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
@@ -143,7 +161,10 @@ lines in this file.
   a Codex project's `config.toml` is written through a copy, and `docs/clients.md` records
   what was measured for it at codex-cli 0.179.0-alpha.5.1: the app-server's refusal to
   write any other file, the files it leaves in a fresh home and the time a conversation
-  there takes, and that it starts none of the programs the copy names.
+  there takes, and that it starts none of the programs the copy names. They say how a
+  rewrite of the caller's own Codex entry is written in place and what is left of it where
+  it is not, and `docs/clients.md` records what the app-server's `config/batchWrite` and
+  `config/read` did with an entry's table.
 
 - ✅ **The tests read each client's job, handles, command line and environment from inside it.**
   The fake client writes down what it finds before it does anything else, and

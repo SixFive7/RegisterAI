@@ -113,7 +113,7 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// describes.
 /// </para>
 /// </remarks>
-internal static class Engine
+internal static partial class Engine
 {
     /// <summary>Runs status, register or unregister for every client asked about.</summary>
     /// <param name="request">What was asked.</param>
@@ -231,7 +231,7 @@ internal static class Engine
     }
 
     /// <summary>One client's part of a run.</summary>
-    private sealed class ClientRun(ClientId client, Request request, Machine machine, long started)
+    private sealed partial class ClientRun(ClientId client, Request request, Machine machine, long started)
     {
         private const string SettingsNotSet = "codex-settings-not-set";
         private const string ClaudeNotSet = "claude-settings-not-set";
@@ -317,16 +317,16 @@ internal static class Engine
                 return await SettleAsync(Result(before, change, predicted) with { Manual = manual, Advice = ChangeAdvice(change, predicted) }).ConfigureAwait(false);
             }
 
-            return await SettleAsync(await WriteAsync(before, change, manual).ConfigureAwait(false)).ConfigureAwait(false);
+            return await SettleAsync(await RewriteAsync(before, change, manual).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         /// <summary>
         /// Makes a registered Codex entry's settings read as wanted: what the caller named;
-        /// for a rewrite of the caller's own entry, every setting the old entry had and the
-        /// caller did not name, because <c>codex mcp add</c> writes none of them; and the
-        /// approval of its tools where the entry says nothing about it. Only the settings
-        /// that differ are written, all in one conversation with <c>codex app-server</c>, and
-        /// each is read back before it counts.
+        /// for a rewrite of the caller's own entry that removed it and added it again, every
+        /// setting the old entry had and the caller did not name, because <c>codex mcp add</c>
+        /// writes none of them; and the approval of its tools where the entry says nothing
+        /// about it. Only the settings that differ are written, all in one conversation with
+        /// <c>codex app-server</c>, and each is read back before it counts.
         /// </summary>
         private async Task<ClientResult> SettleAsync(ClientResult result)
         {
@@ -394,8 +394,9 @@ internal static class Engine
 
         /// <summary>
         /// The settings wanted for the entry: those the caller named; for a rewrite of the
-        /// caller's own entry, those the old entry had that the caller did not name; and how
-        /// its tools are approved. A foreign entry taken over passes nothing on, because its
+        /// caller's own entry that removed it and added it again, those the old entry had that
+        /// the caller did not name, where one written in place still has them; and how its
+        /// tools are approved. A foreign entry taken over passes nothing on, because its
         /// settings were chosen for somebody else's server: it is approved as a new one is.
         /// </summary>
         /// <param name="result">What was found and done so far.</param>
@@ -405,7 +406,7 @@ internal static class Engine
         {
             var target = request.CodexAsked.ToDictionary(asked => asked.Key, asked => new Wish(asked.Value), StringComparer.Ordinal);
             var notes = new List<AdviceItem>();
-            var old = result.Action is Change.Replaced && result.Before.State is State.Ours or State.OursStale ? result.Before.Codex : null;
+            var old = result.Action is Change.Replaced && result.Before.State is State.Ours or State.OursStale && !_inPlace ? result.Before.Codex : null;
 
             if (old?.Error is { } unread)
             {
@@ -428,10 +429,11 @@ internal static class Engine
         }
 
         /// <summary>
-        /// The settings a rewrite of the caller's own Codex entry writes back after the add,
-        /// which writes none of them: each that the old entry had and the call does not name,
-        /// less an approval the call sets or takes away with <c>--tool-approval</c>. At
-        /// <c>--scope project</c> nothing is written back, and nothing is when the old
+        /// The settings a rewrite of the caller's own Codex entry that removed it writes back
+        /// after the add, which writes none of them: each that the old entry had and the call
+        /// does not name, less an approval the call sets or takes away with
+        /// <c>--tool-approval</c>. A rewrite in place removed nothing and writes nothing back.
+        /// At <c>--scope project</c> nothing is written back, and nothing is when the old
         /// entry's settings could not be read.
         /// </summary>
         /// <param name="before">The entry as it was before the write, with its settings.</param>
@@ -440,7 +442,7 @@ internal static class Engine
         {
             var carried = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            if (client is not ClientId.Codex || request.Scope is not Scope.User || before.State is not (State.Ours or State.OursStale) || before.Codex is not { Error: null } old)
+            if (_inPlace || client is not ClientId.Codex || request.Scope is not Scope.User || before.State is not (State.Ours or State.OursStale) || before.Codex is not { Error: null } old)
             {
                 return carried;
             }
@@ -473,7 +475,7 @@ internal static class Engine
         /// <param name="target">The settings wanted so far, which holds a word carried over from the old entry.</param>
         /// <param name="result">What was found and done so far.</param>
         /// <param name="current">The settings the entry has now.</param>
-        /// <returns>The advice when a kept entry's settings could not be read: it may hold such a word, so nothing is written over it.</returns>
+        /// <returns>The advice when the settings of an entry that was kept or written in place could not be read: it may hold such a word, so nothing is written over it.</returns>
         private AdviceItem? Approve(Dictionary<string, Wish> target, ClientResult result, CodexSettings current)
         {
             var approval = CodexSetting.Approval;
@@ -485,7 +487,7 @@ internal static class Engine
                 return null;
             }
 
-            if (result.Action is Change.None && current.Error is { } unread)
+            if ((result.Action is Change.None || _inPlace) && current.Error is { } unread)
             {
                 var untold = request.ToolApproval is ApprovalWords.Unset
                     ? $"is {ApprovalWords.Approve}, and it took nothing away"
@@ -849,18 +851,18 @@ internal static class Engine
         /// is left of the budget: with what a write needs left, or, when it writes back what
         /// a rewrite removed, with whatever is left. It runs in the user's Codex home, or with
         /// <paramref name="home"/> in that home, where it is started and which it takes for
-        /// its own.
+        /// its own. With <paramref name="entry"/> it writes the entry again in place first.
         /// </summary>
-        private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, string? home = null)
+        private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, string? home = null, CodexAppServer.Entry? entry = null)
         {
-            var talk = new CodexAppServer(edits);
+            var talk = new CodexAppServer(edits, entry);
             var remaining = Left;
             var needed = Needed(1);
             RunOutcome outcome;
 
             if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
             {
-                outcome = RunOutcome.NotStarted(whateverIsLeft ? Spent() : TooLate("writing the settings", needed, remaining));
+                outcome = RunOutcome.NotStarted(whateverIsLeft ? Spent() : TooLate(entry is null ? "writing the settings" : "writing the entry again", needed, remaining));
             }
             else
             {
@@ -908,10 +910,10 @@ internal static class Engine
         /// folder's is the person's own Codex home by default. The scratch home holds none,
         /// and the temporary folder it is made in is outside a work tree as a rule.
         /// </remarks>
-        private async Task<Talked> TalkInProjectAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft)
+        private async Task<Talked> TalkInProjectAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, CodexAppServer.Entry? entry = null)
         {
             var left = new List<string>();
-            var talked = new Talked(new CodexAppServer(edits), RunOutcome.NotStarted(null));
+            var talked = new Talked(new CodexAppServer(edits, entry), RunOutcome.NotStarted(null));
 
             for (var attempt = 0; attempt < CopyAttempts; attempt++)
             {
@@ -940,9 +942,9 @@ internal static class Engine
 
                 try
                 {
-                    talked = await TalkAsync(edits, whateverIsLeft, home).ConfigureAwait(false);
+                    talked = await TalkAsync(edits, whateverIsLeft, home, entry).ConfigureAwait(false);
 
-                    if (talked.Talk.Answers.Any(answer => answer.Written))
+                    if (talked.Talk.WroteAnything)
                     {
                         putBack = await CodexProjectHome.PutBackAsync(_config, copied!, home, Left).ConfigureAwait(false);
                     }
@@ -959,7 +961,7 @@ internal static class Engine
                     }
                 }
 
-                talked = talked with { After = putBack.Problem };
+                talked = talked with { After = putBack.Problem, Put = putBack.Written };
 
                 if (!putBack.Moved)
                 {
@@ -969,7 +971,7 @@ internal static class Engine
 
             return left.Count is 0
                 ? talked
-                : talked with { Left = new(CopyLeft, $"RegisterAI could not remove the scratch Codex home in which the app-server wrote the settings into a copy of '{_config}': {string.Join(' ', left)} Remove what is left once nothing holds it.", null) };
+                : talked with { Left = new(CopyLeft, $"RegisterAI could not remove the scratch Codex home in which the app-server wrote into a copy of '{_config}': {string.Join(' ', left)} Remove what is left once nothing holds it.", null) };
         }
 
         /// <summary>
@@ -1333,11 +1335,9 @@ internal static class Engine
                 : [];
         }
 
-        /// <summary>Removes every value given with --env from a client's words. Values shorter than three characters are left, because they would match too much.</summary>
+        /// <summary>Removes every value given with --env from a client's words, also where a message quotes it escaped. Values shorter than three characters are left, because they would match too much.</summary>
         private string Redact(string text) =>
-            request.Environment
-                .Where(pair => pair.Value.Length >= 3)
-                .Aggregate(text, (current, pair) => current.Replace(pair.Value, "<redacted>", StringComparison.Ordinal));
+            Redaction.Apply(text, request.Environment.Select(pair => pair.Value));
 
         private static string Clip(string text) => text.Length <= 300 ? text : text[..300] + " (cut)";
 
@@ -1376,7 +1376,8 @@ internal static class Engine
         /// <param name="Before">At project scope, why no conversation could be held in a scratch home; else null.</param>
         /// <param name="After">At project scope, why what the app-server wrote into the copy did not reach the project's file; else null.</param>
         /// <param name="Left">The advice about a scratch home that could not be removed, or null.</param>
-        private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome, string? Before = null, string? After = null, AdviceItem? Left = null);
+        /// <param name="Put">At project scope, whether what the app-server wrote into the copy was put back over the project's file.</param>
+        private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome, string? Before = null, string? After = null, AdviceItem? Left = null, bool Put = false);
 
         private static bool RemoveIfEmpty(string folder)
         {

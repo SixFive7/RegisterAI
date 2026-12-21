@@ -58,7 +58,8 @@ Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, on Windows 11 x64.
 | `mcp get <name>` prints `startup_timeout_sec`, `tool_timeout_sec` and `default_tools_approval_mode` after the entry's `env` line, each only when it is set, so an argument holding a line break comes before them and RegisterAI reads each key only below that line | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
 | With `-c mcp_servers.<name>.enabled=true`, `mcp get` of a name with no entry exits 1 with `invalid transport`; without it, with `No MCP server named` | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
 | `mcp add` over an existing name writes the entry without its settings | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
-| The published executable sets, changes, carries over and clears the settings, and starts no app-server when they read as asked. At project scope, since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, it approves the tools and writes a setting through a scratch home, keeps a person's comment and key in the project's file, and leaves only `config.toml` in the project's `.codex` folder and no scratch home in the temporary folder | `ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex` |
+| The published executable sets, changes, keeps across a rewrite and clears the settings, and starts no app-server when they read as asked. At project scope, since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, it approves the tools and writes a setting through a scratch home, keeps a person's comment and key in the project's file, and leaves only `config.toml` in the project's `.codex` folder and no scratch home in the temporary folder | `ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex` |
+| Since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, the published executable writes the caller's own entry again in place, at user scope and at project scope: a person's comment, `enabled = false`, `disabled_tools` and a rule for one tool stay in the file, the arguments and the variables are as asked, a variable of the old entry is gone, and nothing is left in the project's `.codex` folder but `config.toml` | `ThePublishedRegisterRewritesTheRealCodexEntryInPlace` |
 
 These are not held by a test:
 
@@ -121,14 +122,35 @@ These are not held by a test:
     `.codex` folder is the person's own Codex home by default, so RegisterAI starts this
     app-server in the scratch home, which holds none and lies in the temporary folder,
     outside a work tree as a rule.
+- Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes, for a rewrite of
+  an entry in place:
+  - A `config/batchWrite` that replaced `command`, `args` and `env` of an entry holding
+    `enabled = false`, `disabled_tools`, `default_tools_approval_mode` and a table
+    `[mcp_servers.demo.tools.send]` with `approval_mode = "prompt"`, under a comment, left
+    each of them and the comment as they were. It replaced the whole `env` table, so a
+    variable it did not name was gone, and a value of null removed the table. The
+    conversation took 3.42 s at the executable's first start, and the next one 0.43 s.
+  - `mcp remove` and `mcp add` of the same entry left a table holding only `command`,
+    `args` and `env`.
+  - A batch with one edit Codex refused, an `args` of `5`, was answered with -32600 and
+    `configValidationError`, and the file kept none of the batch. The message repeated
+    the value it refused.
+  - `config/read` with `includeLayers` answered the merged configuration, with every key
+    Codex knows, and beside it each layer: the session's flags, the home's `config.toml`
+    as the file holds it, and the system's file.
+  - Read in the app-server's protocol, not run: `config/read`, `config/value/write` and
+    `config/batchWrite` are there at rust-v0.103.0, rust-v0.123.0, rust-v0.159.0 and
+    rust-v0.179.0-alpha.5.1.
 - Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
   0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by
   default, at rust-v0.123.0, rust-v0.166.0-alpha.6 and rust-v0.178.0-alpha.5. At
   rust-v0.103.0 there is neither that feature nor `default_tools_approval_mode`, and the
   server table does not refuse a key it does not know. The fake client plays such a
-  Codex, and one whose app-server is missing, lacks `config/value/write`, never answers,
-  crashes, or writes a line that is not JSON before its answers.
+  Codex, and one whose app-server is missing, lacks `config/value/write` or
+  `config/batchWrite`, refuses a batch, answers one it did not write, never answers,
+  crashes, crashes after it wrote a batch, or writes a line that is not JSON before its
+  answers.
 
 ## Starting a client
 

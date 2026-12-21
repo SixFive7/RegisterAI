@@ -57,9 +57,9 @@ internal sealed class RealClientTests
     }
 
     /// <summary>
-    /// The published executable sets, changes, carries over and clears the three settings
-    /// on the real Codex in scratch homes, and starts no app-server when they already read
-    /// as asked. No app-server it starts begins the plugin sync, whose git would run on
+    /// The published executable sets, changes, keeps across a rewrite and clears the three
+    /// settings on the real Codex in scratch homes, and starts no app-server when they
+    /// already read as asked. No app-server it starts begins the plugin sync, whose git would run on
     /// after the app-server with the app-server's output in hand. At project scope it
     /// approves the tools and writes a setting through an app-server in a scratch home, a
     /// person's comment and key in the project's file stay, nothing but the configuration
@@ -106,7 +106,7 @@ internal sealed class RealClientTests
         await Assert.That(await run(register("--codex-tool-approval", "prompt")))
             .IsEqualTo(("updated", "prompt 60 700", "list get app-server get"));
         await Assert.That(await run(register("--replace")))
-            .IsEqualTo(("replaced", "prompt 60 700", "list get remove add list get app-server get"));
+            .IsEqualTo(("replaced", "prompt 60 700", "list get app-server list get"));
         await Assert.That(await run(register("--codex-startup-timeout", "unset", "--codex-tool-timeout", "unset")))
             .IsEqualTo(("updated", "prompt - -", "list get app-server get"));
         await Assert.That(await run(["status", "--name", "demo", "--client", "codex", "--owned-root", root, "--client-exe", "codex=" + real.Codex, "--", server]))
@@ -132,6 +132,72 @@ internal sealed class RealClientTests
         await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex"), "*", SearchOption.AllDirectories).Select(Path.GetFileName)))
             .IsEqualTo("config.toml");
         await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-codex-*")).IsEmpty();
+    }
+
+    /// <summary>
+    /// A rewrite of the caller's own entry on the real Codex, through the published
+    /// executable in scratch homes, at both scopes: the app-server writes the command, the
+    /// arguments and the variables in place, so a person's comment, <c>enabled = false</c>,
+    /// the disabled tools and a rule for one tool stay in the file, the arguments and the
+    /// variables are as asked, and a variable of the old entry is gone.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("user")]
+    [Arguments("project")]
+    public async Task ThePublishedRegisterRewritesTheRealCodexEntryInPlace(string scope)
+    {
+        var real = await RealClients.RequireAsync();
+
+        using var scratch = Scratch.Create("inplace-e2e");
+        var sandbox = Tool.Sandbox(scratch);
+        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
+        var server = Path.Combine(root, "demo-mcp.exe");
+        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
+        await File.WriteAllTextAsync(server, "a server");
+
+        string[] register(params string[] options) =>
+            ["register", "--name", "demo", "--client", "codex", "--scope", scope, .. scope is "project" ? ["--project", project] : Array.Empty<string>(), "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options];
+
+        var added = await Tool.RunAsync(sandbox, register("--env", "OLD=1", "--", server));
+
+        await Assert.That(added.ExitCode).IsEqualTo(0).Because(added.Output);
+
+        var config = scope is "project" ? Path.Combine(project, ".codex", "config.toml") : Path.Combine(sandbox["CODEX_HOME"]!, "config.toml");
+        var text = (await File.ReadAllTextAsync(config)).ReplaceLineEndings("\n");
+        const string Header = "[mcp_servers.demo]\n";
+        const string Note = "# the person's own note about demo\n";
+
+        await Assert.That(text).Contains(Header);
+
+        text = Note + text.Replace(Header, Header + "enabled = false\ndisabled_tools = [\"x\"]\n", StringComparison.Ordinal) + "\n[mcp_servers.demo.tools.send]\napproval_mode = \"prompt\"\n";
+        await File.WriteAllTextAsync(config, text);
+
+        var rewritten = await Tool.RunAsync(sandbox, register("--replace", "--env", "NEW=2", "--", server, "--stdio"));
+
+        using var document = Tool.Document(rewritten);
+        var result = document.RootElement.GetProperty("results")[0];
+        var after = (await File.ReadAllTextAsync(config)).ReplaceLineEndings("\n");
+
+        await Assert.That(rewritten.ExitCode).IsEqualTo(0).Because(rewritten.Output);
+        await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("replaced");
+        await Assert.That(ResultText.Ran(result)).IsEqualTo("list get app-server list get");
+        await Assert.That(ResultText.Advice(result, "codex-settings-not-set")).IsNull().Because(rewritten.Output);
+        await Assert.That(string.Join(' ', result.GetProperty("after").GetProperty("args").EnumerateArray().Select(argument => argument.GetString()))).IsEqualTo("--stdio");
+        await Assert.That(string.Join(' ', result.GetProperty("after").GetProperty("env").EnumerateArray().Select(name => name.GetString()))).IsEqualTo("NEW");
+        await Assert.That(after).StartsWith(Note);
+        await Assert.That(after).Contains("enabled = false\n");
+        await Assert.That(after).Contains("disabled_tools = [\"x\"]\n");
+        await Assert.That(after).Contains("[mcp_servers.demo.tools.send]\napproval_mode = \"prompt\"\n");
+        await Assert.That(after.Contains("OLD", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-codex-*")).IsEmpty();
+
+        if (scope is "project")
+        {
+            await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex"), "*", SearchOption.AllDirectories).Select(Path.GetFileName)))
+                .IsEqualTo("config.toml");
+        }
     }
 
     /// <summary>
@@ -178,7 +244,7 @@ internal sealed class RealClientTests
         await Assert.That(await run(codex("--codex-tool-approval", "prompt"))).IsEqualTo("updated | prompt - - | prompt | list get app-server get");
         await Assert.That(await run(codex())).IsEqualTo("none | prompt - - | prompt | list get");
         await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("none | prompt - - | prompt | list get");
-        await Assert.That(await run(codex("--replace", "--tool-approval", "unset"))).IsEqualTo("replaced | prompt - - | prompt | list get remove add list get app-server get");
+        await Assert.That(await run(codex("--replace", "--tool-approval", "unset"))).IsEqualTo("replaced | prompt - - | prompt | list get app-server list get");
         await Assert.That(await run(codex("--tool-approval", "approve"))).IsEqualTo("updated | approve - - | approve | list get app-server get");
         await Assert.That(await run(codex("--tool-approval", "approve", "--codex-tool-approval", "writes"))).IsEqualTo("updated | writes - - | writes | list get app-server get");
         await Assert.That(await run(["unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", root, "--client-exe", "codex=" + real.Codex])).IsEqualTo("removed | null | null | list remove list");

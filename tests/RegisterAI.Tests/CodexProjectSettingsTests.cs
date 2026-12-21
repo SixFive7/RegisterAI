@@ -126,7 +126,7 @@ internal sealed class CodexProjectSettingsTests
 
         await Assert.That(Values(always.After.Codex)).IsEqualTo("approve - -");
         await Assert.That(always.Advice.Single(item => item.Code is NotSet).Text).Contains("tool_timeout_sec asked 600, reads not set: Codex took the write into a copy of the project's config.toml, and ");
-        await Assert.That(always.Advice.Single(item => item.Code is NotSet).Text).Contains("changed while the settings were written into a copy of it");
+        await Assert.That(always.Advice.Single(item => item.Code is NotSet).Text).Contains("changed while the app-server wrote into a copy of it");
         await Assert.That(servers.ContainsKey("another2") && servers.ContainsKey("another3")).IsTrue();
         await Assert.That(servers["demo"]!["tool_timeout_sec"]).IsNull();
         await Assert.That(Directory.GetFileSystemEntries(bench.Temp)).IsEmpty();

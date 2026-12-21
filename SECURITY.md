@@ -15,7 +15,12 @@ Fixes ship in a new release. Only the newest release receives them.
 
 ## What RegisterAI can change
 
-- A client's MCP entries, only through that client's own `mcp add` and `mcp remove`.
+- A client's MCP entries, only through that client's own `mcp add` and `mcp remove`,
+  and the caller's own Codex entry when it is written again, through `codex app-server`,
+  which writes its `command`, `args` and `env` in place in one `config/batchWrite` and
+  leaves every other key of it as it was. The values of its variables reach the
+  app-server through its standard input, where `codex mcp add` takes them on its command
+  line.
 - Three settings of a Codex entry, `default_tools_approval_mode`,
   `startup_timeout_sec` and `tool_timeout_sec`, only through `codex app-server`, and
   only those asked for or carried over from the caller's own old entry, and the approval.
@@ -26,8 +31,9 @@ Fixes ship in a new release. Only the newest release receives them.
 - At project scope, the project's `.codex\config.toml`, which the app-server does not
   write itself. RegisterAI copies it into a scratch Codex home,
   `registerai-codex-<pid>-<12 hex>` in the user's temporary folder, has the app-server
-  write the settings into the copy, and puts the copy back over the project's file in one
-  step, only while that file is still byte for byte what was copied. The copy holds the
+  write the settings, or the caller's own entry in place, into the copy, and puts the copy
+  back over the project's file in one step, only while that file is still byte for byte
+  what was copied. The copy holds the
   entry's command and the values of its variables, and lasts one conversation, about half
   a second; the home is removed entry by entry right after it, without following a link
   out of it, and a home that cannot be removed is named in the advice. Started there, the

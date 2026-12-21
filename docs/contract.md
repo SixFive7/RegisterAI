@@ -14,9 +14,9 @@ root, every entry is foreign.
 
 An entry names the caller's command when the two are the same text, case aside, or the
 same full path spelled another way: separators, case, doubled separators, `.` and `..`,
-and 8.3 short names are set aside. A needless rewrite is not harmless, because
-`codex mcp add` writes a fresh table and drops every setting a person added to the old
-one. A link or a junction that reaches the same file today is not the same path: it can
+and 8.3 short names are set aside. A needless rewrite is not harmless: where Codex's
+app-server does not take the caller's own entry in place, `codex mcp add` writes a fresh
+table and drops every setting a person added to the old one. A link or a junction that reaches the same file today is not the same path: it can
 be pointed elsewhere tomorrow, and an install that moves a link to a new version folder
 would leave an entry on the old one.
 
@@ -193,19 +193,24 @@ the same folder and a rename, as its source reads, so it can leave that file beh
 never a `config.toml` cut off; see [the client
 notes](clients.md#what-a-write-ended-in-the-middle-leaves). So a client command that
 writes, `mcp add`, `mcp remove` and the conversation with `codex app-server`, is started
-only while 3 s are left, or half of `--timeout` when that is less. A rewrite is a remove
-and an add, and twice that has to be left before the remove, what one needs for each: 6 s,
-or all of a `--timeout` of 6 s or less, which the reads before the remove leave short. A
-rewrite of your own Codex entry at `--scope user` that has settings the call leaves alone
-is three: `codex mcp add` writes no settings, so the conversation after it writes them
-back. Three times that has to be left, 9 s, which the reads leave short at a `--timeout`
-of 9 s or less. The approval RegisterAI writes by default is such a setting, unless the
-call passes `--tool-approval`. Once the remove has run, the add and that conversation
-start with whatever is left, also with less than they need, because refusing them would
-lose the entry or its settings. Only a budget already spent keeps one from starting. What
-the result then says differs by client. Claude Code's entries are read from its file, so
-the entry reads absent. For Codex the read afterwards, `codex mcp list`, is a command and
-is not started either, so the entry reads `unreadable`. When the add ran and only the
+only while 3 s are left, or half of `--timeout` when that is less. A rewrite of the
+caller's own Codex entry is one conversation with the app-server, which writes it in
+place, and needs what one write needs. A rewrite that removes the entry and adds it again,
+Claude Code's and Codex's where the app-server did not take the entry in place, is a
+remove and an add, and twice that has to be left before the remove, what one needs for
+each: 6 s, or all of a `--timeout` of 6 s or less, which the reads before the remove leave
+short. Where it removes your own Codex entry at `--scope user` and that entry has settings
+the call leaves alone, it is three: `codex mcp add` writes no settings, so the
+conversation after it writes them back. Three times that has to be left, 9 s, which the
+reads leave short at a `--timeout` of 9 s or less. The approval RegisterAI writes by
+default is such a setting, unless the call passes `--tool-approval`. Time an app-server
+spent on a write it did not take counts, so the remove can then be refused, and the entry
+stays as it was. Once the remove has run, the add and that conversation start with
+whatever is left, also with less than they need, because refusing them would lose the
+entry or its settings. Only a budget already spent keeps one from starting. What the
+result then says differs by client. Claude Code's entries are read from its file, so the
+entry reads absent. For Codex the read afterwards, `codex mcp list`, is a command and is
+not started either, so the entry reads `unreadable`. When the add ran and only the
 conversation did not, the run ends with exit code 0 and `codex-settings-not-set` names
 each setting that is gone. A read starts while anything is left.
 
@@ -268,11 +273,12 @@ runs the real Codex through them.
   approval mode, so Codex runs the server's tools without asking: a person who registers a
   server of their own has chosen to use it. A mode the entry has is somebody's choice, so
   it stays: `prompt`, `writes` and `auto`, one a layer above the user configuration gives,
-  and one a rewrite carries over. A rewrite whose old settings could not be read loses
-  them, as the carried-over rule below says, and the new entry is approved. When a kept
-  entry's settings cannot be read, it is not known whether it has one, so nothing is
-  written over it and `codex-settings-not-set` says so; a new or rewritten entry has
-  none, and gets the default even when its read failed. Taking the line out does not keep
+  and one a rewrite keeps. A rewrite that removed the entry and added it again, and whose
+  old settings could not be read, loses them, as the rule below says, and the new entry is
+  approved. When the settings of a kept entry or of one written in place cannot be read,
+  it is not known whether it has one, so nothing is written over it and
+  `codex-settings-not-set` says so; an entry that was added, or removed and added again,
+  has none, and gets the default even when its read failed. Taking the line out does not keep
   Codex asking, because the next register writes it again: a person who wants to be asked
   sets `prompt`.
 - **One option for every client.** `--tool-approval approve` writes the approval over any
@@ -283,18 +289,37 @@ runs the real Codex through them.
   so a caller can hand the same option to every call; for Claude Code it works as
   [Claude Code's approval](#claude-codes-approval) says. `--codex-tool-approval` says
   exactly what the Codex entry holds, and goes before `--tool-approval`.
-- **Carried over from the caller's own entry.** `codex mcp add` writes a fresh table, so
-  a rewrite of the caller's own entry writes back every setting the old one had that the
-  caller did not name. A foreign entry taken over passes nothing on, because its settings
-  were chosen for somebody else's server, and it gets the approval a new entry gets. When
-  the old entry's settings could not be read, the advice says they are gone.
-- **What a rewrite drops and RegisterAI cannot see.** `codex mcp add` writes a fresh
-  table, so a rewrite also drops every other key a person put there: a rule for one tool,
-  `approval_mode` under `[mcp_servers.<name>.tools.<tool>]`, and `disabled_tools` among
-  them. `codex mcp get` prints no rule for one tool, so none is carried over, and after a
-  rewrite the entry's approval holds for that tool as well. A register writes the entry
-  again only when its command changed or `--replace` is given, so an entry that names the
-  caller's command keeps them.
+- **Kept across a rewrite of the caller's own entry.** A rewrite writes the entry's
+  `command`, `args` and `env` in place, in one `config/batchWrite` to the app-server,
+  which leaves every other key of its table and the file's comments as they were: the
+  settings, a rule for one tool, `approval_mode` under
+  `[mcp_servers.<name>.tools.<tool>]`, `disabled_tools` and `enabled = false` among them.
+  `env` is replaced as a whole, so a variable the call does not name is gone, as after an
+  add. A write in place counts once `codex mcp list` reads the entry back as asked. At
+  project scope it is written into the copy and put back, as the settings are.
+- **Removed and added again where the app-server does not take it.** When the
+  app-server refuses the write in place, does not have `config/batchWrite`, or stops before
+  it answers while the entry still reads as before and not as asked, the entry is removed
+  and added again, as for Claude Code. `codex mcp add` writes a fresh table, so every
+  setting the old entry had that the caller did not name is written back, and every other
+  key a person put there is dropped: before the write in place RegisterAI reads the table
+  as the file holds it, through `config/read`, and `codex-settings-not-set` names the file
+  and each such key, with its value where the value says whether the entry and which of
+  its tools are used (`enabled`, `required`, `enabled_tools`, `disabled_tools`, `cwd`,
+  `env_vars` and the rules under `tools`), and says that the entry's approval now holds for
+  each of its tools. When the table could not be read, the advice says what may be gone.
+  When the old entry's settings could not be read, it says they are gone.
+- **Not known whether it was taken.** An app-server that stops after the write in place
+  was sent, for an entry that reads back the same either way because only the value of a
+  variable changed, or that then cannot be read back, leaves it unknown whether Codex took
+  it. The run fails and the entry is not removed, because the remove would undo what Codex
+  took. An app-server that says it took the write while the entry does not read back as
+  asked fails the run the same way.
+- **A foreign entry passes nothing on.** A foreign entry taken over is always removed and
+  added again, and passes nothing on, because its settings were chosen for somebody else's
+  server; it gets the approval a new entry gets, and no advice names what it had. A
+  register writes the caller's own entry again only when its command changed or
+  `--replace` is given.
 - **At project scope through a copy.** The app-server writes only the configuration of
   the home it is started with and refuses a write to any other file with
   `configLayerReadonly`, and it leaves files of its own in that home: 73 or 74 files and
@@ -303,14 +328,16 @@ runs the real Codex through them.
   0.179.0-alpha.5.1. So at `--scope project` it is never started in the project.
   RegisterAI makes a scratch home, `registerai-codex-<pid>-<12 hex>` in the user's
   temporary folder, writes a copy of the project's `.codex\config.toml` into it, and starts
-  the app-server in it with `CODEX_HOME` set to it. The app-server writes the settings into
-  the copy as into its own file, and keeps its comments and every other key. When the
-  copy changed, RegisterAI puts it back over the project's file in one step, as every
+  the app-server in it with `CODEX_HOME` set to it. The app-server writes the settings, or
+  the caller's own entry in place, into the copy as into its own file, and keeps its
+  comments and every other key. When the copy changed, RegisterAI puts it back over the
+  project's file in one step, as every
   settings file is written: a temporary file beside it renamed over it, through a link
   when the file is one, and read back. It does so only while the project's file is still,
   byte for byte, what was copied. A file that changed meanwhile is copied and written
   again once, in a fresh home; when it changed again, nothing is put back and
-  `codex-settings-not-set` names each setting with why. The scratch home is removed right
+  `codex-settings-not-set` names each setting with why. An entry written in place whose
+  copy was not put back was not taken, and is removed and added again as above. The scratch home is removed right
   after each conversation, entry by entry, a read-only file included, and a link in it is
   unlinked without being followed; what cannot be removed gets the advice
   `codex-copy-left`, because the copy holds the entry's command and the values of its
@@ -453,8 +480,8 @@ hold the edit and the write.
 | `codex-new-thread` | After any change to a Codex entry. |
 | `codex-trust-project` | After writing a Codex project entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
-| `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or a kept entry's settings could not be read, so no approval was written; it names each one, what it reads and why. |
-| `codex-copy-left` | The scratch Codex home in which the app-server wrote a project's settings into a copy of its `config.toml` could not be removed; it names what is left and whether the copy, which holds the entry's command and the values of its variables, is among it. |
+| `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written; it names each one, what it reads and why. Also when a rewrite of the caller's own entry removed it and added it again because the app-server did not take it in place: it names the file and each key of the old table that this dropped. |
+| `codex-copy-left` | The scratch Codex home in which the app-server wrote a project's settings or entry into a copy of its `config.toml` could not be removed; it names what is left and whether the copy, which holds the entry's command and the values of its variables, is among it. |
 | `path-missing` | An entry names a bare command, and the folder `--path-folder` names is not on the new-program PATH; its `command` is `registerai path add` for that folder. Without `--path-folder`, the bare command is found in no folder there, and `command` is null because no folder is known. |
 
 ## The user PATH

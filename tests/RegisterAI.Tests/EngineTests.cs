@@ -44,7 +44,8 @@ internal sealed class EngineTests
 
         // Codex, read through its own list command, and the settings of the caller's own
         // entry through its get command. A new entry has no approval, which the app-server
-        // writes, and a rewrite drops it, so the app-server writes it back.
+        // writes, and a rewrite of the caller's own entry is written in place by the
+        // app-server, which keeps it.
         bench.Runner.Calls.Clear();
         string[] codex = ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
@@ -57,7 +58,7 @@ internal sealed class EngineTests
 
         bench.Runner.Calls.Clear();
         await Assert.That((await bench.RunAsync(With(codex, "--replace"))).Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get remove add list get app-server get");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
     }
 
     /// <summary>

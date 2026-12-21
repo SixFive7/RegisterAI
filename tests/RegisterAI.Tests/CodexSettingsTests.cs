@@ -694,16 +694,23 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// A rewrite of the caller's own entry, which <c>codex mcp add</c> writes without any
-    /// of the settings, puts back every setting the old entry had and the call did not
-    /// name; a setting the call names wins, and one it unsets is not carried.
+    /// A rewrite of the caller's own entry keeps every setting the old entry had and the
+    /// call did not name: written in place, the entry still has them, and where Codex does
+    /// not take that, the entry is removed and added again by <c>codex mcp add</c>, which
+    /// writes none of them, and they are put back. Either way a setting the call names wins,
+    /// and one it unsets is not kept.
     /// </summary>
+    /// <param name="mode">How the app-server answers.</param>
+    /// <param name="verbs">The calls of the rewrite.</param>
     /// <returns>The test.</returns>
     [Test]
-    public async Task ARewriteOfTheCallersOwnEntryKeepsItsSettings()
+    [Arguments("", "list get app-server list get")]
+    [Arguments("no-batch-write", "list get app-server remove add list get app-server get")]
+    public async Task ARewriteOfTheCallersOwnEntryKeepsItsSettings(string mode, string verbs)
     {
         using var bench = Bench.Create("carry");
 
+        bench.Variables[AppServerModel.ModeVariable] = mode;
         _ = await bench.RunAsync(Register(bench, "--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700"));
         bench.Runner.Calls.Clear();
 
@@ -712,7 +719,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Values(replaced.Before.Codex)).IsEqualTo("approve 60 700");
         await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve 60 700");
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get remove add list get app-server get");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
         await Assert.That(replaced.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
         var named = (await bench.RunAsync(Register(bench, "--replace", "--codex-tool-approval", "prompt", "--codex-tool-timeout", "unset"))).Results[0];
@@ -755,7 +762,8 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// When the old entry's settings cannot be read before a rewrite drops them, the
+    /// When the old entry's settings cannot be read before a rewrite drops them, because
+    /// Codex did not take the entry in place and it was removed and added again, the
     /// advice says they are gone.
     /// </summary>
     /// <returns>The test.</returns>
@@ -766,6 +774,7 @@ internal sealed class CodexSettingsTests
 
         _ = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"));
         bench.Runner.Calls.Clear();
+        bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("add")
             ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
             : null;
@@ -775,19 +784,51 @@ internal sealed class CodexSettingsTests
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
         await Assert.That(replaced.Before.Codex!.Error).IsNotNull();
         await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve - -");
-        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).Contains("could not be read before it was written again, so any it had that were not named are gone.");
+        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet && item.Text.StartsWith("The old entry's", StringComparison.Ordinal)).Text).Contains("could not be read before it was written again, so any it had that were not named are gone.");
     }
 
     /// <summary>
-    /// At project scope the settings are read and reported, and a setting a rewrite
-    /// dropped is written back, as at user scope, through an app-server that runs in a
-    /// scratch home and not in the project's .codex folder.
+    /// An entry written in place still has its settings, so settings that cannot be read,
+    /// before the rewrite or after it, are not reported gone, and the approval is not
+    /// written over them by default: the advice says that it cannot be told.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AtProjectScopeACarriedSettingIsWrittenBack()
+    public async Task SettingsOfAnEntryWrittenInPlaceThatCannotBeReadAreNeitherLostNorWrittenOver()
+    {
+        using var bench = Bench.Create("inplaceunread");
+
+        _ = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"));
+        bench.Runner.Calls.Clear();
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
+
+        var replaced = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
+
+        await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
+        await Assert.That(replaced.After.Codex!.Error).IsNotNull();
+        await Assert.That(replaced.After.ToolApproval).IsNull();
+        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).StartsWith("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is set, and it did not write its default, approve.");
+        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
+    }
+
+    /// <summary>
+    /// At project scope the settings are read and reported, and a rewrite keeps them, as at
+    /// user scope: written in place, or, where Codex does not take that, written back after
+    /// the remove and the add, each through an app-server that runs in a scratch home and
+    /// not in the project's .codex folder.
+    /// </summary>
+    /// <param name="mode">How the app-server answers.</param>
+    /// <param name="verbs">The calls of the rewrite.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("", "list get app-server list get")]
+    [Arguments("no-batch-write", "list get app-server remove add list get app-server get")]
+    public async Task AtProjectScopeACarriedSettingIsWrittenBack(string mode, string verbs)
     {
         using var bench = Bench.Create("projectcarry");
+
+        bench.Variables[AppServerModel.ModeVariable] = mode;
         var home = Path.Combine(bench.Project, ".codex");
         string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
 
@@ -802,10 +843,10 @@ internal sealed class CodexSettingsTests
         var replaced = (await bench.RunAsync(With(register, "--replace"))).Results[0];
 
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get remove add list get app-server get");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
         await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve - 700");
         await Assert.That(replaced.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-        await Assert.That(bench.Runner.Calls.Single(call => call.Arguments.Contains("app-server")).Environment["CODEX_HOME"]).DoesNotStartWith(home);
+        await Assert.That(bench.Runner.Calls.Where(call => call.Arguments.Contains("app-server")).All(call => !call.Environment["CODEX_HOME"].StartsWith(home, StringComparison.OrdinalIgnoreCase))).IsTrue();
     }
 
     /// <summary>A dry run predicts the settings and the action, and starts no app-server.</summary>
