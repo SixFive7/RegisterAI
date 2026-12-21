@@ -28,6 +28,21 @@ lines in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+RegisterAI registers a local MCP server with Claude Code and Codex by running each
+client's own command, and reads every change back before it reports it.
+
+`register` now sets three things in a Codex entry that `codex mcp add` has no option for:
+whether Codex asks before it runs the server's tools, how long it waits for the server to
+start, and how long it waits for a tool. Only the settings that differ are written. Where
+an entry does not say, Codex now runs the server's tools without asking, unless the caller
+passes `--tool-approval unset` on every call; every client takes that option. Claude Code
+is also found when it came with npm or with the VS Code extension. An entry whose command
+is the same path spelled another way is kept instead of rewritten. Existing calls keep
+working, and in Codex they now approve the server's tools; the results gain members and
+values, and the schema number stays 1.
+
 ### Added
 
 - ✨ **`register` sets three settings of a Codex entry through Codex's app-server, and reads them back.**
@@ -95,9 +110,9 @@ lines in this file.
   be read, nothing is written over them and `codex-settings-not-set` says so. Taking the
   line out does not keep Codex asking, because the next register writes it again: a
   person who wants to be asked sets `prompt`, and a caller passes `--tool-approval unset`
-  on every call. At project scope nothing is written. A rule a person set for one tool is not
-  among the settings RegisterAI reads, so a rewrite of the entry drops it, as before, and
-  the entry's approval then holds for that tool too.
+  on every call. At project scope nothing is written. A rule a person set for one tool and
+  the list of disabled tools are not among the settings RegisterAI reads, so a rewrite of
+  the entry drops them, as before, and the entry's approval then holds for those tools too.
 
 - 🔧 **An entry names the caller's command when it is the same full path spelled another way.**
   Forward slashes, case, a doubled separator, `.` and `..`, and 8.3 short names are set
