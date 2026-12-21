@@ -116,6 +116,73 @@ internal sealed class RealClientTests
     }
 
     /// <summary>
+    /// The approval on the real Codex, through the published executable in scratch homes:
+    /// written by default where the entry has none, left where it has a word, written over
+    /// one when asked, taken away by the general unset only where it is approve and kept
+    /// across a rewrite where it is not, the option for Codex alone deciding when both are
+    /// given, and a call for Claude Code alone taking the option and changing nothing.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ThePublishedRegisterApprovesByDefaultOnTheRealCodex()
+    {
+        var real = await RealClients.RequireAsync();
+
+        using var scratch = Scratch.Create("approve-e2e");
+        var sandbox = Tool.Sandbox(scratch);
+        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
+        var server = Path.Combine(root, "demo-mcp.exe");
+        await File.WriteAllTextAsync(server, "a server");
+
+        string[] codex(params string[] options) =>
+            ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options, "--", server];
+
+        // The action, the settings, the one word and what ran.
+        async Task<string> run(params string[] arguments)
+        {
+            var done = await Tool.RunAsync(sandbox, arguments);
+
+            using var document = Tool.Document(done);
+            var result = document.RootElement.GetProperty("results")[0];
+            var after = result.GetProperty("after");
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
+            await Assert.That(ResultText.Advice(result, "codex-settings-not-set")).IsNull().Because(done.Output);
+
+            return string.Join(" | ", result.GetProperty("action").GetString(), ResultText.Codex(after), after.GetProperty("toolApproval").GetString() ?? "null", ResultText.Ran(result));
+        }
+
+        await Assert.That(await run(codex())).IsEqualTo("added | approve - - | approve | list add list get app-server get");
+        await Assert.That(await run(codex())).IsEqualTo("none | approve - - | approve | list get");
+        await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("updated | - - - | none | list get app-server get");
+        await Assert.That(await run(codex("--codex-tool-approval", "prompt"))).IsEqualTo("updated | prompt - - | prompt | list get app-server get");
+        await Assert.That(await run(codex())).IsEqualTo("none | prompt - - | prompt | list get");
+        await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("none | prompt - - | prompt | list get");
+        await Assert.That(await run(codex("--replace", "--tool-approval", "unset"))).IsEqualTo("replaced | prompt - - | prompt | list get remove add list get app-server get");
+        await Assert.That(await run(codex("--tool-approval", "approve"))).IsEqualTo("updated | approve - - | approve | list get app-server get");
+        await Assert.That(await run(codex("--tool-approval", "approve", "--codex-tool-approval", "writes"))).IsEqualTo("updated | writes - - | writes | list get app-server get");
+        await Assert.That(await run(["unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", root, "--client-exe", "codex=" + real.Codex])).IsEqualTo("removed | null | null | list remove list");
+        await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("added | - - - | none | list add list get");
+        await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
+
+        RealClients.SeedClaude(sandbox);
+
+        var claude = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", root, "--client-exe", "claude-code=" + real.Claude, "--tool-approval", "approve", "--", server]);
+
+        using (var document = Tool.Document(claude))
+        {
+            var result = document.RootElement.GetProperty("results")[0];
+
+            await Assert.That(claude.ExitCode).IsEqualTo(0).Because(claude.Output);
+            await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
+            await Assert.That(result.GetProperty("after").GetProperty("toolApproval").ValueKind).IsEqualTo(JsonValueKind.Null);
+            await Assert.That(string.Join(' ', result.GetProperty("advice").EnumerateArray().Select(advice => advice.GetProperty("code").GetString()))).IsEqualTo("claude-restart-session");
+        }
+
+        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
+    }
+
+    /// <summary>
     /// What one pair of clients answers to the commands the fake models, as one line: the
     /// exit code of each, and the words that mark the outcome where the outcome has words.
     /// </summary>

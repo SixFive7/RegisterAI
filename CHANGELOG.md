@@ -90,9 +90,12 @@ lines in this file.
   entry, one taken over, one written again, and one an earlier version wrote. Codex then
   runs the server's tools without asking. A mode the entry has, `prompt`, `writes` or
   `auto`, or one a layer above the user configuration gives, stays, also across a
-  rewrite. When a kept entry's settings cannot be read, nothing is written over them and
-  `codex-settings-not-set` says so. `--tool-approval unset` on every call keeps Codex
-  asking. At project scope nothing is written. A rule a person set for one tool is not
+  rewrite, except one whose old settings could not be read before it: they are gone,
+  the advice says so, and the new entry is approved. When a kept entry's settings cannot
+  be read, nothing is written over them and `codex-settings-not-set` says so. Taking the
+  line out does not keep Codex asking, because the next register writes it again: a
+  person who wants to be asked sets `prompt`, and a caller passes `--tool-approval unset`
+  on every call. At project scope nothing is written. A rule a person set for one tool is not
   among the settings RegisterAI reads, so a rewrite of the entry drops it, as before, and
   the entry's approval then holds for that tool too.
 

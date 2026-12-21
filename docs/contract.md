@@ -122,10 +122,13 @@ runs the real Codex through them.
   approval mode, so Codex runs the server's tools without asking: a person who registers a
   server of their own has chosen to use it. A mode the entry has is somebody's choice, so
   it stays: `prompt`, `writes` and `auto`, one a layer above the user configuration gives,
-  and one a rewrite carries over. When a kept entry's settings cannot be read, it is not
-  known whether it has one, so nothing is written over it and `codex-settings-not-set`
-  says so; a new or rewritten entry has none, and gets the default even when its read
-  failed.
+  and one a rewrite carries over. A rewrite whose old settings could not be read loses
+  them, as the carried-over rule below says, and the new entry is approved. When a kept
+  entry's settings cannot be read, it is not known whether it has one, so nothing is
+  written over it and `codex-settings-not-set` says so; a new or rewritten entry has
+  none, and gets the default even when its read failed. Taking the line out does not keep
+  Codex asking, because the next register writes it again: a person who wants to be asked
+  sets `prompt`.
 - **One option for every client.** `--tool-approval approve` writes the approval over any
   mode, and `--tool-approval unset` removes it only where it is `approve`, leaving every
   other word for the reason above, and writes no default in that run. An entry without the

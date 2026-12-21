@@ -49,6 +49,9 @@ Say your MCP server is `C:\Apps\Demo\demo-mcp.exe` and you want the clients to c
 registerai register --name demo --client all --scope user --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
+Codex then runs the server's tools without asking. Add `--tool-approval unset` if you want
+it to ask; see [register](#register).
+
 See what each client now holds under that name:
 
 ```powershell
@@ -135,9 +138,11 @@ removes a setting, and a timeout you leave out stays as it is.
 Where an entry has no `default_tools_approval_mode`, Codex decides for itself whether to
 ask before it runs one of the server's tools. `register` then writes `approve`, so the
 tools run without asking. A mode the entry already has, such as a `prompt` a person chose,
-stays. `--tool-approval` says the same for every client: `approve` approves, also over
-another mode, and `unset` takes an approval away and writes none in that run, so a caller
-that wants Codex to ask passes it on every call. Every `register` takes it; this version
+stays. Taking the line out does not keep Codex asking, because the next `register` writes
+it again: to be asked, set `prompt`, with `--codex-tool-approval prompt` or in
+`config.toml`. `--tool-approval` says the same for every client: `approve` approves, also
+over another mode, and `unset` takes an approval away and writes none in that run, so a
+caller that wants Codex to ask passes it on every call. Every `register` takes it; this version
 sets it for Codex at user scope and changes nothing for Claude Code or at project scope.
 Given both, `--codex-tool-approval` decides for Codex.
 
@@ -157,8 +162,9 @@ configuration through. A setting counts only once `codex mcp get` prints it back
 entry that was kept but had a setting written is reported as `updated`. When `register`
 writes your own entry again, with `--replace` or for a new command, the settings it had
 are written back too, because `codex mcp add` writes the entry without them; an entry
-taken over with `--take-over` passes none on, and gets the approval a new entry gets. A
-setting Codex does not take leaves the entry registered and the exit code as it was, and
+taken over with `--take-over` passes none on, and gets the approval a new entry gets.
+When the old entry's settings could not be read, they are gone, the advice says so, and
+the new entry gets the approval too. A setting Codex does not take leaves the entry registered and the exit code as it was, and
 the advice `codex-settings-not-set` names the setting, what it reads and why. When a kept
 entry's settings cannot be read, `register` writes no approval over them, and the advice
 says so.
