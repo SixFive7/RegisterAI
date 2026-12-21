@@ -320,8 +320,40 @@ folders. These are not held by a test:
   spaces, renames a temporary file beside the file, and writes through a link to its
   target for the user's settings. The program text of 2.1.347 and 2.1.353 is compiled,
   and only its messages can be read; they include the same ones.
+- A server of a project's `.mcp.json` read as `Pending approval` in `claude mcp get`
+  until its name stood in `enabledMcpjsonServers` of the project's
+  `.claude\settings.local.json` and the folder was trusted, with `hasTrustDialogAccepted`
+  set for it in `.claude.json`; then it read `Connected`. In a folder not trusted, the
+  name in that list left it pending. `disabledMcpjsonServers` beside
+  `enabledMcpjsonServers` kept the server from starting, and a `settings.local.json`
+  committed to the repository still approved the server in a trusted folder.
+- A session started in a folder below the project folder found the project's `.mcp.json`
+  and read the answer from its own folder's `.claude\settings.local.json`: the server
+  stayed pending with the name only in the project folder's file, also with the folder
+  below trusted, and read `Connected` once that folder's own file held the name.
+- Claude Code's own writes of `settings.local.json`, made by `claude plugin install` and
+  `claude plugin disable` at local scope, renamed `settings.local.json.tmp.<pid>.<12 hex>`
+  over the file with no lock folder, and kept the `enabledMcpjsonServers` the file held.
+  Its first write of the file in a git work tree that did not ignore it added
+  `**/.claude/settings.local.json` to `$XDG_CONFIG_HOME\git\ignore`, or to the file
+  `core.excludesFile` names when that is set, and added nothing where the repository's
+  `.gitignore` named the file. A file made by hand showed in `git status` as untracked
+  until Claude Code's next write of it added the exclude.
+- Read in the program text of 2.1.289, and not run: the dialog's answer yes appends the
+  name to `enabledMcpjsonServers` in the local settings where it is not there, the
+  answer that approves all of the project's servers also sets
+  `enableAllProjectMcpServers`, and the answer no appends the name to
+  `disabledMcpjsonServers`. The answer is also kept in the session's memory, and in no
+  other file. A name in those lists is compared with the server's after every character
+  but an ASCII letter, a digit, `_` and `-` is turned into `_`, and the server's command
+  is not part of the answer.
+- Claude Code's documentation, read on 2026-12-21, says the same of the trust and of the
+  folder: it applies the approvals of an untracked `settings.local.json` only once the
+  folder is trusted, and on Windows it keeps that file in the folder a session starts in.
+  It also says that a `claude -p` run loads a project's servers without asking.
 - Not measured: a `settings.json` that is a symbolic link, because the account the
-  measurement ran under may not make one.
+  measurement ran under may not make one. Nor what the dialog itself writes, because it
+  needs an interactive session; the program text above is what RegisterAI writes by.
 
 ## Where Claude Code is found
 

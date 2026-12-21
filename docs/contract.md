@@ -307,12 +307,15 @@ runs the real Codex through them.
 
 `register` approves the tools of the caller's own Claude Code server with one rule,
 `mcp__<name>__*`, in `permissions.allow` of the user's `settings.json`, at both scopes.
-`ClaudeApprovalTests` holds these rules against the client model, and `JsonTextTests` and
-`SettingsFileTests` hold the edit and the write.
+At project scope it also gives the answer yes that Claude Code's own dialog asks each
+person for before it starts a server of the project's `.mcp.json`, in the project's
+`.claude\settings.local.json`. `ClaudeApprovalTests` and `ClaudeProjectApprovalTests`
+hold these rules against the client model, and `JsonTextTests` and `SettingsFileTests`
+hold the edit and the write.
 
-- **The user's file, and no other.** The file is `settings.json` in the folder
-  `CLAUDE_CONFIG_DIR` names when it is set, else in `%USERPROFILE%\.claude`. A rule there
-  covers a server of that name in every scope and every project of that person. A
+- **The rule in the user's file, and no other.** The file is `settings.json` in the
+  folder `CLAUDE_CONFIG_DIR` names when it is set, else in `%USERPROFILE%\.claude`. A rule
+  there covers a server of that name in every scope and every project of that person. A
   project's `.claude\settings.json` is shared with everyone who works in the repository,
   so no approval is written there.
 - **Edited as text, because Claude Code has no command for it.** Neither `claude mcp add`
@@ -341,7 +344,7 @@ runs the real Codex through them.
   of the name that ends at `__`, which Claude Code's documentation says such a rule also
   covers. An allow rule approves it as `mcp__<name>__*`, and as `mcp__<name>` for a name
   without `__` that does not end in `_`. Rules in other files, a project's or a managed
-  one, are not read, so `toolApproval` says what the user's file says.
+  one, are not read, so at user scope `toolApproval` says what the user's file says.
 - **Approved where the file says nothing.** Without `--tool-approval`, register adds the
   rule only where the word is `none`, because any other word is somebody's choice.
   `approve` adds it whatever the word is and takes out the server's own ask rules,
@@ -357,19 +360,68 @@ runs the real Codex through them.
   stays while Claude Code's user file still holds an entry of the name, at user scope or at
   local scope in any project, because that entry uses it. An entry in another project's
   `.mcp.json` cannot be seen from here: its tools ask again until a register there writes
-  the rule back. A rule a person wrote as `mcp__<name>` stays.
+  the rule back. A rule a person wrote as `mcp__<name>` stays. At project scope unregister
+  also takes the server's name out of `enabledMcpjsonServers` in the project's local file,
+  in every spelling Claude Code reads as that name, so that no later server of that name
+  starts there unasked; an answer no in `disabledMcpjsonServers` stays.
+- **At project scope, the answer about the server too.** Claude Code asks each person
+  once, in a dialog, before it starts a server of a project's `.mcp.json`. The answer yes
+  adds the server's name to `enabledMcpjsonServers` in the project's
+  `.claude\settings.local.json`, and the answer no adds it to `disabledMcpjsonServers`.
+  A register at project scope writes that answer yes, the same element in the same list,
+  and nothing else: never `enableAllProjectMcpServers`, which approves every server of
+  the project, and no answer in the user's `settings.json`, where it would hold for a
+  server of that name in every project. The file is edited as text like the user's file;
+  where it is missing it is made, with its `.claude` folder, as
+  `{"enabledMcpjsonServers": ["<name>"]}` in Claude Code's own style. Claude Code takes no
+  lock for this file, so RegisterAI takes none either; it reads the file again, renames a
+  temporary file over it and reads it back as it does for the user's file.
+- **One word at project scope.** `toolApproval` at project scope is `approve` only when
+  the rule approves the tools and the files answer yes about the server:
+  `enabledMcpjsonServers` names it, or `enableAllProjectMcpServers` is `true`, in the
+  local file or in the user's `settings.json`. It is `deny` when `disabledMcpjsonServers`
+  names the server in either file, which wins over a yes as it does in Claude Code, or
+  when a deny rule covers it; else `ask` when an ask rule covers it; else `none`, also
+  when only one of the two approves. A name in those lists is the server's when Claude
+  Code reads it so: every character but an ASCII letter, a digit, `_` and `-` counts as
+  `_`, and case counts. A local file Claude Code would not read makes the word null, is
+  left as it is, and gets the advice `claude-settings-not-set`.
+- **Answered where the files say nothing.** Without `--tool-approval`, a register at
+  project scope writes the rule and the answer yes only where the word is `none`, each
+  only where it is missing. `approve` writes both whatever the word is, apart from an
+  answer no in either file, which stays because it is a person's; the advice then says
+  that it wins. An answer the user's `settings.json` gives already, yes or no, leaves the
+  local file alone.
+  `unset` takes out the rule and leaves the answer about the server, because RegisterAI
+  cannot tell an answer yes it wrote from one the person gave in the dialog, and that
+  answer starts the server without approving its tools.
+- **Kept out of git by the person.** When Claude Code writes `.claude\settings.local.json`
+  itself in a git work tree that does not ignore the file, it adds
+  `**/.claude/settings.local.json` to git's global excludes file. RegisterAI edits no file
+  of git's. When it makes the local file in a git work tree, which it finds by a `.git`
+  folder or file in the project folder or in a folder above it, the advice
+  `claude-local-file-git` names the file, because git offers it for a commit until an
+  ignore file names it. A local file that is committed approves the server for everyone
+  who clones the repository and trusts the folder.
 - **What still asks.** An ask or deny rule wins over the approval in every file Claude
   Code reads, a project's included. A tool its server marks
   `anthropic/requiresUserInteraction` always asks, and `allowManagedPermissionRulesOnly`
-  in managed settings makes the rule void. RegisterAI reads none of these.
+  in managed settings makes the rule void. RegisterAI reads none of these, nor an answer
+  about the server in a project's shared `.claude\settings.json` or in managed settings.
+  Claude Code applies the answer yes in a local file once the person trusts the folder,
+  and reports the server as pending approval until then. It asks about the server in
+  every other copy of the project, and in a session that starts in a folder below the
+  project folder, because on Windows it reads the local file of the folder a session
+  starts in.
 
 ## Advice
 
 | Code | When |
 |---|---|
 | `claude-restart-session` | After any change to a Claude Code entry. |
-| `claude-approve-project` | After writing a Claude Code project entry. |
-| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` could not be read or written, or a rule a person wrote there wins over it; it says which. Also when unregister could not take the rule out. |
+| `claude-approve-project` | After writing a Claude Code project entry. Where the project's local file approves the server, it says for whom, and where Claude Code still asks. |
+| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` or the project's `settings.local.json` could not be read or written, or a rule or an answer a person wrote there wins over it; it says which. Also when unregister could not take the rule or the answer out. |
+| `claude-local-file-git` | RegisterAI made a project's `.claude\settings.local.json` in a git work tree, where git offers the file for a commit until an ignore file names it. |
 | `codex-new-thread` | After any change to a Codex entry. |
 | `codex-trust-project` | After writing a Codex project entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |

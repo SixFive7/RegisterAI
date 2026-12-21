@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using RegisterAI.Tests.Harness;
 
 namespace RegisterAI.Tests;
@@ -311,6 +312,56 @@ internal sealed class RealClientTests
             await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex")).Select(Path.GetFileName))).IsEqualTo("config.toml");
         }
 
+        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
+    }
+
+    /// <summary>
+    /// The real Claude Code takes the approval of a project's server that register writes
+    /// for the person: in a folder the person trusts, a server registered with
+    /// <c>--tool-approval unset</c> waits for the question, and once a register without the
+    /// option has written the answer yes, it no longer does.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheRealClaudeCodeTakesTheProjectApprovalRegisterWrites()
+    {
+        var real = await RealClients.RequireAsync();
+
+        using var scratch = Scratch.Create("real-answer");
+        var sandbox = Tool.Sandbox(scratch);
+        var project = Directory.CreateDirectory(scratch.In("project")).FullName;
+        var name = RealClients.ServerName(scratch);
+        var trusted = new JsonObject { ["hasTrustDialogAccepted"] = true };
+
+        RealClients.SeedClaude(sandbox);
+
+        // The person trusts the folder, as Claude Code's trust dialog records it.
+        var user = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json");
+        var seeded = JsonNode.Parse(await File.ReadAllTextAsync(user))!.AsObject();
+        seeded["projects"] = new JsonObject { [project] = trusted.DeepClone(), [project.Replace('\\', '/')] = trusted.DeepClone() };
+        await File.WriteAllTextAsync(user, seeded.ToJsonString());
+
+        string[] register(params string[] options) =>
+            ["register", "--name", name, "--client", "claude-code", "--scope", "project", "--project", project, "--client-exe", "claude-code=" + real.Claude, .. options, "--", @"C:\Apps\Demo\demo-mcp.exe"];
+
+        async Task<string> asked()
+        {
+            var got = await Child.RunAsync(real.Claude, ["mcp", "get", name], TimeSpan.FromSeconds(60), project, sandbox);
+
+            return got.Output + got.Error;
+        }
+
+        var unset = await RunAsync(sandbox, register("--tool-approval", "unset"));
+
+        await Assert.That(Words(unset, "action")).IsEqualTo("added");
+        await Assert.That(await asked()).Contains("Pending approval");
+
+        var approved = await RunAsync(sandbox, register());
+
+        await Assert.That(Words(approved, "action")).IsEqualTo("updated");
+        await Assert.That(Words(approved, "after", "toolApproval")).IsEqualTo("approve");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(project, ".claude", "settings.local.json"))).Contains(name);
+        await Assert.That(await asked()).DoesNotContain("Pending approval");
         await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 

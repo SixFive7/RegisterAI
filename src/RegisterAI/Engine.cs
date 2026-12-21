@@ -233,6 +233,8 @@ internal static class Engine
     {
         private const string SettingsNotSet = "codex-settings-not-set";
         private const string ClaudeNotSet = "claude-settings-not-set";
+        private const string ApproveProject = "claude-approve-project";
+        private const string LocalSettingsGit = "claude-local-file-git";
 
         /// <summary>
         /// What a client command that writes needs left before it is started, 3 s, or half
@@ -251,6 +253,7 @@ internal static class Engine
         private readonly string? _clientPath = ClientRules.Locate(client, request, machine);
         private readonly string _config = ClientRules.ConfigFile(client, request.Scope, request.Project, machine);
         private readonly string _settings = ClaudeSettings.UserFile(machine);
+        private readonly string? _local = client is ClientId.ClaudeCode && request.Scope is Scope.Project && request.Project is { } project ? ClaudeSettings.LocalFile(project) : null;
 
         /// <summary>What is left of the run's budget.</summary>
         private TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
@@ -531,22 +534,31 @@ internal static class Engine
         };
 
         /// <summary>
-        /// The caller's own Claude Code entry with how its tools are approved, read from the
-        /// user's settings.json, which holds the approval for every scope. A foreign entry's
+        /// The caller's own Claude Code entry with how its tools are approved: at user scope by
+        /// the rule in the user's settings.json, which holds it for every scope; at project
+        /// scope by that rule and by the person's answer about the server, because Claude Code
+        /// asks about a server of a project's .mcp.json before it starts it. A foreign entry's
         /// approval is not the caller's to report, and unregister reports none.
         /// </summary>
         private EntryView Approved(EntryView view) =>
             client is ClientId.ClaudeCode && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
-                ? view with { ToolApproval = ClaudeSettings.Read(_settings, request.Name).Word }
+                ? view with { ToolApproval = ClaudeNow().Word.Word }
                 : view;
+
+        /// <summary>How Claude Code's files approve the caller's server now.</summary>
+        private ClaudeView ClaudeNow() =>
+            ClaudeSettings.View(_settings, ClaudeSettings.Load(_settings), _local, _local is null ? null : ClaudeSettings.Load(_local), request.Name);
 
         /// <summary>
         /// Makes Claude Code approve the tools of the caller's own server as asked: the rule
-        /// <c>mcp__&lt;name&gt;__*</c> in the user's settings.json, added where the file says
+        /// <c>mcp__&lt;name&gt;__*</c> in the user's settings.json, added where the files say
         /// nothing about the server, over a word of its own with <c>--tool-approval approve</c>,
-        /// and taken out with <c>unset</c>. The file is edited as text, under Claude Code's own
-        /// lock, and read back before it counts. A running session picks the rule up on its
-        /// next turn, so a kept entry whose rule was written is updated and needs no restart.
+        /// and taken out with <c>unset</c>. At project scope the person's answer yes about the
+        /// server goes into the project's settings.local.json beside it, as Claude Code's own
+        /// dialog writes it, for every option but <c>unset</c>, which cannot tell that answer
+        /// from one the person gave. Each file is edited as text and read back before it
+        /// counts. A running session picks the rule up on its next turn, so a kept entry whose
+        /// rule was written is updated and needs no restart.
         /// </summary>
         private async Task<ClientResult> ApproveClaudeAsync(ClientResult result)
         {
@@ -555,45 +567,41 @@ internal static class Engine
                 return result;
             }
 
-            var plan = ClaudeSettings.Register(request.ToolApproval, _settings, request.Name);
-            ClaudeApproval read;
+            // Without the option, a word the files have, the server's or its tools', stays.
+            var byDefault = request.ToolApproval is not (ApprovalWords.Approve or ApprovalWords.Unset);
+            var before = ClaudeNow();
+            var quiet = byDefault && before.Word.Word is not ApprovalWords.None;
+            var rule = quiet ? null : ClaudeSettings.Register(request.ToolApproval, _settings, request.Name);
+            var answer = quiet || _local is null || request.ToolApproval is ApprovalWords.Unset ? null : ClaudeSettings.ApproveServer(_local, request.Name);
+            var hadLocal = _local is not null && ClaudeSettings.Load(_local) is { Bytes: not null } or { Problem: not null };
+            ClaudeView read;
             bool written;
             string? failed;
 
             if (request.DryRun)
             {
-                Planned planned;
+                var user = Predicted(rule, ClaudeSettings.Load(_settings));
+                var local = _local is null ? null : Predicted(UserAnswers(user.After) ? null : answer, ClaudeSettings.Load(_local));
 
-                try
-                {
-                    var current = SettingsFile.Read(_settings);
-
-                    planned = plan(current);
-                    read = planned.Problem is { } refused ? new ClaudeApproval(null, refused) : ClaudeSettings.Of(planned.Bytes ?? current, _settings, request.Name);
-                }
-                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-                {
-                    planned = Planned.Refused($"'{_settings}' could not be read ({failure.Message})");
-                    read = new ClaudeApproval(null, planned.Problem);
-                }
-
-                written = planned.Bytes is not null;
-                failed = planned.Problem;
+                read = ClaudeSettings.View(_settings, user.After, _local, local?.After, request.Name);
+                written = user.Written || local is { Written: true };
+                failed = user.Failed ?? local?.Failed;
             }
             else
             {
-                var wrote = await SettingsFile.WriteAsync(_settings, plan, Left).ConfigureAwait(false);
+                var user = rule is null ? new Wrote(false, null) : await WriteSettingsAsync(_settings, rule, locked: true).ConfigureAwait(false);
+                var local = answer is null || UserAnswers(ClaudeSettings.Load(_settings)) ? new Wrote(false, null) : await WriteSettingsAsync(_local!, answer, locked: false).ConfigureAwait(false);
 
-                written = wrote.Written;
-                failed = wrote.Problem;
-                read = ClaudeSettings.Read(_settings, request.Name);
+                read = ClaudeNow();
+                written = user.Written || local.Written;
+                failed = user.Problem ?? local.Problem;
             }
 
             var taken = request.ToolApproval switch
             {
-                ApprovalWords.Approve => read.Word is ApprovalWords.Approve,
-                ApprovalWords.Unset => read.Word is not (null or ApprovalWords.Approve),
-                _ => read.Word is not (null or ApprovalWords.None),
+                ApprovalWords.Approve => read.Word.Word is ApprovalWords.Approve,
+                ApprovalWords.Unset => read.Word.Word is not (null or ApprovalWords.Approve),
+                _ => read.Word.Word is not (null or ApprovalWords.None),
             };
             var advice = new List<AdviceItem>(result.Advice);
 
@@ -602,21 +610,71 @@ internal static class Engine
                 advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed), null));
             }
 
+            if (_local is not null)
+            {
+                var made = !hadLocal && written && (request.DryRun ? read.LocalServer?.Word is ApprovalWords.Approve : File.Exists(_local));
+
+                if (made && machine.GitWorkTree(request.Project!) is { } tree)
+                {
+                    advice.Add(new(LocalSettingsGit, $"RegisterAI made '{_local}' in the git work tree '{tree}', where git offers that file for a commit until an ignore file names it. Claude Code adds **/.claude/settings.local.json to git's global excludes when it writes such a file itself, and it did not write this one. Name the file in .gitignore or in the global excludes: committed, it approves the server for everyone who clones the repository and trusts the folder.", null));
+                }
+
+                if (read.LocalServer?.Word is ApprovalWords.Approve || read.UserServer?.Word is ApprovalWords.Approve)
+                {
+                    advice = [.. advice.Select(item => item.Code is ApproveProject ? item with { Text = $"Claude Code asks each person once before it starts a server of a project's .mcp.json. That approval is given for you in '{request.Project}', and Claude Code applies it once you trust that folder. It still asks in every other copy of the project, and in a session that starts in a folder below that one, because it reads the approval from the folder a session starts in." } : item)];
+                }
+            }
+
             return result with
             {
                 Action = result.Action is Change.None && written && taken ? Change.Updated : result.Action,
-                After = result.After with { ToolApproval = read.Word },
+                After = result.After with { ToolApproval = read.Word.Word },
                 Advice = advice,
             };
         }
 
         /// <summary>
-        /// Takes the rule register wrote out of the user's settings.json once the entry is
-        /// gone, so that no later server of that name is approved in advance. It stays while
-        /// Claude Code's user file still holds an entry of that name, at user scope or at local
-        /// scope in a project, because that entry uses it; a project's .mcp.json elsewhere
-        /// cannot be seen from here. A rule a person wrote in another form is not register's,
-        /// and stays.
+        /// Whether the user's own file answers about a project's server already, for it or
+        /// against it, or cannot be read; the project's local file is then left as it is.
+        /// </summary>
+        private bool UserAnswers(Loaded user) =>
+            user.Problem is not null || ClaudeSettings.ServerOf(user.Bytes, _settings, request.Name).Word is not ApprovalWords.None;
+
+        /// <summary>What a plan would make of a file in a dry run, without writing it.</summary>
+        private static Prediction Predicted(Func<byte[]?, Planned>? plan, Loaded loaded)
+        {
+            if (plan is null)
+            {
+                return new Prediction(loaded, false, null);
+            }
+
+            if (loaded.Problem is { } unread)
+            {
+                return new Prediction(loaded, false, unread);
+            }
+
+            var planned = plan(loaded.Bytes);
+
+            return planned.Problem is { } refused ? new Prediction(loaded, false, refused)
+                : planned.Bytes is { } bytes ? new Prediction(new Loaded(bytes, null), true, null)
+                : new Prediction(loaded, false, null);
+        }
+
+        /// <summary>
+        /// Writes one of Claude Code's settings files with the time that is left: the one
+        /// place every settings write of a run goes through.
+        /// </summary>
+        private Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool locked) =>
+            SettingsFile.WriteAsync(file, plan, Left, locked);
+
+        /// <summary>
+        /// Takes out what register wrote once the entry is gone, so that no later server of
+        /// that name is approved in advance: at project scope the person's answer yes about
+        /// the server in the project's settings.local.json, and the rule in the user's
+        /// settings.json. The rule stays while Claude Code's user file still holds an entry of
+        /// that name, at user scope or at local scope in a project, because that entry uses
+        /// it; a project's .mcp.json elsewhere cannot be seen from here. A rule a person wrote
+        /// in another form, and a person's answer no, are not register's, and stay.
         /// </summary>
         private async Task<ClientResult> ForgetClaudeAsync(ClientResult result)
         {
@@ -625,51 +683,71 @@ internal static class Engine
                 return result;
             }
 
+            var advice = new List<AdviceItem>(result.Advice);
+
+            if (_local is not null && !request.DryRun)
+            {
+                var local = await WriteSettingsAsync(_local, ClaudeSettings.ForgetServer(_local, request.Name), locked: false).ConfigureAwait(false);
+
+                if (local.Problem is { } problem && !local.Written)
+                {
+                    advice.Add(new(ClaudeNotSet, $"The approval of the server named '{request.Name}' could not be taken out of '{_local}': {problem}. Claude Code starts a server of that name from the project's .mcp.json without asking until it goes.", null));
+                }
+            }
+
             var user = ClientRules.ConfigFile(ClientId.ClaudeCode, Scope.User, null, machine);
             var used = Entries.ClaudeHoldsAnywhere(user, request.Name, withUserScope: request.Scope is Scope.Project);
             var rule = ClaudeSettings.Rule(request.Name);
 
             if (used is null)
             {
-                return result with
-                {
-                    Advice = [.. result.Advice, new(ClaudeNotSet, $"'{user}' could not be read, so RegisterAI cannot tell whether another entry named '{request.Name}' still uses the approval {rule}, and left it in '{_settings}'.", null)],
-                };
+                advice.Add(new(ClaudeNotSet, $"'{user}' could not be read, so RegisterAI cannot tell whether another entry named '{request.Name}' still uses the approval {rule}, and left it in '{_settings}'.", null));
             }
-
-            if (used is true || request.DryRun)
+            else if (used is false && !request.DryRun)
             {
-                return result;
+                var wrote = await WriteSettingsAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), locked: true).ConfigureAwait(false);
+
+                if (wrote.Problem is { } problem && !wrote.Written)
+                {
+                    advice.Add(new(ClaudeNotSet, $"The approval {rule} could not be taken out of '{_settings}': {problem}. Claude Code runs the tools of a server named '{request.Name}' without asking until it goes.", null));
+                }
             }
 
-            var wrote = await SettingsFile.WriteAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), Left).ConfigureAwait(false);
-
-            return wrote.Problem is { } problem && !wrote.Written
-                ? result with
-                {
-                    Advice = [.. result.Advice, new(ClaudeNotSet, $"The approval {rule} could not be taken out of '{_settings}': {problem}. Claude Code runs the tools of a server named '{request.Name}' without asking until it goes.", null)],
-                }
-                : result;
+            return result with { Advice = advice };
         }
 
+        /// <summary>What a dry run predicts of one settings file.</summary>
+        /// <param name="After">What the file would hold.</param>
+        /// <param name="Written">Whether it would be written.</param>
+        /// <param name="Failed">Why it could not be, or null.</param>
+        private sealed record Prediction(Loaded After, bool Written, string? Failed);
+
         /// <summary>Why Claude Code's approval does not read as asked, as a sentence.</summary>
-        private string ClaudeNotTaken(ClaudeApproval read, string? failed)
+        private string ClaudeNotTaken(ClaudeView read, string? failed)
         {
             if (failed is not null)
             {
                 return $"Claude Code's approval of this server's tools was not written: {failed}. The entry is registered as it reads.";
             }
 
-            if (read.Problem is { } unread)
+            if (read.Word.Problem is { } unread)
             {
                 return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The entry is registered as it reads.";
             }
 
-            return read.Word switch
+            if (read.LocalServer?.Word is ClaudeSettings.Deny || read.UserServer?.Word is ClaudeSettings.Deny)
+            {
+                var where = read.LocalServer?.Word is ClaudeSettings.Deny ? _local : _settings;
+
+                return $"'{where}' names this server in disabledMcpjsonServers, which is what the answer no in Claude Code's dialog writes, so Claude Code does not start it from the project's .mcp.json. That answer is a person's, and RegisterAI leaves it.";
+            }
+
+            return read.Tools.Word switch
             {
                 ClaudeSettings.Deny => $"A deny rule in '{_settings}' covers this server, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
                 ClaudeSettings.Ask => $"An ask rule in '{_settings}' that covers other servers as well covers this one, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, {"mcp__" + request.Name} and {ClaudeSettings.Rule(request.Name)}.",
-                ApprovalWords.Approve => $"'{_settings}' still approves this server's tools: the rule did not go.",
+                ApprovalWords.Approve when read.Word.Word is ApprovalWords.Approve => $"'{_settings}' still approves this server's tools: the rule did not go.",
+                ApprovalWords.Approve => $"Claude Code's approval of this server for this person does not read back in '{_local}'.",
                 _ => $"'{_settings}' does not approve this server's tools: the rule {ClaudeSettings.Rule(request.Name)} does not read back.",
             };
         }

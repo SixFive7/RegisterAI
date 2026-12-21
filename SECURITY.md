@@ -32,9 +32,22 @@ Fixes ship in a new release. Only the newest release receives them.
   The rule names the server, not its program: it holds for a server of that name in every
   scope and every project of that person, one a project's `.mcp.json` defines included.
   In an interactive session Claude Code asks each person once whether to use a project's
-  server; a `claude -p` run started a project's servers without that question, measured
-  on 2026-12-21 at Claude Code 2.1.353, so there the rule alone decides whether a tool
-  asks.
+  server; a `claude -p` run starts a project's servers without that question, as Claude
+  Code's documentation says and as measured on 2026-12-21 at Claude Code 2.1.353, so
+  there the rule alone decides whether a tool asks.
+- At project scope, in the project's `.claude\settings.local.json`, the server's name in
+  `enabledMcpjsonServers`, which is the answer yes Claude Code's dialog asks each person
+  for before it starts a server of the project's `.mcp.json`. `register` adds it where
+  neither that file nor the user's `settings.json` answers about the server, and
+  `unregister` takes it out; an answer no in `disabledMcpjsonServers` stays, and
+  `enableAllProjectMcpServers` is never written. No other byte of the file changes, and
+  the file and its `.claude` folder are made when they are missing. The answer holds in
+  that folder for everyone who starts Claude Code there once the folder is trusted, and
+  it names the server, not its program, as the dialog's own answer does: when the
+  folder's `.mcp.json` later names another program under that name, Claude Code starts it
+  without asking, as read in its program text of 2.1.289. Committed to a repository, the
+  file approves the server for everyone who clones it and trusts the folder, so in a git
+  work tree the advice names a file RegisterAI made there.
 - The user PATH, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
   `path remove`.
 - A project's `.codex` folder. Before writing a Codex entry at project scope, RegisterAI

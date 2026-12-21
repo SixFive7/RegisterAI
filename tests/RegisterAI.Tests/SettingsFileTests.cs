@@ -67,6 +67,33 @@ internal sealed class SettingsFileTests
         await Assert.That(Path.Exists(file + ".lock")).IsTrue();
     }
 
+    /// <summary>
+    /// A file Claude Code writes without a lock, as it writes a project's settings.local.json,
+    /// is written without one: a lock folder beside it is neither waited for nor touched,
+    /// and none is made.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFileWrittenWithoutALockNeitherWaitsForOneNorTouchesIt()
+    {
+        using var scratch = Scratch.Create("lock-none");
+        var file = Seeded(scratch);
+        var held = Directory.CreateDirectory(file + ".lock");
+        var wait = TimeSpan.FromSeconds(20);
+        var clock = Stopwatch.StartNew();
+
+        var wrote = await SettingsFile.WriteAsync(file, Plus("b"), Budget, locked: false, lockWait: wait);
+
+        await Assert.That(wrote).IsEqualTo(new Wrote(true, null));
+        await Assert.That(clock.Elapsed).IsLessThan(wait);
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("a b");
+        await Assert.That(Directory.Exists(held.FullName)).IsTrue();
+
+        held.Delete();
+        await Assert.That(await SettingsFile.WriteAsync(file, Plus("c"), Budget, locked: false)).IsEqualTo(new Wrote(true, null));
+        await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
+    }
+
     /// <summary>A lock older than the client's stale time is taken over at once, and the write removes the lock it took.</summary>
     /// <returns>The test.</returns>
     [Test]

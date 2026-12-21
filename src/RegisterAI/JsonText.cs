@@ -132,6 +132,28 @@ internal sealed class JsonText
         return [.. array.Items.OfType<ScalarNode>().Where(item => item.Text is not null).Select(item => item.Text!)];
     }
 
+    /// <summary>Whether the value at a path is the literal <c>true</c>.</summary>
+    /// <param name="path">The member names from the root to the value.</param>
+    /// <returns>Whether it is; false for any other value and for a path that does not exist.</returns>
+    public bool IsTrue(IReadOnlyList<string> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        Node node = _root;
+
+        foreach (var name in path)
+        {
+            if (node is not ObjectNode holder || holder.Last(name) is not { } member)
+            {
+                return false;
+            }
+
+            node = member.Value;
+        }
+
+        return node is ScalarNode { Text: null } scalar && _bytes.AsSpan(scalar.Start, scalar.End - scalar.Start).SequenceEqual("true"u8);
+    }
+
     /// <summary>The bytes with a string added to the array at a path, made where it is missing.</summary>
     /// <param name="path">The member names from the root to the array.</param>
     /// <param name="value">The string.</param>

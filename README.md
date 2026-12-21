@@ -5,11 +5,12 @@ takes it out again. It is one small executable for Windows x64.
 
 It writes each entry through the client's own interface: `mcp add` and `mcp remove`, and
 three settings of a Codex entry through Codex's own app-server. Claude Code has no command
-that approves a server's tools, so for that one rule RegisterAI adds a line to Claude
-Code's `settings.json` itself and leaves the rest of the file as it was. After each
-change it reads the entry back, and it answers with one JSON document: what it found, what it did, and what a
-person still has to do. It never prompts and never reads from stdin, so an installer or
-an agent can run it unattended.
+that approves a server or its tools, so for that RegisterAI adds one line to your Claude
+Code `settings.json` itself, and at project scope one to the project's
+`.claude\settings.local.json`, and leaves the rest of each file as it was. After each
+change it reads the entry back, and it answers with one JSON document: what it found,
+what it did, and what a person still has to do. It never prompts and never reads from
+stdin, so an installer or an agent can run it unattended.
 
 - [Install](#install)
 - [Quick start](#quick-start)
@@ -165,6 +166,22 @@ out the rule `register` writes, unless Claude Code still holds an entry of that 
 user scope or in a project's local scope, which uses it. A `settings.json` Claude Code
 would not read, such as one with a comment, is left as it is, and the advice says so.
 
+At project scope Claude Code also asks each person once before it starts a server of the
+project's `.mcp.json`. `register` gives that answer for you the way Claude Code's own
+dialog writes it: the server's name in `enabledMcpjsonServers` of the project's
+`.claude\settings.local.json`, a file Claude Code keeps for you in that folder, made
+where it is missing. Nothing goes into the project's shared `.claude\settings.json`, and
+`enableAllProjectMcpServers`, which approves every server of a project, is never written.
+`toolApproval` is then `approve` only when the rule and the answer both approve. An
+answer no, the name in `disabledMcpjsonServers`, is a person's and stays; `unset` leaves
+the answer as it is, and `unregister` takes the answer yes out. Claude Code applies the
+answer once you trust the folder, and it still asks in every other copy of the project
+and in a session started in a folder below the project folder, which reads its own local
+file. When RegisterAI makes the file in a git work tree, the advice
+`claude-local-file-git` says so: a committed `settings.local.json` approves the server
+for everyone who clones the repository and trusts it. Claude Code keeps the files it
+writes itself out of git through git's global excludes; RegisterAI edits no file of git's.
+
 With neither timeout set, Codex gives a server 30 seconds to start and a tool 300 seconds
 to answer. When a tool's time is up, Codex cancels the call at the server and hands the
 model an error. Progress messages from the server do not extend the time, so set
@@ -262,7 +279,7 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--project <dir>` | status, register, unregister | The folder for `--scope project`: a full path to a folder that exists. It is never guessed. |
 | `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
 | `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
-| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope; this version sets it for Codex at `--scope user` and for Claude Code at both scopes, as the rule `mcp__<name>__*` in your `settings.json`. |
+| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client and scope; this version sets it for Codex at `--scope user` and for Claude Code at both scopes, as the rule `mcp__<name>__*` in your `settings.json` and at project scope also the answer yes in the project's `.claude\settings.local.json`, which `unset` leaves. |
 | `--codex-tool-approval <mode>` | register | Codex only, at `--scope user`: exactly what the entry's `default_tools_approval_mode` has to be, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. For Codex it goes before `--tool-approval`. |
 | `--codex-startup-timeout <seconds\|unset>` | register | Codex only, at `--scope user`: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
 | `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
@@ -395,9 +412,11 @@ A `status` result, and the entry `before` and `after` in every other result, als
 `approve` means they run without asking, `none` that the entry says nothing, and another
 word is the client's own: Codex's `prompt`, `writes` or `auto`, or Claude Code's `ask` or
 `deny` when a rule of that kind in your `settings.json` covers the server. For Claude Code
-it is read from that file at both scopes. It is null where this version does not set it,
-which is for Codex at project scope, and where it is not known. They
-carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
+it is read from that file, and at project scope it is `approve` only when the project's
+`.claude\settings.local.json`, or your `settings.json`, also answers yes about the server
+itself, and `deny` when either names it in `disabledMcpjsonServers`. It is null where
+this version does not set it, which is for Codex at project scope, and where it is not
+known. They carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
 `toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
 `error`, which says why they could not be read. `codex` is null for Claude Code, for an
 entry that is not yours, where there is no entry, for `unregister`, and after a write
@@ -408,7 +427,9 @@ Each result's `advice` lists what a person still has to do:
 | Code | When |
 |---|---|
 | `claude-restart-session` | After any change to a Claude Code entry: open sessions do not see it until restarted. |
-| `claude-approve-project` | After writing a Claude Code project entry: each person approves it the first time a session opens there. |
+| `claude-approve-project` | After writing a Claude Code project entry: each person approves it the first time a session opens there. Where RegisterAI gave that answer for you, it says where Claude Code still asks. |
+| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, your `settings.json` or the project's `settings.local.json` could not be read or written, or a rule or an answer a person wrote there wins over it. It says which. The entry stays registered and the exit code does not change. |
+| `claude-local-file-git` | RegisterAI made a project's `.claude\settings.local.json` in a git work tree: git offers it for a commit until an ignore file names it. |
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-trust-project` | After writing a Codex project entry: Codex reads it only in a project it trusts. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
@@ -443,6 +464,13 @@ RegisterAI changes these, and nothing else:
   `--tool-approval approve` also takes out the server's own `ask` rules. Every other byte
   of the file stays. While it replaces the file, RegisterAI holds Claude Code's own lock
   folder, `settings.json.lock`, and renames a temporary file beside it over it.
+- **A project's `.claude\settings.local.json`**, at project scope, and in it only the
+  server's name in `enabledMcpjsonServers`, the answer yes of Claude Code's own dialog:
+  `register` adds it where neither that file nor your `settings.json` answers about the
+  server, and `unregister` takes it out. Every other byte stays, and the file and its
+  `.claude` folder are made when they are missing. The file is in the project folder, so
+  the answer holds for everyone who starts Claude Code in that folder, and committed it
+  reaches everyone who clones the repository.
 - **The settings of a Codex entry**, at user scope, only through `codex app-server`, and
   only those you ask for, those your own old entry had, and the approval of its tools
   where the entry has none.
@@ -458,7 +486,8 @@ RegisterAI changes these, and nothing else:
 It never:
 
 - edits a client's configuration file itself, apart from that rule in Claude Code's
-  `settings.json`, which no Claude Code command writes;
+  `settings.json` and that answer in a project's `settings.local.json`, which no Claude
+  Code command writes;
 - changes an entry that is not yours, unless you pass `register --take-over`;
 - changes the PATH as a side effect of another command, or touches the machine PATH,
   which it only reads;

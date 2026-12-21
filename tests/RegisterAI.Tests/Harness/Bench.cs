@@ -248,6 +248,7 @@ internal sealed class Bench : IDisposable
         Converser = Runner,
         Clock = Clock,
         UserPath = UserPath,
+        GitWorkTree = folder => GitWorkTree.Find(folder, Scratch.Folder),
     };
 
     /// <summary>Claude Code's user configuration file.</summary>

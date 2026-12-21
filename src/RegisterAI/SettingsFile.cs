@@ -91,9 +91,10 @@ internal static partial class SettingsFile
     /// <param name="path">The file.</param>
     /// <param name="plan">What the file's current bytes, or null for none, become.</param>
     /// <param name="budget">The time there is.</param>
+    /// <param name="locked">Whether the file's client takes the lock folder beside it, as Claude Code does for its user settings.</param>
     /// <param name="lockWait">How long a held lock is waited for; <see cref="LockWait"/> when null.</param>
     /// <returns>How it ended.</returns>
-    public static async Task<Wrote> WriteAsync(string path, Func<byte[]?, Planned> plan, TimeSpan budget, TimeSpan? lockWait = null)
+    public static async Task<Wrote> WriteAsync(string path, Func<byte[]?, Planned> plan, TimeSpan budget, bool locked = true, TimeSpan? lockWait = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
 
@@ -113,7 +114,7 @@ internal static partial class SettingsFile
 
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
 
-                var held = await TakeLockAsync(path + ".lock", Min(lockWait ?? LockWait, budget - clock.Elapsed)).ConfigureAwait(false);
+                var held = locked && await TakeLockAsync(path + ".lock", Min(lockWait ?? LockWait, budget - clock.Elapsed)).ConfigureAwait(false);
 
                 try
                 {

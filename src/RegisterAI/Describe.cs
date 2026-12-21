@@ -93,7 +93,7 @@ internal static class Describe
             },
             "toolApproval": {
               "type": ["string", "null"],
-              "description": "Whether the client runs the server's tools without asking, in one word for every client: approve, none when the entry says nothing, or another word the client has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file at both scopes. null where this version does not set it, which is for Codex at --scope project, for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
+              "description": "Whether the client runs the server's tools without asking, in one word for every client: approve, none when the entry says nothing, or another word the client has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file, and at --scope project it is approve only when the project's .claude\\settings.local.json or that file also approves the server itself, and deny when either names it in disabledMcpjsonServers. null where this version does not set it, which is for Codex at --scope project, for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
             },
             "codexSettings": {
               "description": "The settings of the caller's own Codex entry, read with codex mcp get by status and register. null for Claude Code, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
@@ -196,7 +196,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");
-            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Claude Code has no command that approves a server's tools, so RegisterAI adds that one rule to Claude Code's settings.json itself and leaves the rest of the file as it was. A Codex entry's settings are written through Codex's own app-server and read back. It changes the user PATH only when asked to, with path add and path remove.");
+            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to Claude Code's settings.json itself, and at project scope one answer to the project's .claude\\settings.local.json, and leaves the rest of each file as it was. A Codex entry's settings are written through Codex's own app-server and read back. It changes the user PATH only when asked to, with path add and path remove.");
 
             writer.WriteStartArray("verbs");
             foreach (var verb in CommandLine.Verbs)
