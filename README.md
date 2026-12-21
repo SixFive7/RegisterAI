@@ -134,7 +134,7 @@ registerai register --name demo --client claude-code --scope project --project '
 registerai register --name demo --client codex --scope user --env 'DEMO_HOME=C:\Apps\Demo' --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe' --stdio
 ```
 
-For a Codex entry at user scope, `register` also sets three of the entry's settings:
+For a Codex entry, at both scopes, `register` also sets three of the entry's settings:
 `--codex-tool-approval` sets `default_tools_approval_mode`, and `--codex-startup-timeout`
 and `--codex-tool-timeout` set `startup_timeout_sec` and `tool_timeout_sec`. `unset`
 removes a setting, and a timeout you leave out stays as it is.
@@ -548,7 +548,7 @@ ran them yourself.
   write back needs 9, and an entry RegisterAI approved by default has one.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
-- In Claude Code, and in Codex at user scope, `register` approves the server's tools
+- In Claude Code and in Codex, at both scopes, `register` approves the server's tools
   unless told otherwise. When your user wants to be asked, pass `--tool-approval unset` on
   every call; every client and scope takes it.
 - Use `--take-over` only when a person has just asked to replace an entry that is not
