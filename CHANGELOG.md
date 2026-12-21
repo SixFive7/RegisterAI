@@ -73,7 +73,8 @@ lines in this file.
   the entry's command and the values of its variables. The approval is written by default
   as at user scope, `--codex-tool-approval`, `--codex-startup-timeout` and
   `--codex-tool-timeout` are taken at `--scope project` instead of being a usage error, a
-  rewrite keeps the old entry's settings there too, and a Codex project entry's
+  rewrite keeps the old entry's settings there too, one that removes the entry with the
+  time to write them back kept before the remove, and a Codex project entry's
   `toolApproval` is no longer null. The project's file is shared with everyone in the
   repository once it is committed, and so is the approval in it.
 
@@ -122,7 +123,9 @@ lines in this file.
   Codex settings follows the same rule and says so in `codex-settings-not-set`, also for
   the approval a new Codex entry gets by default: the entry is added all the same, and its
   `toolApproval` reads `none`. A read still starts while anything is left, and once a
-  rewrite has removed the old entry, the new one is written with whatever is left.
+  rewrite has removed the old entry, the new one, and the settings a Codex rewrite writes
+  back after it, are written with whatever is left. A rewrite that writes them back needs
+  the time of three commands before the remove, 9 seconds, at either scope.
 
 - 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
   cmd.exe reads a batch file's arguments a second time. Measured once per case on

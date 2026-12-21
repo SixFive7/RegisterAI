@@ -432,9 +432,9 @@ internal static partial class Engine
         /// The settings a rewrite of the caller's own Codex entry that removed it writes back
         /// after the add, which writes none of them: each that the old entry had and the call
         /// does not name, less an approval the call sets or takes away with
-        /// <c>--tool-approval</c>. A rewrite in place removed nothing and writes nothing back.
-        /// At <c>--scope project</c> nothing is written back, and nothing is when the old
-        /// entry's settings could not be read.
+        /// <c>--tool-approval</c>, at either scope. A rewrite in place removed nothing and
+        /// writes nothing back, and nothing is written back when the old entry's settings
+        /// could not be read.
         /// </summary>
         /// <param name="before">The entry as it was before the write, with its settings.</param>
         /// <returns>The settings, each with the old entry's value.</returns>
@@ -442,7 +442,7 @@ internal static partial class Engine
         {
             var carried = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            if (_inPlace || client is not ClientId.Codex || request.Scope is not Scope.User || before.State is not (State.Ours or State.OursStale) || before.Codex is not { Error: null } old)
+            if (_inPlace || client is not ClientId.Codex || before.State is not (State.Ours or State.OursStale) || before.Codex is not { Error: null } old)
             {
                 return carried;
             }

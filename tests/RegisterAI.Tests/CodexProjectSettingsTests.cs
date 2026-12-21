@@ -228,6 +228,88 @@ internal sealed class CodexProjectSettingsTests
         }
     }
 
+    /// <summary>
+    /// At project scope too, a rewrite of the caller's own entry that the app-server does not
+    /// take in place removes the entry, adds it again and writes the old entry's settings
+    /// back through the copy. Before the remove it reserves the time of all three, and once
+    /// the remove has run the conversation that writes the settings back starts with
+    /// whatever is left, because refusing it would lose them for good; the copy it wrote is
+    /// put back also when that conversation took the rest of the budget.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ARewriteAtProjectScopeReservesTheTimeOfTheSettingsItWritesBackAndWritesThemWithWhateverIsLeft()
+    {
+        static async Task<(ClientResult Result, string Verbs, string? Kept)> run(string verb, double seconds, double inSecondTalk = 0)
+        {
+            var clock = new StoppedClock();
+            using var bench = Bench.Create("codexprojcarrytime");
+            var home = Path.Combine(bench.Project, ".codex");
+
+            _ = await bench.RunAsync(Register(bench));
+            Bench.SetCodexKeys(home, ("tool_timeout_sec", 700));
+            bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
+            bench.Runner.Calls.Clear();
+            bench.Clock = clock;
+
+            var passed = false;
+            var talks = 0;
+
+            bench.Runner.DuringTalk = _ =>
+            {
+                if (++talks is 2)
+                {
+                    clock.Pass(inSecondTalk);
+                }
+            };
+            bench.Runner.Answer = _ =>
+            {
+                if (!passed && bench.Runner.Verbs[^1] == verb)
+                {
+                    passed = true;
+                    clock.Pass(seconds);
+                }
+
+                return null;
+            };
+
+            var result = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
+            var kept = ClientModel.LoadServers(home)["demo"]?["tool_timeout_sec"]?.ToString();
+
+            return (result, Sequence(bench.Runner.Verbs), kept);
+        }
+
+        // The add left less than a write needs, and the settings are written back all the same.
+        var (late, talked, kept) = await run("add", 30 - 2.99);
+
+        await Assert.That(talked).IsEqualTo("list get app-server remove add list get app-server get");
+        await Assert.That(late.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(kept).IsEqualTo("700");
+        await Assert.That(late.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
+
+        // Before the remove, three commands: the remove, the add and the conversation.
+        var (enough, all, _) = await run("list", 30 - 9);
+
+        await Assert.That(all).IsEqualTo("list get app-server remove add list get app-server get");
+        await Assert.That(enough.Action).IsEqualTo(Change.Replaced);
+
+        // The conversation that wrote the settings back into the copy took the rest of the
+        // budget: the copy is put back all the same, and the read after it is not started.
+        var (spent, put, back) = await run("add", 30 - 2.99, inSecondTalk: 2.99);
+
+        await Assert.That(put).IsEqualTo("list get app-server remove add list get app-server");
+        await Assert.That(spent.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(back).IsEqualTo("700");
+
+        var (refused, read, still) = await run("list", 30 - 8.99);
+
+        await Assert.That(read).IsEqualTo("list get app-server");
+        await Assert.That(refused.Action).IsEqualTo(Change.Failed);
+        await Assert.That(still).IsEqualTo("700");
+        await Assert.That(refused.Error).EndsWith(
+            "codex.exe was not started: removing the entry, writing it again and writing back its settings needs 9 s, and 8.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
+    }
+
     private static string[] Register(Bench bench, params string[] options) =>
         ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, .. options, "--", bench.Server];
 

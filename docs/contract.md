@@ -199,7 +199,7 @@ place, and needs what one write needs. A rewrite that removes the entry and adds
 Claude Code's and Codex's where the app-server did not take the entry in place, is a
 remove and an add, and twice that has to be left before the remove, what one needs for
 each: 6 s, or all of a `--timeout` of 6 s or less, which the reads before the remove leave
-short. Where it removes your own Codex entry at `--scope user` and that entry has settings
+short. Where it removes your own Codex entry, at either scope, and that entry has settings
 the call leaves alone, it is three: `codex mcp add` writes no settings, so the
 conversation after it writes them back. Three times that has to be left, 9 s, which the
 reads leave short at a `--timeout` of 9 s or less. The approval RegisterAI writes by
