@@ -652,14 +652,16 @@ internal static class Engine
         /// place every settings write of a run goes through. It is started only with what a
         /// client command that writes needs, because a write cut off half way leaves Claude
         /// Code's lock folder behind as well; too late, it is not started, and the reason is
-        /// the problem an advice names.
+        /// the problem an advice names. After the entry was removed it is started with
+        /// whatever is left, also with nothing: a later status reads the entry absent, so no
+        /// later call would take the approval out.
         /// </summary>
-        private async Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool locked)
+        private async Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool locked, bool afterRemove = false)
         {
             var left = Left;
             var needed = Needed(1);
 
-            return left < needed
+            return left < needed && !afterRemove
                 ? new Wrote(false, TooLate($"writing '{file}'", needed, left))
                 : await SettingsFile.WriteAsync(file, plan, left, locked).ConfigureAwait(false);
         }
@@ -681,10 +683,11 @@ internal static class Engine
             }
 
             var advice = new List<AdviceItem>(result.Advice);
+            var removed = result.Action is Change.Removed;
 
             if (_local is not null && !request.DryRun)
             {
-                var local = await WriteSettingsAsync(_local, ClaudeSettings.ForgetServer(_local, request.Name), locked: false).ConfigureAwait(false);
+                var local = await WriteSettingsAsync(_local, ClaudeSettings.ForgetServer(_local, request.Name), locked: false, afterRemove: removed).ConfigureAwait(false);
 
                 if (local.Problem is { } problem && !local.Written)
                 {
@@ -702,7 +705,7 @@ internal static class Engine
             }
             else if (used is false && !request.DryRun)
             {
-                var wrote = await WriteSettingsAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), locked: true).ConfigureAwait(false);
+                var wrote = await WriteSettingsAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), locked: true, afterRemove: removed).ConfigureAwait(false);
 
                 if (wrote.Problem is { } problem && !wrote.Written)
                 {

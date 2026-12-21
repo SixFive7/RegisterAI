@@ -46,7 +46,8 @@ lines in this file.
   Code would not read or that is not UTF-8, and a rule that wins over the approval, get
   the new advice `claude-settings-not-set`; nothing is written into such a file, and the
   entry stays registered. The file is written only while the time a write needs is left,
-  as a client command is; too late, it is not written and the advice says so.
+  as a client command is; too late, it is not written and the advice says so. Once
+  `unregister` has removed the entry, the rule is taken out with whatever is left.
 
 - 🔒 **At project scope, `register` also gives the answer yes Claude Code asks before it starts the server.**
   Claude Code's dialog writes that answer as the server's name in `enabledMcpjsonServers`

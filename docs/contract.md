@@ -216,7 +216,9 @@ as it is, and `codex-settings-not-set` says the same. Claude Code's settings fil
 written under the same rule, because a write of `settings.json` cut off in the middle
 leaves Claude Code's lock folder behind: too late for one, the entry stays registered,
 that file is not written, and `claude-settings-not-set` says what was left and what is
-needed. At Codex's project scope the copy is put back with the time left after the
+needed. Once unregister has removed the entry, the rule and the answer are taken out with
+whatever is left, also with nothing, because a later status reads the entry absent and no
+later call would take them out. At Codex's project scope the copy is put back with the time left after the
 conversation, which was started with what it needs. The 3 s are above every whole write
 measured on an idle machine and below what one took on a busy one; see
 [the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests` holds

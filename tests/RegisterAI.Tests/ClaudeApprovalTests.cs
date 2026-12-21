@@ -386,7 +386,9 @@ internal sealed class ClaudeApprovalTests
     /// Claude Code's settings files are written only with the time a write needs, as a
     /// client command is: 3 s, or half of --timeout when that is less. Too late, the entry
     /// is registered all the same with exit code 0, neither file is written, and the
-    /// advice says what was left and what is needed, at both scopes and for unregister.
+    /// advice says what was left and what is needed, at both scopes. Once unregister has
+    /// removed the entry, the rule and the answer are taken out with whatever is left, also
+    /// with nothing: a later status reads the entry absent, so no later call would.
     /// </summary>
     /// <param name="scope">The scope.</param>
     /// <returns>The test.</returns>
@@ -433,13 +435,15 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(late.Results[0].Advice.Single(item => item.Code == NotSet).Text).Contains(
             "needs 3 s, and 2.9 s of the run's --timeout of 30 s was left");
 
-        var (gone, kept, keptAnswer) = await run(2.99, "remove");
+        foreach (var left in new[] { 2.99, 0 })
+        {
+            var (gone, kept, keptAnswer) = await run(left, "remove");
 
-        await Assert.That(gone.ExitCode).IsEqualTo(0);
-        await Assert.That(gone.Results[0].Action).IsEqualTo(Change.Removed);
-        await Assert.That(kept).IsTrue();
-        await Assert.That(keptAnswer).IsEqualTo(scope is "project");
-        await Assert.That(gone.Results[0].Advice.Any(item => item.Code == NotSet && item.Text.Contains("needs 3 s, and 2.9 s of the run's --timeout of 30 s was left", StringComparison.Ordinal))).IsTrue();
+            await Assert.That(gone.ExitCode).IsEqualTo(0);
+            await Assert.That(gone.Results[0].Action).IsEqualTo(Change.Removed);
+            await Assert.That(kept || keptAnswer).IsFalse();
+            await Assert.That(gone.Results[0].Advice.Any(item => item.Code == NotSet)).IsFalse();
+        }
     }
 
     /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>
