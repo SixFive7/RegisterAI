@@ -395,7 +395,9 @@ hold the edit and the write.
   it once the wait is over, as Claude Code itself does. It reads the file again just
   before it replaces it and starts over when it moved, at most five times; it writes a
   temporary file beside the file, renames it over the file, through a link when the file is
-  one, and reads the result back before it counts. A rename breaks a hard link to the
+  one, and reads the result back before it counts. While another program holds the file
+  the rename is tried again for up to 2 seconds, and the file is read again before each
+  try, so a save that program makes in place meanwhile is planned from, not overwritten. A rename breaks a hard link to the
   file, as Claude Code's own write does.
 - **One word for the approval.** `toolApproval` for Claude Code is read from that file:
   `deny` when a deny rule covers the whole server, else `ask` when an ask rule does, else

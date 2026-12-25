@@ -143,6 +143,43 @@ internal sealed class SettingsFileTests
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("a other b");
     }
 
+    /// <summary>
+    /// A program that holds the file without letting it be deleted, and saves into it in
+    /// place while the rename waits for it, keeps its save: the file is read again before
+    /// each try of the rename, and planned again from what it then holds.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ASaveThatLandsWhileTheRenameWaitsIsPlannedAgain()
+    {
+        using var scratch = Scratch.Create("rename-waits");
+        var file = Seeded(scratch);
+        var holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, 4096, FileOptions.Asynchronous);
+        Task<Wrote> writing;
+
+        await using (holder.ConfigureAwait(false))
+        {
+            writing = SettingsFile.WriteAsync(file, Plus("b"), Budget);
+
+            while (!writing.IsCompleted && !Directory.EnumerateFiles(scratch.Folder, "settings.json.registerai-*.tmp").Any())
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(5));
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await Assert.That(writing.IsCompleted).IsFalse();
+            holder.SetLength(0);
+            await holder.WriteAsync("a saved"u8.ToArray());
+            await holder.FlushAsync();
+        }
+
+        var wrote = await writing;
+
+        await Assert.That(wrote).IsEqualTo(new Wrote(true, null));
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("a saved b");
+        await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
+    }
+
     /// <summary>A file that keeps moving is given up after a bounded number of plans, and nothing is written over it.</summary>
     /// <returns>The test.</returns>
     [Test]

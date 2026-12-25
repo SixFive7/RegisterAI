@@ -35,7 +35,8 @@ lines in this file.
   `permissions.allow` of the user's own `settings.json`, at both scopes, and leaves every
   other byte of the file as it was: the order, the indentation, the line ends and a byte
   order mark. The file is written in one step under Claude Code's own lock folder,
-  `settings.json.lock`, read again just before it is replaced, and read back. A rule the
+  `settings.json.lock`, read again just before it is replaced and before each try of the
+  rename while another program holds it, and read back. A rule the
   file has for the server stays: an `ask` or a `deny` rule, or `mcp__<name>`.
   `--tool-approval approve` takes out the server's own `ask` rules, and `unset` takes out
   every rule that approves the whole server. `unregister` takes the rule out unless Claude

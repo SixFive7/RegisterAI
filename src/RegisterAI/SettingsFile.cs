@@ -142,12 +142,18 @@ internal static partial class SettingsFile
                         continue;
                     }
 
-                    var moved = await MoveAsync(temporary, target, budget - clock.Elapsed).ConfigureAwait(false);
+                    var moved = await MoveAsync(temporary, target, path, current, budget - clock.Elapsed).ConfigureAwait(false);
 
-                    if (moved is not null)
+                    if (!moved.Done)
                     {
                         File.Delete(temporary);
-                        return new Wrote(false, $"'{target}' could not be replaced: {moved}");
+
+                        if (moved.Changed)
+                        {
+                            continue;
+                        }
+
+                        return new Wrote(false, $"'{target}' could not be replaced: {moved.Problem}");
                     }
                 }
                 finally
@@ -229,28 +235,56 @@ internal static partial class SettingsFile
         }
     }
 
-    /// <summary>Renames the temporary file over the file, again while another program holds it for a moment.</summary>
-    /// <returns>Why it could not be done, or null.</returns>
-    private static async Task<string?> MoveAsync(string temporary, string target, TimeSpan budget)
+    /// <summary>
+    /// Renames the temporary file over the file, again while another program holds it for a
+    /// moment. Before each try after the first the file is read again: a program that held it
+    /// may have saved into it in place, and a rename then would put back what the plan was
+    /// made from. A file that cannot be read is not known to be unchanged, and is not renamed
+    /// over until it can.
+    /// </summary>
+    /// <returns>Whether it was done, whether the file changed first, and why it could not be done.</returns>
+    private static async Task<Move> MoveAsync(string temporary, string target, string path, byte[]? current, TimeSpan budget)
     {
         var clock = Stopwatch.StartNew();
+        var unchanged = true;
+        string? problem = null;
 
         while (true)
         {
-            try
+            if (unchanged)
             {
-                File.Move(temporary, target, overwrite: true);
-                return null;
-            }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-            {
-                if (clock.Elapsed + Pause >= budget || clock.Elapsed >= LockWait)
+                try
                 {
-                    return failure.Message;
+                    File.Move(temporary, target, overwrite: true);
+                    return new Move(true, false, null);
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                {
+                    problem = failure.Message;
                 }
             }
 
+            if (clock.Elapsed + Pause >= budget || clock.Elapsed >= LockWait)
+            {
+                return new Move(false, false, problem);
+            }
+
             await Task.Delay(Pause).ConfigureAwait(false);
+
+            try
+            {
+                if (!Same(Read(path), current))
+                {
+                    return new Move(false, true, null);
+                }
+
+                unchanged = true;
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                problem = failure.Message;
+                unchanged = false;
+            }
         }
     }
 
@@ -271,6 +305,12 @@ internal static partial class SettingsFile
         left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;
+
+    /// <summary>How a rename ended.</summary>
+    /// <param name="Done">Whether the temporary file is in place.</param>
+    /// <param name="Changed">Whether the file changed while the rename waited, so the plan is to be made again.</param>
+    /// <param name="Problem">Why it could not be done, or null.</param>
+    private readonly record struct Move(bool Done, bool Changed, string? Problem);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
