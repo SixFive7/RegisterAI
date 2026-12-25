@@ -213,59 +213,6 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// At project scope the approval is written as at user scope: by default where the
-    /// entry says nothing, over another word with <c>approve</c>, and taken out with
-    /// <c>unset</c>. A word a person wrote into the project's file stays, across a rewrite
-    /// as well, unless the caller asked for the approval to go.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AtProjectScopeTheDefaultIsWrittenAsAtUserScope()
-    {
-        using var bench = Bench.Create("projectdefault");
-        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
-
-        var added = (await bench.RunAsync(register)).Results[0];
-        var again = (await bench.RunAsync(register)).Results[0];
-
-        await Assert.That(added.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(added.After.Codex)).IsEqualTo("approve - -");
-        await Assert.That(again.Action).IsEqualTo(Change.None);
-        await Assert.That(Values(again.After.Codex)).IsEqualTo("approve - -");
-        await Assert.That(bench.Runner.Verbs.Count(verb => verb is "app-server")).IsEqualTo(1);
-        await Assert.That(added.Advice.Concat(again.Advice).Select(item => item.Code)).DoesNotContain(NotSet);
-
-        var unset = (await bench.RunAsync(With(register, "--tool-approval", "unset"))).Results[0];
-
-        await Assert.That(unset.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(unset.After.Codex)).IsEqualTo("- - -");
-
-        // A word a person wrote into the project's file.
-        var home = Path.Combine(bench.Project, ".codex");
-        Bench.SetCodexKeys(home, ("default_tools_approval_mode", "prompt"));
-
-        var kept = (await bench.RunAsync(register)).Results[0];
-
-        await Assert.That(kept.Action).IsEqualTo(Change.None);
-        await Assert.That(Values(kept.After.Codex)).IsEqualTo("prompt - -");
-
-        var carried = (await bench.RunAsync(With(register, "--replace"))).Results[0];
-
-        await Assert.That(carried.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(carried.After.Codex)).IsEqualTo("prompt - -");
-        await Assert.That(carried.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-
-        var approved = (await bench.RunAsync(With(register, "--tool-approval", "approve"))).Results[0];
-
-        await Assert.That(Values(approved.After.Codex)).IsEqualTo("approve - -");
-
-        var wanted = (await bench.RunAsync(With(register, "--replace", "--tool-approval", "unset"))).Results[0];
-
-        await Assert.That(Values(wanted.After.Codex)).IsEqualTo("- - -");
-        await Assert.That(wanted.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-    }
-
-    /// <summary>
     /// <c>--tool-approval</c> is the option for every client. <c>approve</c> writes the
     /// approval, also over another word; <c>unset</c> takes an approval away, writes no
     /// default in its own run, and leaves every other word, which is somebody's choice to
@@ -343,35 +290,30 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// A register for Claude Code takes the option at both scopes and sets Claude Code's
-    /// approval with it, in the user's settings.json: approve writes the rule and unset takes
-    /// it out, with no error, no app-server, and no advice beyond the usual.
+    /// A register for Claude Code takes the option and sets Claude Code's approval with it,
+    /// in the user's settings.json: approve writes the rule and unset takes it out, with no
+    /// error, no app-server, and no advice beyond the usual.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task ForClaudeCodeTheGeneralOptionSetsTheApprovalAtBothScopes()
+    public async Task ForClaudeCodeTheGeneralOptionSetsTheApproval()
     {
         using var bench = Bench.Create("generalclaude");
 
-        foreach (var where in new[] { new[] { "--scope", "user" }, ["--scope", "project", "--project", bench.Project] })
+        foreach (var mode in new[] { "approve", "unset" })
         {
-            string[] usual = where[1] is "user" ? ["claude-restart-session"] : ["claude-restart-session", "claude-approve-project"];
+            bench.Runner.Calls.Clear();
 
-            foreach (var mode in new[] { "approve", "unset" })
-            {
-                bench.Runner.Calls.Clear();
+            var run = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root, "--replace", "--tool-approval", mode, "--", bench.Server);
+            var result = run.Results[0];
 
-                var run = await bench.RunAsync(["register", "--name", "demo", "--client", "claude-code", .. where, "--owned-root", bench.Root, "--replace", "--tool-approval", mode, "--", bench.Server]);
-                var result = run.Results[0];
-
-                await Assert.That(run.ExitCode).IsEqualTo(0);
-                await Assert.That(result.Action).IsEqualTo(mode is "approve" ? Change.Added : Change.Replaced);
-                await Assert.That(result.After.ToolApproval).IsEqualTo(mode is "approve" ? "approve" : "none");
-                await Assert.That((await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*", StringComparison.Ordinal)).IsEqualTo(mode is "approve");
-                await Assert.That(result.Error).IsNull();
-                await Assert.That(result.Advice.Select(item => item.Code)).IsEquivalentTo(usual);
-                await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
-            }
+            await Assert.That(run.ExitCode).IsEqualTo(0);
+            await Assert.That(result.Action).IsEqualTo(mode is "approve" ? Change.Added : Change.Replaced);
+            await Assert.That(result.After.ToolApproval).IsEqualTo(mode is "approve" ? "approve" : "none");
+            await Assert.That((await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*", StringComparison.Ordinal)).IsEqualTo(mode is "approve");
+            await Assert.That(result.Error).IsNull();
+            await Assert.That(result.Advice.Select(item => item.Code)).IsEquivalentTo(["claude-restart-session"]);
+            await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
         }
     }
 
@@ -413,7 +355,7 @@ internal sealed class CodexSettingsTests
     /// Every entry says in one word how its tools are approved: <c>approve</c>, another
     /// word as it stands, or <c>none</c> where the entry has none; and nothing where there
     /// is no entry, it is somebody else's, its settings could not be read, or this version
-    /// does not set the approval of that client or scope.
+    /// does not set the approval of that client.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -459,12 +401,6 @@ internal sealed class CodexSettingsTests
         Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
 
         await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.ToolApproval).IsNull();
-
-        // At project scope the approval is written and read as at user scope.
-        string[] project = ["--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
-
-        await Assert.That((await bench.RunAsync(["register", "--name", "demo", .. project])).Results[0].After.ToolApproval).IsEqualTo("approve");
-        await Assert.That((await bench.RunAsync(["status", "--name", "demo", .. project])).Results[0].Before.ToolApproval).IsEqualTo("approve");
     }
 
     /// <summary>
@@ -812,43 +748,6 @@ internal sealed class CodexSettingsTests
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
     }
 
-    /// <summary>
-    /// At project scope the settings are read and reported, and a rewrite keeps them, as at
-    /// user scope: written in place, or, where Codex does not take that, written back after
-    /// the remove and the add, each through an app-server that runs in a scratch home and
-    /// not in the project's .codex folder.
-    /// </summary>
-    /// <param name="mode">How the app-server answers.</param>
-    /// <param name="verbs">The calls of the rewrite.</param>
-    /// <returns>The test.</returns>
-    [Test]
-    [Arguments("", "list get app-server list get")]
-    [Arguments("no-batch-write", "list get app-server remove add list get app-server get")]
-    public async Task AtProjectScopeACarriedSettingIsWrittenBack(string mode, string verbs)
-    {
-        using var bench = Bench.Create("projectcarry");
-
-        bench.Variables[AppServerModel.ModeVariable] = mode;
-        var home = Path.Combine(bench.Project, ".codex");
-        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
-
-        _ = await bench.RunAsync(register);
-        Bench.SetCodexKeys(home, ("tool_timeout_sec", 700));
-
-        var status = (await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server)).Results[0];
-
-        await Assert.That(Values(status.Before.Codex)).IsEqualTo("approve - 700");
-
-        bench.Runner.Calls.Clear();
-        var replaced = (await bench.RunAsync(With(register, "--replace"))).Results[0];
-
-        await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
-        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve - 700");
-        await Assert.That(replaced.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-        await Assert.That(bench.Runner.Calls.Where(call => call.Arguments.Contains("app-server")).All(call => !call.Environment["CODEX_HOME"].StartsWith(home, StringComparison.OrdinalIgnoreCase))).IsTrue();
-    }
-
     /// <summary>A dry run predicts the settings and the action, and starts no app-server.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -1013,14 +912,12 @@ internal sealed class CodexSettingsTests
 
     /// <summary>
     /// The options take a word or a whole number of seconds, or unset, for a run that
-    /// includes Codex at --scope user, and nothing else.
+    /// includes Codex, and nothing else.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheCodexOptionsTakeAWordOrWholeSecondsForCodexAtUserScope()
+    public async Task TheCodexOptionsTakeAWordOrWholeSecondsForARunThatIncludesCodex()
     {
-        using var scratch = Scratch.Create("codexoptions");
-        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
         string[] codex = ["register", "--name", "demo", "--client", "codex", "--scope", "user"];
 
         static string? refusal(params string[] arguments) =>
@@ -1033,7 +930,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(refusal([.. codex, "--codex-tool-timeout", "1.5", "--", "x.exe"])!).Contains("is not a whole number of seconds from 1 to 86400, or unset.");
         await Assert.That(refusal(["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--codex-tool-timeout", "600", "--", "x.exe"])!)
             .Contains("--codex-tool-timeout sets a Codex setting, and --client names only Claude Code.");
-        await Assert.That(refusal(["register", "--name", "demo", "--client", "all", "--scope", "project", "--project", project, "--codex-tool-timeout", "600", "--", "x.exe"])!)
+        await Assert.That(refusal(["register", "--name", "demo", "--client", "all", "--codex-tool-timeout", "600", "--", "x.exe"])!)
             .IsEqualTo("accepted");
 
         var request = Bench.Parse([.. codex, "--codex-tool-approval", "unset", "--codex-startup-timeout", "86400", "--codex-tool-timeout", "1", "--", "x.exe"]);
@@ -1046,18 +943,16 @@ internal sealed class CodexSettingsTests
 
     /// <summary>
     /// <c>--tool-approval</c> takes <c>approve</c> or <c>unset</c>, by register, for any
-    /// client and either scope, so a caller can hand the same option to every call.
+    /// client, with --scope user or without it, so a caller can hand the same option to
+    /// every call.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheGeneralOptionTakesApproveOrUnsetForEveryClientAndScope()
+    public async Task TheGeneralOptionTakesApproveOrUnsetForEveryClient()
     {
-        using var scratch = Scratch.Create("generaloption");
-        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
-
         foreach (var client in new[] { "claude-code", "codex", "all" })
         {
-            foreach (var where in new[] { new[] { "--scope", "user" }, ["--scope", "project", "--project", project] })
+            foreach (var where in new[] { new[] { "--scope", "user" }, [] })
             {
                 string[] register = ["register", "--name", "demo", "--client", client, .. where];
 

@@ -43,30 +43,19 @@ internal static partial class Engine
             var talk = attempt.Talked!.Talk;
             var why = $"Codex's app-server did not take the entry's command, arguments and variables in place: {OneLine(attempt.Why!)}.";
             var written = await WriteAsync(before, change, manual).ConfigureAwait(false);
-            List<AdviceItem> advice = [.. written.Advice];
 
             if (written.Action is Change.Failed)
             {
-                AddLeft(advice, attempt.Talked);
-
-                return written with { Error = Redact(why + " " + written.Error), Advice = advice };
+                return written with { Error = Redact(why + " " + written.Error) };
             }
 
-            if (Dropped(talk, why) is { } dropped)
-            {
-                advice.Add(dropped);
-            }
-
-            AddLeft(advice, attempt.Talked);
-
-            return written with { Advice = advice };
+            return Dropped(talk, why) is { } dropped ? written with { Advice = [.. written.Advice, dropped] } : written;
         }
 
         /// <summary>
         /// Writes the caller's own Codex entry again in place, within what is left of the
-        /// budget, and reads it back. At project scope the app-server writes into a copy of
-        /// the project's config.toml, which is put back only when Codex said it took the
-        /// write. An app-server that stopped before it said so is judged by the entry as it
+        /// budget, and reads it back. An app-server that stopped before it said so is judged by
+        /// the entry as it
         /// reads back: written when it reads as asked and no longer as before, not written
         /// when it still reads as before and not as asked, and not known otherwise, which
         /// fails, because removing it and adding it again could undo what it took.
@@ -89,15 +78,10 @@ internal static partial class Engine
             }
 
             var entry = new CodexAppServer.Entry(request.Name, request.Command!, request.Arguments, request.Environment);
-            var talked = request.Scope is Scope.Project
-                ? await TalkInProjectAsync([], whateverIsLeft: false, entry).ConfigureAwait(false)
-                : await TalkAsync([], whateverIsLeft: false, entry: entry).ConfigureAwait(false);
+            var talked = await TalkAsync([], whateverIsLeft: false, entry: entry).ConfigureAwait(false);
             var talk = talked.Talk;
-
-            // At project scope a write Codex took reaches the project's file when the copy
-            // was put back, or when it left the copy as it was, which then already held it.
-            var reached = talk.Batch is { Written: true } && (request.Scope is not Scope.Project || talked.Put || talked.After is null);
-            var untold = request.Scope is not Scope.Project && talk.BatchSent && talk.Batch is null;
+            var reached = talk.Batch is { Written: true };
+            var untold = talk.BatchSent && talk.Batch is null;
 
             if (!reached && !untold)
             {
@@ -128,71 +112,39 @@ internal static partial class Engine
                                 ? $"No entry named '{request.Name}' reads back"
                                 : "The entry reads back neither as it was nor as asked";
 
-                    return new(FailedInPlace(before, after, manual, talked, $"{stopped} {reads}, so RegisterAI did not remove it and add it again. Run it again."));
+                    return new(FailedInPlace(before, after, manual, $"{stopped} {reads}, so RegisterAI did not remove it and add it again. Run it again."));
                 }
-            }
-            else if (unlike is not null && talked.Put)
-            {
-                // What was put into the project's file and does not read back as asked is
-                // taken out again.
-                var took = $"Codex's app-server took the entry's command, arguments and variables in place, but once that was put into '{_config}' {unlike}";
-                var back = await CodexProjectHome.PutOldBackAsync(_config, talked.New!, talked.Old!).ConfigureAwait(false);
-
-                return new(back.Written
-                    ? FailedInPlace(before, before, manual, talked, $"{took}, so RegisterAI put the file back as it was. Nothing was changed. Run it again.")
-                    : FailedInPlace(before, after, manual, talked, $"{took}, and RegisterAI could not put the file back as it was: {back.Problem}."));
             }
             else if (unlike is not null)
             {
-                return new(FailedInPlace(before, after, manual, talked, $"Codex's app-server took the entry's command, arguments and variables in place, but {unlike}."));
+                return new(FailedInPlace(before, after, manual, $"Codex's app-server took the entry's command, arguments and variables in place, but {unlike}."));
             }
 
             _inPlace = true;
             after = Approved(Holding(after, await ReadSettingsAsync(after).ConfigureAwait(false)));
 
-            List<AdviceItem> advice = [.. ChangeAdvice(Change.Replaced, after)];
-
-            AddLeft(advice, talked);
-
             return new(Result(before, Change.Replaced, after) with
             {
                 Said = Redact(string.Join('\n', _said)),
                 Manual = manual,
-                Advice = advice,
+                Advice = ChangeAdvice(Change.Replaced, after),
             });
         }
 
         /// <summary>Why a write in place that did not reach the file was not taken, as a clause.</summary>
-        private string NotTaken(Talked talked)
-        {
-            if (talked.Before is { } before)
-            {
-                return before;
-            }
-
-            return talked.Talk.Batch switch
-            {
-                { Written: false, Refusal: var refusal } => "Codex refused the write: " + refusal,
-                { Written: true } => "Codex took the write into a copy of the project's config.toml, and " + talked.After,
-                _ => Stopped(talked.Talk, talked.Outcome),
-            };
-        }
+        private string NotTaken(Talked talked) =>
+            talked.Talk.Batch is { Written: false, Refusal: var refusal }
+                ? "Codex refused the write: " + refusal
+                : Stopped(talked.Talk, talked.Outcome);
 
         /// <summary>A rewrite in place that failed, with what the conversation said.</summary>
-        private ClientResult FailedInPlace(EntryView before, EntryView after, string manual, Talked talked, string error)
-        {
-            List<AdviceItem> advice = [];
-
-            AddLeft(advice, talked);
-
-            return Result(before, Change.Failed, after) with
+        private ClientResult FailedInPlace(EntryView before, EntryView after, string manual, string error) =>
+            Result(before, Change.Failed, after) with
             {
                 Said = Redact(string.Join('\n', _said)),
                 Manual = manual,
-                Advice = advice,
                 Error = Redact(error),
             };
-        }
 
         /// <summary>
         /// What removing the entry and adding it again dropped: every key of the old table
@@ -258,15 +210,6 @@ internal static partial class Engine
             string.Equals(entry.Command, command, StringComparison.Ordinal)
             && entry.Arguments.SequenceEqual(arguments, StringComparer.Ordinal)
             && entry.EnvironmentNames.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(names.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
-
-        /// <summary>Adds the advice about a scratch home that could not be removed, which holds the values of the variables.</summary>
-        private static void AddLeft(List<AdviceItem> advice, Talked? talked)
-        {
-            if (talked?.Left is { } left)
-            {
-                advice.Add(left);
-            }
-        }
 
         /// <summary>Words on one line, without a full stop at the end.</summary>
         private static string OneLine(string text) =>

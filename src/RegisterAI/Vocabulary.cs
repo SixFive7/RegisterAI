@@ -97,14 +97,10 @@ internal static class Vocabulary
     public static IReadOnlyList<(string Code, string Meaning)> Advice { get; } =
     [
         ("claude-restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
-        ("claude-approve-project", "Claude Code asks each person once before it starts a project's server. An approval RegisterAI gives holds for the person it runs for, and only in the project folder."),
-        ("claude-settings-not-set", "Claude Code's approval of the server or of its tools does not read back as asked or written by default, or a settings file could not be read or written, or a rule or an answer a person wrote there wins over it. The entry itself is registered."),
-        ("claude-local-file-git", "RegisterAI made a project's .claude\\settings.local.json in a git work tree, where git offers that file for a commit until an ignore file names it."),
+        ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is registered."),
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
-        ("codex-trust-project", "Codex reads a project's own configuration only in a project that has been trusted."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("codex-settings-not-set", "A Codex setting that was asked for, carried over from the entry it replaced, or written by default does not read back as written, or the entry's settings could not be read, or the caller's own entry was removed and added again because the app-server did not take it in place, which drops the keys of its table this names. The entry itself is registered."),
-        ("codex-copy-left", "The scratch Codex home in which the app-server wrote a project's settings or entry into a copy of its config.toml could not be removed; it can hold the entry's command and the values of its variables."),
         ("path-missing", "The folder --path-folder names is not on the PATH a newly started program gets, or without it a bare command is found in no folder there."),
     ];
 

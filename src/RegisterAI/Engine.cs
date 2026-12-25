@@ -18,7 +18,7 @@ internal sealed record EntryView(State State, string? Command, IReadOnlyList<str
     /// How the entry's tools are approved, in one word for every client:
     /// <see cref="ApprovalWords.Approve"/>, another word the client has for it,
     /// <see cref="ApprovalWords.None"/> when the entry says nothing, or null when this
-    /// version does not set it for that client and scope or it is not known.
+    /// version does not set it for that client or it is not known.
     /// </summary>
     public string? ToolApproval { get; init; }
 }
@@ -40,12 +40,6 @@ internal sealed record ClientResult
 {
     /// <summary>The client.</summary>
     public required ClientId Client { get; init; }
-
-    /// <summary>The scope.</summary>
-    public required Scope Scope { get; init; }
-
-    /// <summary>The project folder, for project scope.</summary>
-    public string? Project { get; init; }
 
     /// <summary>The client executable used, or null when none was found.</summary>
     public string? ClientPath { get; init; }
@@ -108,9 +102,7 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// are approved, which register then approves. A setting that does not read back as
 /// written is reported with the <c>codex-settings-not-set</c> advice, never as a failed
 /// registration: a Codex too old for a key, or one whose app-server cannot write it,
-/// still gets its entry. At project scope the app-server runs in a scratch home holding
-/// a copy of the project's config.toml, which is put back, as <see cref="CodexProjectHome"/>
-/// describes.
+/// still gets its entry.
 /// </para>
 /// </remarks>
 internal static partial class Engine
@@ -235,12 +227,6 @@ internal static partial class Engine
     {
         private const string SettingsNotSet = "codex-settings-not-set";
         private const string ClaudeNotSet = "claude-settings-not-set";
-        private const string ApproveProject = "claude-approve-project";
-        private const string LocalSettingsGit = "claude-local-file-git";
-        private const string CopyLeft = "codex-copy-left";
-
-        /// <summary>How often a project's config.toml is copied and written: once more when it changed while the copy was written.</summary>
-        private const int CopyAttempts = 2;
 
         /// <summary>
         /// What a client command that writes needs left before it is started, 3 s, or half
@@ -257,9 +243,8 @@ internal static partial class Engine
         private readonly List<Ran> _ran = [];
         private readonly List<string> _said = [];
         private readonly string? _clientPath = ClientRules.Locate(client, request, machine);
-        private readonly string _config = ClientRules.ConfigFile(client, request.Scope, request.Project, machine);
+        private readonly string _config = ClientRules.ConfigFile(client, machine);
         private readonly string _settings = ClaudeSettings.UserFile(machine);
-        private readonly string? _local = client is ClientId.ClaudeCode && request.Scope is Scope.Project && request.Project is { } project ? ClaudeSettings.LocalFile(project) : null;
 
         /// <summary>What is left of the run's budget.</summary>
         private TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
@@ -290,7 +275,7 @@ internal static partial class Engine
                 change = Change.ClientNotFound;
             }
 
-            var manual = ClientRules.Manual(client, request.Scope, request, add: request.Verb is Verb.Register);
+            var manual = ClientRules.Manual(client, request, add: request.Verb is Verb.Register);
 
             if (change is not (Change.Added or Change.Replaced or Change.Removed))
             {
@@ -369,31 +354,8 @@ internal static partial class Engine
             // call names with whatever is left, as the add does.
             var whateverIsLeft = result.Action is Change.Replaced && AfterTheRemove(result.Before) is not null;
             List<CodexAppServer.Edit> edits = [.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key].Value))];
-            var talked = request.Scope is Scope.Project
-                ? await TalkInProjectAsync(edits, whateverIsLeft).ConfigureAwait(false)
-                : await TalkAsync(edits, whateverIsLeft).ConfigureAwait(false);
+            var talked = await TalkAsync(edits, whateverIsLeft).ConfigureAwait(false);
             var read = await GetSettingsAsync().ConfigureAwait(false);
-            string? stuck = null;
-
-            // What was put into the project's file and does not read back as asked is taken
-            // out again: a write Codex took that reads otherwise, or one that was not read.
-            if (talked.Put && talked.Talk.Answers.Any(answer => answer.Written && (read.Error is not null || !answer.Edit.Setting.Same(read[answer.Edit.Setting], target[answer.Edit.Setting.Key].Value))))
-            {
-                var back = await CodexProjectHome.PutOldBackAsync(_config, talked.New!, talked.Old!).ConfigureAwait(false);
-                var how = read.Error is { } unread ? "it could not be read back: " + unread.TrimEnd('.') : "'codex mcp get' did not show it back as asked";
-
-                if (back.Written)
-                {
-                    talked = talked with { After = $"once that was put back {how}, so RegisterAI put the project's file back as it was" };
-                    read = current;
-                }
-                else
-                {
-                    talked = talked with { After = $"once that was put back {how}, and the old file could not be put back: {back.Problem}" };
-                    stuck = $"RegisterAI put the app-server's writes into '{_config}', where they did not read back as asked, and could not put the file back as it was: {back.Problem}.";
-                }
-            }
-
             var missing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Error is not null || !setting.Same(read[setting], wish.Value)))
                 .Select(setting => new Missing(setting, target[setting.Key], Reads(read, setting), Why(setting, talked, read)))
@@ -402,17 +364,10 @@ internal static partial class Engine
             // A setting counts as updated only when it was written and reads back as asked.
             var updated = differing.Any(setting => missing.All(item => item.Setting != setting));
 
-            if (talked.Left is { } left)
-            {
-                notes.Add(left);
-            }
-
-            var settled = Settled(result, Holding(result.After, read), updated, missing, notes) with
+            return Settled(result, Holding(result.After, read), updated, missing, notes) with
             {
                 Said = Redact(string.Join('\n', _said)),
             };
-
-            return stuck is null ? settled : settled with { Action = Change.Failed, Error = Redact(stuck) };
         }
 
         /// <summary>
@@ -455,7 +410,7 @@ internal static partial class Engine
         /// The settings a rewrite of the caller's own Codex entry that removed it writes back
         /// after the add, which writes none of them: each that the old entry had and the call
         /// does not name, less an approval the call sets or takes away with
-        /// <c>--tool-approval</c>, at either scope. A rewrite in place removed nothing and
+        /// <c>--tool-approval</c>. A rewrite in place removed nothing and
         /// writes nothing back, and nothing is written back when the old entry's settings
         /// could not be read.
         /// </summary>
@@ -578,29 +533,24 @@ internal static partial class Engine
         };
 
         /// <summary>
-        /// The caller's own Claude Code entry with how its tools are approved: at user scope by
-        /// the rule in the user's settings.json, which holds it for every scope; at project
-        /// scope by that rule and by the person's answer about the server, because Claude Code
-        /// asks about a server of a project's .mcp.json before it starts it. A foreign entry's
-        /// approval is not the caller's to report, and unregister reports none.
+        /// The caller's own Claude Code entry with how its tools are approved, by the rule in
+        /// the user's settings.json. A foreign entry's approval is not the caller's to report,
+        /// and unregister reports none.
         /// </summary>
         private EntryView Approved(EntryView view) =>
             client is ClientId.ClaudeCode && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
-                ? view with { ToolApproval = ClaudeNow().Word.Word }
+                ? view with { ToolApproval = ClaudeNow().Word }
                 : view;
 
-        /// <summary>How Claude Code's files approve the caller's server now.</summary>
-        private ClaudeView ClaudeNow() =>
-            ClaudeSettings.View(_settings, ClaudeSettings.Load(_settings), _local, _local is null ? null : ClaudeSettings.Load(_local), request.Name);
+        /// <summary>How the user's settings.json approves the caller's server's tools now.</summary>
+        private ClaudeApproval ClaudeNow() =>
+            ClaudeSettings.View(_settings, ClaudeSettings.Load(_settings), request.Name);
 
         /// <summary>
         /// Makes Claude Code approve the tools of the caller's own server as asked: the rule
         /// <c>mcp__&lt;name&gt;__*</c> in the user's settings.json, added where the files say
         /// nothing about the server, over a word of its own with <c>--tool-approval approve</c>,
-        /// and taken out with <c>unset</c>. At project scope the person's answer yes about the
-        /// server goes into the project's settings.local.json beside it, as Claude Code's own
-        /// dialog writes it, for every option but <c>unset</c>, which cannot tell that answer
-        /// from one the person gave. Each file is edited as text and read back before it
+        /// and taken out with <c>unset</c>. The file is edited as text and read back before it
         /// counts. A running session picks the rule up on its next turn, so a kept entry whose
         /// rule was written is updated and needs no restart.
         /// </summary>
@@ -614,43 +564,37 @@ internal static partial class Engine
             // Without the option, a word the files have, the server's or its tools', stays.
             var byDefault = request.ToolApproval is not (ApprovalWords.Approve or ApprovalWords.Unset);
             var before = ClaudeNow();
-            var quiet = byDefault && before.Word.Word is not ApprovalWords.None;
+            var quiet = byDefault && before.Word is not ApprovalWords.None;
 
             // A rule Claude Code reads as another server's as well is neither written nor taken out.
             var another = ClaudeSettings.ReadAsAnother(request.Name);
             var rule = quiet || another is not null ? null : ClaudeSettings.Register(request.ToolApproval, _settings, request.Name);
-            var answer = quiet || _local is null || request.ToolApproval is ApprovalWords.Unset ? null : ClaudeSettings.ApproveServer(_local, request.Name);
-            var hadLocal = _local is not null && ClaudeSettings.Load(_local) is { Bytes: not null } or { Problem: not null };
-            ClaudeView read;
+            ClaudeApproval read;
             bool written;
-            var ruleWritten = false;
             string? failed;
 
             if (request.DryRun)
             {
                 var user = Predicted(rule, ClaudeSettings.Load(_settings));
-                var local = _local is null ? null : Predicted(UserAnswers(user.After) ? null : answer, ClaudeSettings.Load(_local));
 
-                read = ClaudeSettings.View(_settings, user.After, _local, local?.After, request.Name);
-                written = user.Written || local is { Written: true };
-                failed = user.Failed ?? local?.Failed;
+                read = ClaudeSettings.View(_settings, user.After, request.Name);
+                written = user.Written;
+                failed = user.Failed;
             }
             else
             {
-                var user = rule is null ? new Wrote(false, null) : await WriteSettingsAsync(_settings, rule, locked: true).ConfigureAwait(false);
-                var local = answer is null || UserAnswers(ClaudeSettings.Load(_settings)) ? new Wrote(false, null) : await WriteSettingsAsync(_local!, answer, locked: false).ConfigureAwait(false);
+                var user = rule is null ? new Wrote(false, null) : await WriteSettingsAsync(_settings, rule).ConfigureAwait(false);
 
                 read = ClaudeNow();
-                written = user.Written || local.Written;
-                ruleWritten = user.Written;
-                failed = user.Problem ?? local.Problem;
+                written = user.Written;
+                failed = user.Problem;
             }
 
             var taken = request.ToolApproval switch
             {
-                ApprovalWords.Approve => read.Word.Word is ApprovalWords.Approve,
-                ApprovalWords.Unset => read.Word.Word is not (null or ApprovalWords.Approve),
-                _ => read.Word.Word is not (null or ApprovalWords.None),
+                ApprovalWords.Approve => read.Word is ApprovalWords.Approve,
+                ApprovalWords.Unset => read.Word is not (null or ApprovalWords.Approve),
+                _ => read.Word is not (null or ApprovalWords.None),
             };
             var advice = new List<AdviceItem>(result.Advice);
 
@@ -663,39 +607,17 @@ internal static partial class Engine
 
             if (failed is not null || (!taken && (another is null || quiet)))
             {
-                advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed, ruleWritten), null));
-            }
-
-            if (_local is not null)
-            {
-                var made = !hadLocal && written && (request.DryRun ? read.LocalServer?.Word is ApprovalWords.Approve : File.Exists(_local));
-
-                if (made && machine.GitWorkTree(request.Project!) is { } tree)
-                {
-                    advice.Add(new(LocalSettingsGit, $"RegisterAI made '{_local}' in the git work tree '{tree}', where git offers that file for a commit until an ignore file names it. Claude Code adds **/.claude/settings.local.json to git's global excludes when it writes such a file itself, and it did not write this one. Name the file in .gitignore or in the global excludes: committed, it approves the server for everyone who clones the repository and trusts the folder.", null));
-                }
-
-                if (read.LocalServer?.Word is ApprovalWords.Approve || read.UserServer?.Word is ApprovalWords.Approve)
-                {
-                    advice = [.. advice.Select(item => item.Code is ApproveProject ? item with { Text = $"Claude Code asks each person once before it starts a server of a project's .mcp.json. That approval is given for you in '{request.Project}', and Claude Code applies it once you trust that folder. It still asks in every other copy of the project, and in a session that starts in a folder below that one, because it reads the approval from the folder a session starts in." } : item)];
-                }
+                advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed, written && !request.DryRun), null));
             }
 
             // What was written counts, also beside a rule that wins over it: the advice says so.
             return result with
             {
                 Action = result.Action is Change.None && written ? Change.Updated : result.Action,
-                After = result.After with { ToolApproval = read.Word.Word },
+                After = result.After with { ToolApproval = read.Word },
                 Advice = advice,
             };
         }
-
-        /// <summary>
-        /// Whether the user's own file answers about a project's server already, for it or
-        /// against it, or cannot be read; the project's local file is then left as it is.
-        /// </summary>
-        private bool UserAnswers(Loaded user) =>
-            user.Problem is not null || ClaudeSettings.ServerOf(user.Bytes, _settings, request.Name).Word is not ApprovalWords.None;
 
         /// <summary>What a plan would make of a file in a dry run, without writing it.</summary>
         private static Prediction Predicted(Func<byte[]?, Planned>? plan, Loaded loaded)
@@ -718,32 +640,31 @@ internal static partial class Engine
         }
 
         /// <summary>
-        /// Writes one of Claude Code's settings files with the time that is left: the one
-        /// place every settings write of a run goes through. It is started only with what a
+        /// Writes the user's settings.json with the time that is left: the one place every
+        /// settings write of a run goes through. It is started only with what a
         /// client command that writes needs, because a write cut off half way leaves Claude
         /// Code's lock folder behind as well; too late, it is not started, and the reason is
         /// the problem an advice names. After the entry was removed it is started with
         /// whatever is left, also with nothing: a later status reads the entry absent, so no
         /// later call would take the approval out.
         /// </summary>
-        private async Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool locked, bool afterRemove = false)
+        private async Task<Wrote> WriteSettingsAsync(string file, Func<byte[]?, Planned> plan, bool afterRemove = false)
         {
             var left = Left;
             var needed = Needed(1);
 
             return left < needed && !afterRemove
                 ? new Wrote(false, TooLate($"writing '{file}'", needed, left))
-                : await SettingsFile.WriteAsync(file, plan, left, locked).ConfigureAwait(false);
+                : await SettingsFile.WriteAsync(file, plan, left).ConfigureAwait(false);
         }
 
         /// <summary>
         /// Takes out what register wrote once the entry is gone, so that no later server of
-        /// that name is approved in advance: at project scope the person's answer yes about
-        /// the server in the project's settings.local.json, and the rule in the user's
-        /// settings.json. The rule stays while Claude Code's user file still holds an entry of
+        /// that name is approved in advance: the rule in the user's settings.json. The rule
+        /// stays while Claude Code's user file still holds an entry of
         /// that name, at user scope or at local scope in a project, because that entry uses
         /// it; a project's .mcp.json elsewhere cannot be seen from here. A rule a person wrote
-        /// in another form, and a person's answer no, are not register's, and stay.
+        /// in another form is not register's, and stays.
         /// </summary>
         private async Task<ClientResult> ForgetClaudeAsync(ClientResult result)
         {
@@ -755,24 +676,14 @@ internal static partial class Engine
             var advice = new List<AdviceItem>(result.Advice);
             var removed = result.Action is Change.Removed;
 
-            if (_local is not null && !request.DryRun)
-            {
-                var local = await WriteSettingsAsync(_local, ClaudeSettings.ForgetServer(_local, request.Name), locked: false, afterRemove: removed).ConfigureAwait(false);
-
-                if (local.Problem is { } problem && !local.Written)
-                {
-                    advice.Add(new(ClaudeNotSet, $"The approval of the server named '{request.Name}' could not be taken out of '{_local}': {problem}. Claude Code starts a server of that name from the project's .mcp.json without asking until it goes.", null));
-                }
-            }
-
             // RegisterAI writes no rule for a name Claude Code reads as another server's as
             // well, and a rule of that form may be that server's: it stays.
             if (ClaudeSettings.ReadAsAnother(request.Name) is not null)
             {
-                return result with { Advice = advice };
+                return result;
             }
 
-            var user = ClientRules.ConfigFile(ClientId.ClaudeCode, Scope.User, null, machine);
+            var user = _config;
             var used = Entries.ClaudeHoldsAnywhere(user, request.Name);
             var rule = ClaudeSettings.Rule(request.Name);
 
@@ -782,7 +693,7 @@ internal static partial class Engine
             }
             else if (used is false && !request.DryRun)
             {
-                var wrote = await WriteSettingsAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), locked: true, afterRemove: removed).ConfigureAwait(false);
+                var wrote = await WriteSettingsAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), afterRemove: removed).ConfigureAwait(false);
 
                 if (wrote.Problem is { } problem && !wrote.Written)
                 {
@@ -800,38 +711,30 @@ internal static partial class Engine
         private sealed record Prediction(Loaded After, bool Written, string? Failed);
 
         /// <summary>Why Claude Code's approval does not read as asked, as a sentence.</summary>
-        /// <param name="read">How the files approve the server now.</param>
+        /// <param name="read">How the user's settings.json approves the server's tools now.</param>
         /// <param name="failed">Why a write failed, or null.</param>
         /// <param name="ruleWritten">Whether the rule was written into the user's settings.json in this run.</param>
-        private string ClaudeNotTaken(ClaudeView read, string? failed, bool ruleWritten)
+        private string ClaudeNotTaken(ClaudeApproval read, string? failed, bool ruleWritten)
         {
             if (failed is not null)
             {
                 return $"Claude Code's approval of this server's tools was not written: {failed}. The entry is registered as it reads.";
             }
 
-            if (read.Word.Problem is { } unread)
+            if (read.Problem is { } unread)
             {
                 return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The entry is registered as it reads.";
             }
 
-            if (read.LocalServer?.Word is ClaudeSettings.Deny || read.UserServer?.Word is ClaudeSettings.Deny)
-            {
-                var where = read.LocalServer?.Word is ClaudeSettings.Deny ? _local : _settings;
-
-                return $"'{where}' names this server in disabledMcpjsonServers, which is what the answer no in Claude Code's dialog writes, so Claude Code does not start it from the project's .mcp.json. That answer is a person's, and RegisterAI leaves it.";
-            }
-
             var wrote = $"RegisterAI wrote the rule {ClaudeSettings.Rule(request.Name)} into '{_settings}'";
 
-            return read.Tools.Word switch
+            return read.Word switch
             {
                 ClaudeSettings.Deny when ruleWritten => $"{wrote}, and a deny rule there that covers this server wins over it, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
                 ClaudeSettings.Ask when ruleWritten => $"{wrote}, and an ask rule there that covers other servers as well covers this one and wins over it, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, {"mcp__" + request.Name} and {ClaudeSettings.Rule(request.Name)}.",
                 ClaudeSettings.Deny => $"A deny rule in '{_settings}' covers this server, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
                 ClaudeSettings.Ask => $"An ask rule in '{_settings}' that covers other servers as well covers this one, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, {"mcp__" + request.Name} and {ClaudeSettings.Rule(request.Name)}.",
-                ApprovalWords.Approve when read.Word.Word is ApprovalWords.Approve => $"'{_settings}' still approves this server's tools: the rule did not go.",
-                ApprovalWords.Approve => $"Claude Code's approval of this server for this person does not read back in '{_local}'.",
+                ApprovalWords.Approve => $"'{_settings}' still approves this server's tools: the rule did not go.",
                 _ => $"'{_settings}' does not approve this server's tools: the rule {ClaudeSettings.Rule(request.Name)} does not read back.",
             };
         }
@@ -860,11 +763,6 @@ internal static partial class Engine
         /// <summary>Why one setting does not read as it was written.</summary>
         private string Why(CodexSetting setting, Talked talked, CodexSettings read)
         {
-            if (talked.Before is { } before)
-            {
-                return before;
-            }
-
             var answers = talked.Talk.Answers.Where(answer => answer.Edit.Setting == setting).ToList();
 
             if (answers.FirstOrDefault(answer => !answer.Written) is { } refused)
@@ -875,11 +773,6 @@ internal static partial class Engine
             if (!answers.Any(answer => answer.Edit.KeyPath.EndsWith("." + setting.Key, StringComparison.Ordinal)))
             {
                 return Stopped(talked.Talk, talked.Outcome);
-            }
-
-            if (talked.After is { } after)
-            {
-                return "Codex took the write into a copy of the project's config.toml, and " + after;
             }
 
             if (read.Error is { } unread)
@@ -933,24 +826,17 @@ internal static partial class Engine
         /// Writes settings through one conversation with <c>codex app-server</c>, within what
         /// is left of the budget: with what a write needs left, or, when it writes settings
         /// after a rewrite removed the entry, with whatever is left. It runs in the user's
-        /// Codex home, or with <paramref name="home"/> in that home, where it is started and
-        /// which it takes for its own. With <paramref name="entry"/> it writes the entry again
-        /// in place first.
+        /// Codex home, started in the profile folder as every other Codex call is. With
+        /// <paramref name="entry"/> it writes the entry again in place first.
         /// </summary>
-        private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, string? home = null, CodexAppServer.Entry? entry = null)
+        private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, CodexAppServer.Entry? entry = null)
         {
             var talk = new CodexAppServer(edits, entry);
             var remaining = Left;
             var needed = Needed(1);
             RunOutcome outcome;
 
-            var start = CodexProjectHome.AppServerStart(request.Scope, request.Project, home, machine);
-
-            if (start is null)
-            {
-                outcome = RunOutcome.NotStarted("RegisterAI starts it at project scope only in a scratch home");
-            }
-            else if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
+            if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
             {
                 outcome = RunOutcome.NotStarted(whateverIsLeft ? Spent() : TooLate(entry is null ? "writing the settings" : "writing the entry again", needed, remaining));
             }
@@ -961,8 +847,8 @@ internal static partial class Engine
                     outcome = await machine.Converser.ConverseAsync(
                         _clientPath!,
                         CodexAppServer.Arguments,
-                        start.Value.Directory,
-                        start.Value.Environment,
+                        machine.Profile,
+                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
                         remaining,
                         talk.TalkAsync).ConfigureAwait(false);
                 }
@@ -981,96 +867,6 @@ internal static partial class Engine
             }
 
             return new Talked(talk, outcome);
-        }
-
-        /// <summary>
-        /// Writes settings into a Codex project's config.toml. Codex's app-server writes only
-        /// the configuration of the home it runs in and leaves files of its own there, so it
-        /// runs in a scratch home in the temporary folder, holding the lines of the entry's
-        /// own tables from the project's file and nothing else; what it wrote there is put
-        /// back in their place in one step, only while that file is still what was read, and
-        /// the scratch home is removed after the conversation. A project file that changed
-        /// meanwhile is read and written again once, and one that changed again is left to
-        /// whoever changed it. An entry whose tables cannot be told apart from the rest of
-        /// the file gets no app-server.
-        /// </summary>
-        /// <remarks>
-        /// The app-server is started in the scratch home, where every other Codex call runs
-        /// in the profile folder: it looks for a <c>.codex</c> folder of a project's own in
-        /// the folder it starts in, and inside a git work tree in each folder up to the
-        /// tree's root, measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, and the profile
-        /// folder's is the person's own Codex home by default. The scratch home holds none,
-        /// and the temporary folder it is made in is outside a work tree as a rule.
-        /// </remarks>
-        private async Task<Talked> TalkInProjectAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, CodexAppServer.Entry? entry = null)
-        {
-            var left = new List<string>();
-            var talked = new Talked(new CodexAppServer(edits, entry), RunOutcome.NotStarted(null));
-
-            for (var attempt = 0; attempt < CopyAttempts; attempt++)
-            {
-                byte[]? copied;
-                string? failure;
-
-                try
-                {
-                    copied = SettingsFile.Read(_config);
-                    failure = copied is null ? $"'{_config}' was not there to copy" : null;
-                }
-                catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
-                {
-                    copied = null;
-                    failure = $"'{_config}' could not be read to copy it: {problem.Message}";
-                }
-
-                TableRange? range = null;
-
-                if (copied is not null && (range = CodexProjectTable.Find(copied, request.Name, out var refusal)) is null)
-                {
-                    return talked with { Before = $"RegisterAI started no app-server, because the entry's tables in '{_config}' cannot be told apart from the rest of the file: {refusal}" };
-                }
-
-                var home = range is { } tables ? CodexProjectHome.Make(machine.Temp, copied![tables.Start..tables.End], out failure) : null;
-
-                if (home is null)
-                {
-                    return talked with { Before = "no scratch Codex home could be made for the app-server to write it in: " + failure };
-                }
-
-                PutBack putBack = default;
-
-                try
-                {
-                    talked = await TalkAsync(edits, whateverIsLeft, home, entry).ConfigureAwait(false);
-
-                    if (talked.Talk.WroteAnything)
-                    {
-                        putBack = await CodexProjectHome.PutBackAsync(_config, copied!, range!.Value, request.Name, home, Left).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    if (CodexProjectHome.Remove(home) is { Count: > 0 } entries)
-                    {
-                        var copy = File.Exists(Path.Combine(home, CodexProjectHome.ConfigName))
-                            ? "The copy is still in it, with the entry's command and the values of its variables."
-                            : "The copy itself is gone from it.";
-
-                        left.Add($"'{home}' keeps {string.Join(", ", entries)}. {copy}");
-                    }
-                }
-
-                talked = talked with { After = putBack.Problem, Put = putBack.Written, Old = putBack.Written ? copied : null, New = putBack.Spliced };
-
-                if (!putBack.Moved)
-                {
-                    break;
-                }
-            }
-
-            return left.Count is 0
-                ? talked
-                : talked with { Left = new(CopyLeft, $"RegisterAI could not remove the scratch Codex home in which the app-server wrote into a copy of '{_config}': {string.Join(' ', left)} Remove what is left once nothing holds it.", null) };
         }
 
         /// <summary>
@@ -1121,7 +917,7 @@ internal static partial class Engine
                     _ => "removing the entry and writing it again",
                 };
 
-                _ran.Add(new Ran(Argv(change is Change.Added ? ClientRules.AddArguments(client, request.Scope, request) : ClientRules.RemoveArguments(client, request.Scope, request.Name)), null, false));
+                _ran.Add(new Ran(Argv(change is Change.Added ? ClientRules.AddArguments(client, request) : ClientRules.RemoveArguments(client, request.Name)), null, false));
 
                 // After a write that failed the settings are not known, and with them how the
                 // tools are approved, as after a write that was started and failed.
@@ -1132,27 +928,16 @@ internal static partial class Engine
                 };
             }
 
-            var home = request.Scope is Scope.Project && client is ClientId.Codex ? ClientRules.ProjectHome(request.Project!) : null;
-            var createdHome = false;
-
-            // Codex refuses a home that does not exist, and making a folder in somebody's
-            // project is a change, so it is made only for a write that needs it.
-            if (home is not null && change is not Change.Removed && !Directory.Exists(home))
-            {
-                _ = Directory.CreateDirectory(home);
-                createdHome = true;
-            }
-
             RunOutcome? last = null;
 
             if (change is Change.Replaced or Change.Removed)
             {
-                last = await RunAsync(ClientRules.RemoveArguments(client, request.Scope, request.Name), write: true).ConfigureAwait(false);
+                last = await RunAsync(ClientRules.RemoveArguments(client, request.Name), write: true).ConfigureAwait(false);
             }
 
             if (change is Change.Added or Change.Replaced)
             {
-                last = await RunAsync(ClientRules.AddArguments(client, request.Scope, request), write: true).ConfigureAwait(false);
+                last = await RunAsync(ClientRules.AddArguments(client, request), write: true).ConfigureAwait(false);
             }
 
             var (reading, unknown) = await ReadAsync().ConfigureAwait(false);
@@ -1162,10 +947,6 @@ internal static partial class Engine
             if (error is null)
             {
                 after = Approved(Holding(after, await ReadSettingsAsync(after).ConfigureAwait(false)));
-            }
-            else if (createdHome)
-            {
-                RemoveIfEmpty(home!);
             }
 
             return Result(before, error is null ? change : Change.Failed, after) with
@@ -1227,13 +1008,6 @@ internal static partial class Engine
                 return (Reading.Nothing, true);
             }
 
-            // A project with no Codex home holds no entry, and Codex refuses to be asked
-            // about a home that does not exist.
-            if (request.Scope is Scope.Project && !Directory.Exists(ClientRules.ProjectHome(request.Project!)))
-            {
-                return (Reading.Nothing, false);
-            }
-
             var listed = await RunAsync(ClientRules.ListArguments(), write: false).ConfigureAwait(false);
 
             return listed.Succeeded
@@ -1273,8 +1047,8 @@ internal static partial class Engine
                     outcome = await machine.Runner.RunAsync(
                         _clientPath!,
                         arguments,
-                        ClientRules.WorkingDirectory(client, request.Scope, request.Project, machine),
-                        ClientRules.Environment(client, request.Scope, request.Project),
+                        machine.Profile,
+                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
                         remaining).ConfigureAwait(false);
                 }
                 catch (Exception failure) when (failure is IOException or InvalidOperationException or UnauthorizedAccessException)
@@ -1288,11 +1062,6 @@ internal static partial class Engine
             if (write && outcome.Output.Length > 0)
             {
                 _said.Add(outcome.Output);
-            }
-
-            if (client is ClientId.Codex && request.Scope is Scope.Project)
-            {
-                RemoveResidue(ClientRules.ProjectHome(request.Project!));
             }
 
             return outcome;
@@ -1342,8 +1111,6 @@ internal static partial class Engine
         private ClientResult Result(EntryView before, Change change, EntryView after) => new()
         {
             Client = client,
-            Scope = request.Scope,
-            Project = request.Project,
             ClientPath = _clientPath,
             Config = _config,
             Before = before,
@@ -1365,20 +1132,10 @@ internal static partial class Engine
             if (client is ClientId.ClaudeCode)
             {
                 advice.Add(new("claude-restart-session", "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.", null));
-
-                if (written && request.Scope is Scope.Project)
-                {
-                    advice.Add(new("claude-approve-project", "Claude Code asks each person to approve this server the first time a session opens in that folder.", null));
-                }
             }
             else
             {
                 advice.Add(new("codex-new-thread", "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.", null));
-
-                if (written && request.Scope is Scope.Project)
-                {
-                    advice.Add(new("codex-trust-project", "Codex reads a project's own configuration only in a project it trusts, so this entry does nothing until Codex trusts that folder.", null));
-                }
             }
 
             if (written)
@@ -1441,23 +1198,6 @@ internal static partial class Engine
 
         private static string Clip(string text) => text.Length <= 300 ? text : text[..300] + " (cut)";
 
-        /// <summary>
-        /// Removes the empty folders a Codex run leaves in a project's home, innermost
-        /// first and only while empty, and never above the home: <c>tmp\arg0</c>, which
-        /// codex-cli 0.159 left, and <c>tmp\arg0-windows</c>, which 0.178 leaves instead,
-        /// measured 2026-12-15.
-        /// </summary>
-        private static void RemoveResidue(string home)
-        {
-            foreach (var folder in new[] { Path.Combine(home, "tmp", "arg0"), Path.Combine(home, "tmp", "arg0-windows"), Path.Combine(home, "tmp") })
-            {
-                if (!RemoveIfEmpty(folder))
-                {
-                    return;
-                }
-            }
-        }
-
         /// <summary>What a setting has to read.</summary>
         /// <param name="Value">The value, or null for not set.</param>
         /// <param name="ByDefault">Whether RegisterAI wants it on its own, and neither the call nor the old entry named it.</param>
@@ -1473,30 +1213,6 @@ internal static partial class Engine
         /// <summary>How a conversation with <c>codex app-server</c> went.</summary>
         /// <param name="Talk">What was asked and answered.</param>
         /// <param name="Outcome">How the process ended.</param>
-        /// <param name="Before">At project scope, why no conversation could be held in a scratch home; else null.</param>
-        /// <param name="After">At project scope, why what the app-server wrote into the copy did not reach the project's file; else null.</param>
-        /// <param name="Left">The advice about a scratch home that could not be removed, or null.</param>
-        /// <param name="Put">At project scope, whether what the app-server wrote into the copy was put back into the project's file.</param>
-        /// <param name="Old">At project scope, what the project's file held before that, when it was put back; else null.</param>
-        /// <param name="New">What the project's file was made then; else null.</param>
-        private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome, string? Before = null, string? After = null, AdviceItem? Left = null, bool Put = false, byte[]? Old = null, byte[]? New = null);
-
-        private static bool RemoveIfEmpty(string folder)
-        {
-            try
-            {
-                if (Directory.Exists(folder))
-                {
-                    Directory.Delete(folder);
-                }
-
-                return true;
-            }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-            {
-                // Not empty, or not this tool's to remove: left as it is.
-                return false;
-            }
-        }
+        private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome);
     }
 }

@@ -15,11 +15,10 @@ Windows 11 x64.
 
 | Fact | Test |
 |---|---|
-| `mcp add <name> --scope user --env K=V -- <command> <args>` exits 0 and stores the command, the arguments and the variable exactly as given | `TheRealClientsRegisterReadBackAndRemove(user)` |
-| The same with `--scope project`, run in the project folder, writes `<project>\.mcp.json` | `TheRealClientsRegisterReadBackAndRemove(project)` |
+| `mcp add <name> --scope user --env K=V -- <command> <args>` exits 0 and stores the command, the arguments and the variable exactly as given | `TheRealClientsRegisterReadBackAndRemove` |
 | A duplicate add exits 1 with `already exists in user config` | `TheRealClientsSpeakTheDialectTheFakeModels` |
-| Removing nothing exits 1 with `No MCP server named "<name>" in user scope`, and at project scope with `... in .mcp.json` | `TheRealClientsSpeakTheDialectTheFakeModels` |
-| `${LOCALAPPDATA}` in a command is stored as written at both scopes | `AVariableIsStoredVerbatimAtBothScopes` |
+| Removing nothing exits 1 with `No MCP server named "<name>" in user scope` | `TheRealClientsSpeakTheDialectTheFakeModels` |
+| `${LOCALAPPDATA}` in a command is stored as written | `AVariableIsStoredVerbatim` |
 | A path with a non-ASCII letter is stored and read back unchanged | `ANonAsciiPathSurvivesTheRealClients` |
 | With `.config.json` in its configuration folder, user entries go there and not into `.claude.json` | `ClaudeCodeKeepsItsUserEntriesInConfigJsonWhenThatFileExists` |
 
@@ -33,9 +32,7 @@ back, so a client that changes its words changes only what `said` shows.
 | `mcp add <name> --env K=V -- <command> <args>` exits 0, and an add over an existing name replaces the entry | `TheRealClientsSpeakTheDialectTheFakeModels` |
 | Removing nothing exits 0 | `TheRealClientsSpeakTheDialectTheFakeModels` |
 | `mcp list --json` prints an array of objects with `name` and a `transport` holding `type`, `command`, `args` and `env`; `env` is an object of names and values, or null | `TheRealClientsSpeakTheDialectTheFakeModels` |
-| With `CODEX_HOME` set to `<project>\.codex`, add, list and remove act on that folder's `config.toml` | `TheRealClientsRegisterReadBackAndRemove(project)` |
-| A run leaves empty `tmp\arg0` folders in its home; RegisterAI removes them from a project, and only while they are empty | `TheRealClientsRegisterReadBackAndRemove(project)` |
-| `${LOCALAPPDATA}` in a command is stored as written | `AVariableIsStoredVerbatimAtBothScopes` |
+| `${LOCALAPPDATA}` in a command is stored as written | `AVariableIsStoredVerbatim` |
 
 `mcp list --json` prints environment values. RegisterAI keeps only the names.
 
@@ -58,8 +55,8 @@ Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, on Windows 11 x64.
 | `mcp get <name>` prints `startup_timeout_sec`, `tool_timeout_sec` and `default_tools_approval_mode` after the entry's `env` line, each only when it is set, so an argument holding a line break comes before them and RegisterAI reads each key only below that line | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
 | With `-c mcp_servers.<name>.enabled=true`, `mcp get` of a name with no entry exits 1 with `invalid transport`; without it, with `No MCP server named` | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
 | `mcp add` over an existing name writes the entry without its settings | `TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem` |
-| The published executable sets, changes, keeps across a rewrite and clears the settings, and starts no app-server when they read as asked. At project scope, since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, it approves the tools and writes a setting through a scratch home, keeps a person's comment and key in the project's file, and leaves only `config.toml` in the project's `.codex` folder and no scratch home in the temporary folder | `ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex` |
-| Since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, the published executable writes the caller's own entry again in place, at user scope and at project scope: a person's comment, `enabled = false`, `disabled_tools` and a rule for one tool stay in the file, the arguments and the variables are as asked, a variable of the old entry is gone, and nothing is left in the project's `.codex` folder but `config.toml` | `ThePublishedRegisterRewritesTheRealCodexEntryInPlace` |
+| The published executable sets, changes, keeps across a rewrite and clears the settings, and starts no app-server when they read as asked | `ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex` |
+| Since 2026-12-21 at codex-cli 0.179.0-alpha.5.1, the published executable writes the caller's own entry again in place: a person's comment, `enabled = false`, `disabled_tools` and a rule for one tool stay in the file, the arguments and the variables are as asked, and a variable of the old entry is gone | `ThePublishedRegisterRewritesTheRealCodexEntryInPlace` |
 
 These are not held by a test:
 
@@ -88,25 +85,15 @@ These are not held by a test:
   `disabled_tools` and the approval mode and no rule for one tool, and `mcp get --json`
   printed `disabled_tools` and neither of the other two. `mcp add` over the name left a
   table holding only `command`.
-- Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes, for the settings
-  at project scope:
-  - A user configuration holding only `[mcp_servers.demo]` with
-    `default_tools_approval_mode`, the entry's command being in the project's file, made
-    `mcp list`, `mcp get` and `exec` fail in a folder outside the project with
-    `invalid transport in mcp_servers.demo`, exit 1. So the approval of a project's server
-    cannot go into the user's file.
-  - A write whose `filePath` names any file but the home's own `config.toml` was refused
-    with `configLayerReadonly`, `Only writes to the user config are allowed`.
-  - Started with `CODEX_HOME` set to a scratch home holding a copy of a project's
-    `config.toml`, the app-server wrote the settings into the copy and kept its comments
-    and every other key, and the copy put back read as written in the trusted project.
+- Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes, for the
+  app-server's writes:
   - In a fresh home the app-server left 73 or 74 files, about 1 MB, in a tree four
     folders deep: the `goals_1`, `logs_2`, `memories_1`, `queue_1` and `state_5`
     databases with their `-shm` and `-wal` files, `installation_id`, a log under
     `.sandbox` and the system skills under `skills\.system`. A conversation in a fresh home
     took 0.69, 0.41, 0.40, 0.44 and 0.38 s with the executable warm, and 9.74 s at the
     executable's first start.
-  - With two servers and a `notify` program in the copy, each a `cmd.exe` line that
+  - With two servers and a `notify` program in the home, each a `cmd.exe` line that
     writes a file when it runs, the app-server started none of them while it wrote two
     settings, nor in the 5 s after it exited; the same line run directly wrote its file.
   - In a home whose `config.toml` is not valid TOML, every write was answered with error
@@ -118,10 +105,9 @@ These are not held by a test:
     `config.toml` and the system's file and no layer of that folder, and the write went
     into the home's file. Inside a git work tree it looked at every `.codex` folder from
     the folder it started in up to the tree's root; outside one, at that folder's own
-    only, with a `.codex` three folders up left alone. In the profile folder, that
-    `.codex` folder is the person's own Codex home by default, so RegisterAI starts this
-    app-server in the scratch home, which holds none and lies in the temporary folder,
-    outside a work tree as a rule.
+    only, with a `.codex` three folders up left alone. In the profile folder, where
+    RegisterAI starts every client, that `.codex` folder is the person's own Codex home by
+    default.
 - Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes, for a rewrite of
   an entry in place:
   - A `config/batchWrite` that replaced `command`, `args` and `env` of an entry holding
@@ -141,8 +127,6 @@ These are not held by a test:
   - Read in the app-server's protocol, not run: `config/read`, `config/value/write` and
     `config/batchWrite` are there at rust-v0.103.0, rust-v0.123.0, rust-v0.159.0 and
     rust-v0.179.0-alpha.5.1.
-- Seen in the homes of 2026-12-15: a run leaves an empty `tmp\arg0-windows` folder where
-  0.159 left `tmp\arg0`. RegisterAI removes both from a project, only while empty.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by
   default, at rust-v0.123.0, rust-v0.166.0-alpha.6 and rust-v0.178.0-alpha.5. At
   rust-v0.103.0 there is neither that feature nor `default_tools_approval_mode`, and the
@@ -166,7 +150,7 @@ test's own process:
 | A process a client left behind with the client's output in hand holds up neither the run nor the end of RegisterAI's own output | `AProcessThatHoldsAClientsOutputHoldsNothingUp` |
 | 33 arguments with blanks of every kind, quotes, backslashes, percent signs, shell characters and non-ASCII letters arrive unchanged, and the client's command line is the one an ordinary start makes, to the character | `EveryArgumentReachesTheClientUnchanged` |
 | A batch file named with `--client-exe`, `.cmd` or `.bat`, in capitals and with the dot after it that Windows drops, is a usage error with exit code 2 for `status` and for `register`, for either client, and nothing is started | `ABatchFileNamedWithClientExeIsAUsageErrorAndNothingIsStarted` |
-| The client's environment is RegisterAI's own, with `CODEX_HOME` changed for a Codex project entry and nothing else | `TheClientGetsRegisterAIsEnvironmentWithOneVariableChanged` |
+| The client's environment is RegisterAI's own, with nothing changed, and every client, the app-server included, runs in the profile folder | `TheClientGetsRegisterAIsEnvironmentUnchanged` |
 | An app execution alias starts and the program behind it answers, and a file this account may not run or read is not started a second time. Counted in the test's own process as asks of Windows: one with the job for a file denied execute, one denied read, a missing file and the fake client, and for the alias one with the job and one without | `AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
 | A client started through an app execution alias is, from its own look, in a job with exactly the two limits, and it ends when that job closes. The client is PowerShell through its alias, started by `ClientProcess` in the test's own process, because the published executable gives a client only the arguments of a client command | `AClientStartedThroughAnAliasJoinsTheJobAndEndsWithIt` |
 | Standard output that is not UTF-8 fails the command that printed it, where a failure of that command is reported: the entries' read, a write of each client, the settings' read and the conversation with `codex app-server`, which stops at that line. Output of 150 KB in Latin-1 is read to its end, with U+FFFD for each byte that is not UTF-8 | `OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt` |
@@ -318,8 +302,6 @@ this change, below normal priority, on the machine as it was in use. Times in se
 | `claude mcp add`, another name | 15 | 0.47 | 0.61 | 0.91 | 1.19 |
 | `claude mcp remove` | 15 | 0.49 | 0.61 | 1.69 | 1.75 |
 | `claude mcp add` after a remove | 15 | 0.48 | 0.59 | 1.03 | 1.25 |
-| `claude mcp add --scope project` | 15 | 0.47 | 0.55 | 0.91 | 1.50 |
-| `claude mcp remove --scope project` | 15 | 0.49 | 0.55 | 0.73 | 1.07 |
 | `codex mcp add` | 15 | 0.10 | 0.11 | 0.22 | 0.34 |
 | `codex mcp remove` | 15 | 0.08 | 0.09 | 0.16 | 0.22 |
 | `codex mcp add` after a remove | 15 | 0.10 | 0.12 | 0.18 | 0.25 |
@@ -376,37 +358,6 @@ folders. These are not held by a test:
   spaces, renames a temporary file beside the file, and writes through a link to its
   target for the user's settings. The program text of 2.1.347 and 2.1.353 is compiled,
   and only its messages can be read; they include the same ones.
-- A server of a project's `.mcp.json` read as `Pending approval` in `claude mcp get`
-  until its name stood in `enabledMcpjsonServers` of the project's
-  `.claude\settings.local.json` and the folder was trusted, with `hasTrustDialogAccepted`
-  set for it in `.claude.json`; then it read `Connected`. In a folder not trusted, the
-  name in that list left it pending. `disabledMcpjsonServers` beside
-  `enabledMcpjsonServers` kept the server from starting, and a `settings.local.json`
-  committed to the repository still approved the server in a trusted folder.
-- A session started in a folder below the project folder found the project's `.mcp.json`
-  and read the answer from its own folder's `.claude\settings.local.json`: the server
-  stayed pending with the name only in the project folder's file, also with the folder
-  below trusted, and read `Connected` once that folder's own file held the name.
-- Claude Code's own writes of `settings.local.json`, made by `claude plugin install` and
-  `claude plugin disable` at local scope, renamed `settings.local.json.tmp.<pid>.<12 hex>`
-  over the file with no lock folder, and kept the `enabledMcpjsonServers` the file held.
-  Its first write of the file in a git work tree that did not ignore it added
-  `**/.claude/settings.local.json` to `$XDG_CONFIG_HOME\git\ignore`, or to the file
-  `core.excludesFile` names when that is set, and added nothing where the repository's
-  `.gitignore` named the file. A file made by hand showed in `git status` as untracked
-  until Claude Code's next write of it added the exclude.
-- Read in the program text of 2.1.289, and not run: the dialog's answer yes appends the
-  name to `enabledMcpjsonServers` in the local settings where it is not there, the
-  answer that approves all of the project's servers also sets
-  `enableAllProjectMcpServers`, and the answer no appends the name to
-  `disabledMcpjsonServers`. The answer is also kept in the session's memory, and in no
-  other file. A name in those lists is compared with the server's after every character
-  but an ASCII letter, a digit, `_` and `-` is turned into `_`, and the server's command
-  is not part of the answer.
-- Claude Code's documentation, read on 2026-12-21, says the same of the trust and of the
-  folder: it applies the approvals of an untracked `settings.local.json` only once the
-  folder is trusted, and on Windows it keeps that file in the folder a session starts in.
-  It also says that a `claude -p` run loads a project's servers without asking.
 - With `settings.json` a symbolic link to a file in another folder, made from an elevated
   start because the account the measurement ran under may not make one, Claude Code's
   writes by `claude plugin marketplace add`, `claude plugin install` and

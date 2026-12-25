@@ -5,6 +5,17 @@ the tables in `src/RegisterAI/CommandLine.cs` and `src/RegisterAI/Vocabulary.cs`
 `ContractTests.HelpAndDescribeAgree` holds them against each other. This page says why
 the rules are what they are.
 
+## One scope
+
+Every entry RegisterAI writes is the Windows user's and holds in every project: Claude
+Code's is written with `--scope user`, and Codex's into the configuration `CODEX_HOME`
+names, which is the user's own unless the caller moved it. `--scope user` is taken and
+may be left out. `--scope project` and `--project` are usage errors with exit code 2 since
+0.5.0, and nothing is run. RegisterAI reads and writes no file of a project. An entry an
+older version wrote into a project is taken out with the client's own command, which
+[the README](../README.md#an-entry-an-older-version-wrote-into-a-project) names.
+`ScopeTests` holds the refusal and the word that is left.
+
 ## Ownership
 
 An entry is the caller's own when it names the caller's command, or when its command
@@ -110,8 +121,7 @@ marks and where a conversation's output ends are held in the test's own process.
   be read is left to Windows: an app execution alias opens for nobody and is started by
   its own path, and a file that is not there, a folder, one this account may not read and
   one held by another get an error of Windows' own.
-- **RegisterAI's own environment**, with `CODEX_HOME` moved for a Codex project entry and
-  nothing else.
+- **RegisterAI's own environment**, with nothing changed, and the profile folder to run in.
 - **Its input ends at once**, or after the last request to the app-server. Its output
   and error are read at the same time, as UTF-8, to their end. A process the client left
   behind with them in hand gets 5 s after the client has gone, and what it still holds is
@@ -199,7 +209,7 @@ place, and needs what one write needs. A rewrite that removes the entry and adds
 Claude Code's and Codex's where the app-server did not take the entry in place, is a
 remove and an add, and twice that has to be left before the remove, what one needs for
 each: 6 s, or all of a `--timeout` of 6 s or less, which the reads before the remove leave
-short. Where it removes a Codex entry, at either scope, it is three when the conversation
+short. Where it removes a Codex entry, it is three when the conversation
 after the add writes settings: `codex mcp add` writes none, so that conversation writes
 back each setting your own old entry had that the call leaves alone, and writes each
 setting the call names. Three times that has to be left, 9 s, which the reads leave short
@@ -226,14 +236,12 @@ as it is, and `codex-settings-not-set` says the same. Claude Code's settings fil
 written under the same rule, because a write of `settings.json` cut off in the middle
 leaves Claude Code's lock folder behind: too late for one, the entry stays registered,
 that file is not written, and `claude-settings-not-set` says what was left and what is
-needed. Once unregister has removed the entry, the rule and the answer are taken out with
-whatever is left, also with nothing, because a later status reads the entry absent and no
-later call would take them out. At Codex's project scope the copy is put back with the time left after the
-conversation, which was started with what it needs. The 3 s are above every whole write
+needed. Once unregister has removed the entry, the rule is taken out with whatever is
+left, also with nothing, because a later status reads the entry absent and no later call
+would take it out. The 3 s are above every whole write
 measured on an idle machine and below what one took on a busy one; see
-[the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests`,
-`CodexRewriteTests` and `CodexProjectSettingsTests` hold both sides of each limit, with a
-clock that stands still.
+[the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests` and
+`CodexRewriteTests` hold both sides of each limit, with a clock that stands still.
 
 ## Confirming a write
 
@@ -291,8 +299,8 @@ runs the real Codex through them.
   mode, and `--tool-approval unset` removes it only where it is `approve`, leaving every
   other word for the reason above, and writes no default in that run. An entry without the
   line looks the same as one that never had it, so a caller that wants Codex to ask passes
-  `unset` on every call. Every register takes the option, for any client and either scope,
-  so a caller can hand the same option to every call; for Claude Code it works as
+  `unset` on every call. Every register takes the option, for any client, so a caller can
+  hand the same option to every call; for Claude Code it works as
   [Claude Code's approval](#claude-codes-approval) says. `--codex-tool-approval` says
   exactly what the Codex entry holds, and goes before `--tool-approval`.
 - **Kept across a rewrite of the caller's own entry.** A rewrite writes the entry's
@@ -301,8 +309,7 @@ runs the real Codex through them.
   settings, a rule for one tool, `approval_mode` under
   `[mcp_servers.<name>.tools.<tool>]`, `disabled_tools` and `enabled = false` among them.
   `env` is replaced as a whole, so a variable the call does not name is gone, as after an
-  add. A write in place counts once `codex mcp list` reads the entry back as asked. At
-  project scope it is written into the copy and put back, as the settings are.
+  add. A write in place counts once `codex mcp list` reads the entry back as asked.
 - **Removed and added again where the app-server does not take it.** When the
   app-server refuses the write in place, does not have `config/batchWrite`, or stops before
   it answers while the entry still reads as before and not as asked, the entry is removed
@@ -326,33 +333,6 @@ runs the real Codex through them.
   server; it gets the approval a new entry gets, and no advice names what it had. A
   register writes the caller's own entry again only when its command changed or
   `--replace` is given.
-- **At project scope through a copy.** The app-server writes only the configuration of
-  the home it is started with and refuses a write to any other file with
-  `configLayerReadonly`, and it leaves files of its own in that home: 73 or 74 files and
-  about 1 MB in a fresh one, its databases with their `-shm` and `-wal` files, an
-  installation id, a sandbox log and the system skills, measured at codex-cli
-  0.179.0-alpha.5.1. So at `--scope project` it is never started in the project.
-  RegisterAI makes a scratch home, `registerai-codex-<pid>-<12 hex>` in the user's
-  temporary folder, writes a copy of the project's `.codex\config.toml` into it, and starts
-  the app-server in it with `CODEX_HOME` set to it. The app-server writes the settings, or
-  the caller's own entry in place, into the copy as into its own file, and keeps its
-  comments and every other key. When the copy changed, RegisterAI puts it back over the
-  project's file in one step, as every
-  settings file is written: a temporary file beside it renamed over it, through a link
-  when the file is one, and read back. It does so only while the project's file is still,
-  byte for byte, what was copied. A file that changed meanwhile is copied and written
-  again once, in a fresh home; when it changed again, nothing is put back and
-  `codex-settings-not-set` names each setting with why. An entry written in place whose
-  copy was not put back was not taken, and is removed and added again as above. The scratch home is removed right
-  after each conversation, entry by entry, a read-only file included, and a link in it is
-  unlinked without being followed; what cannot be removed gets the advice
-  `codex-copy-left`, because the copy holds the entry's command and the values of its
-  variables. The read back runs with `CODEX_HOME` set to the project's `.codex` folder,
-  as every read at that scope does. A fresh home takes 0.4 to 0.7 s per conversation once
-  the executable is warm, so no home is kept between runs, and RegisterAI keeps no files
-  of its own. The project's `config.toml` is shared with everyone in the repository once
-  it is committed, and an approval in it holds for every person whose Codex trusts the
-  project, as the entry itself does.
 - **A setting that does not take is reported, not failed.** The entry is added, kept or
   replaced as the table above says, and the action and the exit code are the entry's. A
   setting that does not read back as asked gets the advice `codex-settings-not-set`,
@@ -365,18 +345,14 @@ runs the real Codex through them.
 ## Claude Code's approval
 
 `register` approves the tools of the caller's own Claude Code server with one rule,
-`mcp__<name>__*`, in `permissions.allow` of the user's `settings.json`, at both scopes.
-At project scope it also gives the answer yes that Claude Code's own dialog asks each
-person for before it starts a server of the project's `.mcp.json`, in the project's
-`.claude\settings.local.json`. `ClaudeApprovalTests` and `ClaudeProjectApprovalTests`
-hold these rules against the client model, and `JsonTextTests` and `SettingsFileTests`
-hold the edit and the write.
+`mcp__<name>__*`, in `permissions.allow` of the user's `settings.json`.
+`ClaudeApprovalTests` holds these rules against the client model, and `JsonTextTests` and
+`SettingsFileTests` hold the edit and the write.
 
 - **The rule in the user's file, and no other.** The file is `settings.json` in the
   folder `CLAUDE_CONFIG_DIR` names when it is set, else in `%USERPROFILE%\.claude`. A rule
-  there covers a server of that name in every scope and every project of that person. A
-  project's `.claude\settings.json` is shared with everyone who works in the repository,
-  so no approval is written there.
+  there covers a server of that name in every project of that person, and stays out of
+  the files a repository shares.
 - **Edited as text, because Claude Code has no command for it.** Neither `claude mcp add`
   nor `add-json` takes an approval, and no `claude` command writes a permission rule. A
   JSON reader that gives byte offsets finds the place, and that one element is inserted or
@@ -430,7 +406,7 @@ hold the edit and the write.
   of the name that ends at `__`, which Claude Code's documentation says such a rule also
   covers. An allow rule approves it as `mcp__<name>__*`, and as `mcp__<name>` for a name
   without `__` that does not end in `_`. Rules in other files, a project's or a managed
-  one, are not read, so at user scope `toolApproval` says what the user's file says.
+  one, are not read, so `toolApproval` says what the user's file says.
 - **Approved where the file says nothing.** Without `--tool-approval`, register adds the
   rule only where the word is `none`, because any other word is somebody's choice.
   `approve` adds it whatever the word is and takes out the server's own ask rules,
@@ -464,75 +440,23 @@ hold the edit and the write.
   stays while Claude Code's user file still holds an entry the rule covers, at user scope or
   at local scope in any project, because that entry uses it. Claude Code puts every
   character of a server's name other than a letter, a digit, `_` and `-` as `_` into its
-  tools' names, so the rule for `demo_x` covers an entry named `demo.x` as well. An entry in another project's
-  `.mcp.json` cannot be seen from here: its tools ask again until a register there writes
-  the rule back. A rule a person wrote as `mcp__<name>` stays. At project scope unregister
-  also takes the server's name out of `enabledMcpjsonServers` in the project's local file,
-  in every spelling Claude Code reads as that name, so that no later server of that name
-  starts there unasked; an answer no in `disabledMcpjsonServers` stays.
-- **At project scope, the answer about the server too.** Claude Code asks each person
-  once, in a dialog, before it starts a server of a project's `.mcp.json`. The answer yes
-  adds the server's name to `enabledMcpjsonServers` in the project's
-  `.claude\settings.local.json`, and the answer no adds it to `disabledMcpjsonServers`.
-  A register at project scope writes that answer yes, the same element in the same list,
-  and nothing else: never `enableAllProjectMcpServers`, which approves every server of
-  the project, and no answer in the user's `settings.json`, where it would hold for a
-  server of that name in every project. The file is edited as text like the user's file;
-  where it is missing it is made, with its `.claude` folder, as
-  `{"enabledMcpjsonServers": ["<name>"]}` in Claude Code's own style. Claude Code takes no
-  lock for this file, so RegisterAI takes none either; it reads the file again, renames a
-  temporary file over it and reads it back as it does for the user's file.
-- **One word at project scope.** `toolApproval` at project scope is `approve` only when
-  the rule approves the tools and the files answer yes about the server:
-  `enabledMcpjsonServers` names it, or `enableAllProjectMcpServers` is `true`, in the
-  local file or in the user's `settings.json`. It is `deny` when `disabledMcpjsonServers`
-  names the server in either file, which wins over a yes as it does in Claude Code, or
-  when a deny rule covers it; else `ask` when an ask rule covers it; else `none`, also
-  when only one of the two approves. A name in those lists is the server's when Claude
-  Code reads it so: every character but an ASCII letter, a digit, `_` and `-` counts as
-  `_`, and case counts. A local file that cannot be read, as above, makes the word null,
-  is left as it is, and gets the advice `claude-settings-not-set`.
-- **Answered where the files say nothing.** Without `--tool-approval`, a register at
-  project scope writes the rule and the answer yes only where the word is `none`, each
-  only where it is missing. `approve` writes both whatever the word is, apart from an
-  answer no in either file, which stays because it is a person's; the advice then says
-  that it wins. An answer the user's `settings.json` gives already, yes or no, leaves the
-  local file alone.
-  `unset` takes out the rule and leaves the answer about the server, because RegisterAI
-  cannot tell an answer yes it wrote from one the person gave in the dialog, and that
-  answer starts the server without approving its tools.
-- **Kept out of git by the person.** When Claude Code writes `.claude\settings.local.json`
-  itself in a git work tree that does not ignore the file, it adds
-  `**/.claude/settings.local.json` to git's global excludes file. RegisterAI edits no file
-  of git's. When it makes the local file in a git work tree, which it finds by a `.git`
-  folder or file in the project folder or in a folder above it, the advice
-  `claude-local-file-git` names the file, because git offers it for a commit until an
-  ignore file names it. A local file that is committed approves the server for everyone
-  who clones the repository and trusts the folder.
+  tools' names, so the rule for `demo_x` covers an entry named `demo.x` as well. An entry
+  in a project's `.mcp.json` cannot be seen from here: its tools ask again once the rule is
+  gone. A rule a person wrote as `mcp__<name>` stays.
 - **What still asks.** An ask or deny rule wins over the approval in every file Claude
   Code reads, a project's included. A tool its server marks
   `anthropic/requiresUserInteraction` always asks, and `allowManagedPermissionRulesOnly`
-  in managed settings makes the rule void. RegisterAI reads none of these, nor an answer
-  about the server in a project's shared `.claude\settings.json` or in managed settings.
-  Claude Code applies the answer yes in a local file once the person trusts the folder,
-  and reports the server as pending approval until then. It asks about the server in
-  every other copy of the project, and in a session that starts in a folder below the
-  project folder, because on Windows it reads the local file of the folder a session
-  starts in.
+  in managed settings makes the rule void. RegisterAI reads none of these.
 
 ## Advice
 
 | Code | When |
 |---|---|
 | `claude-restart-session` | After any change to a Claude Code entry. |
-| `claude-approve-project` | After writing a Claude Code project entry. Where the project's local file approves the server, it says for whom, and where Claude Code still asks. |
-| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` or the project's `settings.local.json` could not be read or written, or a rule or an answer a person wrote there wins over it; it says which. Also when unregister could not take the rule or the answer out. |
-| `claude-local-file-git` | RegisterAI made a project's `.claude\settings.local.json` in a git work tree, where git offers the file for a commit until an ignore file names it. |
+| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` could not be read or written, or a rule a person wrote there wins over it; it says which. Also when unregister could not take the rule out. |
 | `codex-new-thread` | After any change to a Codex entry. |
-| `codex-trust-project` | After writing a Codex project entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written; it names each one, what it reads and why. Also when a rewrite of the caller's own entry removed it and added it again because the app-server did not take it in place: it names the file and each key of the old table that this dropped. |
-| `codex-copy-left` | The scratch Codex home in which the app-server wrote a project's settings or entry into a copy of its `config.toml` could not be removed; it names what is left and whether the copy, which holds the entry's command and the values of its variables, is among it. |
 | `path-missing` | An entry names a bare command, and the folder `--path-folder` names is not on the new-program PATH; its `command` is `registerai path add` for that folder. Without `--path-folder`, the bare command is found in no folder there, and `command` is null because no folder is known. |
 
 ## The user PATH

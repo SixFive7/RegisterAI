@@ -360,30 +360,6 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Before.Codex!.Error!).Contains("could not be started: the run's --timeout of 30 s was spent before it started");
     }
 
-    /// <summary>
-    /// One budget covers both clients: a Claude Code that took nearly all of it leaves too
-    /// little for Codex, whose folder in the project is then not made either.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AWriteThatIsTooLateMakesNoCodexFolderInTheProject()
-    {
-        var clock = new StoppedClock();
-        using var bench = Bench.Create("timeproject");
-
-        bench.Clock = clock;
-        Spend(bench, clock, "add", 28);
-
-        var result = await bench.RunAsync("register", "--name", "demo", "--client", "all", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server);
-
-        await Assert.That(string.Join(' ', bench.Runner.Verbs)).IsEqualTo("add");
-        await Assert.That(result.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(result.Results[1].Action).IsEqualTo(Change.Failed);
-        await Assert.That(result.Results[1].Error!).Contains("writing the entry needs 3 s, and 2 s of the run's --timeout of 30 s was left");
-        await Assert.That(result.ExitCode).IsEqualTo(1);
-        await Assert.That(Directory.Exists(Path.Combine(bench.Project, ".codex"))).IsFalse();
-    }
-
     /// <summary>Lets one call of one verb take this long, the first unless told which, and has the model answer every call as before.</summary>
     private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds, int call = 1)
     {

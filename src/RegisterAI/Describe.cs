@@ -93,7 +93,7 @@ internal static class Describe
             },
             "toolApproval": {
               "type": ["string", "null"],
-              "description": "Whether the client runs the server's tools without asking, in one word for every client: approve, none when the entry says nothing, or another word the client has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file, and at --scope project it is approve only when the project's .claude\\settings.local.json or that file also approves the server itself, and deny when either names it in disabledMcpjsonServers. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
+              "description": "Whether the client runs the server's tools without asking, in one word for every client: approve, none when the entry says nothing, or another word the client has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
             },
             "codexSettings": {
               "description": "The settings of the caller's own Codex entry, read with codex mcp get by status and register. null for Claude Code, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
@@ -131,11 +131,10 @@ internal static class Describe
             },
             "place": {
               "type": "object",
-              "required": ["client", "scope", "project", "clientPath", "config"],
+              "required": ["client", "scope", "clientPath", "config"],
               "properties": {
                 "client": { "enum": "@CLIENTS@" },
-                "scope": { "enum": ["user", "project"] },
-                "project": { "type": ["string", "null"] },
+                "scope": { "const": "user" },
                 "clientPath": { "type": ["string", "null"], "description": "The client executable used, or null when none was found." },
                 "config": { "type": ["string", "null"], "description": "The file the entry lives in." }
               }
@@ -196,7 +195,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");
-            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to Claude Code's settings.json itself, and at project scope one answer to the project's .claude\\settings.local.json, and leaves the rest of each file as it was. A Codex entry's settings are written through Codex's own app-server and read back; at project scope it writes into a copy of the project's config.toml, which RegisterAI puts back in one step. It changes the user PATH only when asked to, with path add and path remove.");
+            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Every entry is the user's own and holds in every project. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to the user's settings.json itself and leaves the rest of the file as it was. A Codex entry's settings are written through Codex's own app-server and read back. It changes the user PATH only when asked to, with path add and path remove.");
 
             writer.WriteStartArray("verbs");
             foreach (var verb in CommandLine.Verbs)
@@ -213,13 +212,12 @@ internal static class Describe
                 writer.WriteString("id", client.Word);
                 writer.WriteString("name", client.Name);
                 writer.WriteString("executable", client.Executable);
-                writer.WriteStrings("scopes", ["user", "project"]);
+                writer.WriteStrings("scopes", ["user"]);
                 writer.WriteString("writes", Clients.Writes);
                 writer.WriteString("reads", client.Reads);
                 writer.WriteStrings("expandsVariables", client.ExpandsVariables);
                 writer.WriteStartObject("config");
                 writer.WriteString("user", client.UserConfig);
-                writer.WriteString("project", client.ProjectConfig);
                 writer.WriteEndObject();
                 writer.WriteStrings("search", client.Search);
                 writer.WriteEndObject();
@@ -275,7 +273,6 @@ internal static class Describe
             writer.WriteString("name", option.Name);
             writer.WriteNullableString("value", option.Value);
             writer.WriteBoolean("required", verb.Required.Contains(option.Name));
-            writer.WriteNullableString("requiredWhen", option.Name is "--project" ? "--scope project" : null);
             writer.WriteBoolean("repeatable", option.Repeatable);
 
             if (option.Values is { } values)

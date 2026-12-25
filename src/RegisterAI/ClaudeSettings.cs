@@ -11,13 +11,6 @@ namespace RegisterAI;
 /// <param name="Problem">Why it is not known, or null.</param>
 internal sealed record ClaudeApproval(string? Word, string? Problem);
 
-/// <summary>How Claude Code's files approve a server, part by part.</summary>
-/// <param name="Tools">The word for its tools, from the user's settings.json.</param>
-/// <param name="UserServer">At project scope, the answer about the server in the user's file; null at user scope.</param>
-/// <param name="LocalServer">At project scope, the answer in the project's local file; null at user scope.</param>
-/// <param name="Word">The word that counts: <paramref name="Tools"/> at user scope, both parts at project scope.</param>
-internal sealed record ClaudeView(ClaudeApproval Tools, ClaudeApproval? UserServer, ClaudeApproval? LocalServer, ClaudeApproval Word);
-
 /// <summary>A settings file as read: its bytes, null when it does not exist, or why it could not be read.</summary>
 /// <param name="Bytes">The bytes, or null.</param>
 /// <param name="Problem">Why it could not be read, or null.</param>
@@ -33,8 +26,7 @@ internal sealed record Loaded(byte[]? Bytes, string? Problem);
 /// <para>
 /// The file is the user's, in <c>CLAUDE_CONFIG_DIR</c> when it is set and in
 /// <c>.claude</c> in the profile otherwise. A rule there covers a server of that name in
-/// every scope and every project of that person, and stays out of the files a repository
-/// shares.
+/// every project of that person, and stays out of the files a repository shares.
 /// </para>
 /// <para>
 /// Measured 2026-12-21 at Claude Code 2.1.353, with <c>claude -p</c> against a stand-in
@@ -43,8 +35,9 @@ internal sealed record Loaded(byte[]? Bytes, string? Problem);
 /// and at project scope, and for the names <c>demo__x</c> and <c>demo_</c>. The rule for
 /// <c>demo</c> does not approve <c>demo__x</c>, and a rule spelled in another case does not
 /// match. An <c>ask</c> or <c>deny</c> rule for the server or for its tool wins over the
-/// rule, in the user's file and in a project's <c>settings.local.json</c> alike, and a tool
-/// that its server marks <c>anthropic/requiresUserInteraction</c> is refused all the same.
+/// rule, in the user's file and in a project's settings alike, and a tool that its server
+/// marks <c>anthropic/requiresUserInteraction</c> is refused all the same. RegisterAI reads
+/// the user's file only, so a rule in a project's settings is not seen here.
 /// A session that is running picks up the rule, and its removal, on its next turn.
 /// </para>
 /// <para>
@@ -65,9 +58,6 @@ internal static class ClaudeSettings
     private static readonly string[] AllowList = ["permissions", "allow"];
     private static readonly string[] AskList = ["permissions", "ask"];
     private static readonly string[] DenyList = ["permissions", "deny"];
-    private static readonly string[] EnabledServers = ["enabledMcpjsonServers"];
-    private static readonly string[] DisabledServers = ["disabledMcpjsonServers"];
-    private static readonly string[] EveryServer = ["enableAllProjectMcpServers"];
 
     /// <summary>The user's settings file.</summary>
     /// <param name="machine">The machine.</param>
@@ -82,19 +72,11 @@ internal static class ClaudeSettings
     }
 
     /// <summary>
-    /// The person's own settings file in a project, where Claude Code's dialog writes its
-    /// answer about a server of the project's .mcp.json.
+    /// Whether a server's name in Claude Code's files gives the server the same tool names,
+    /// which Claude Code makes of it by reading every character other than an ASCII letter,
+    /// a digit, <c>_</c> or <c>-</c> as <c>_</c>, so that one rule covers both.
     /// </summary>
-    /// <param name="project">The project folder.</param>
-    /// <returns>The path.</returns>
-    public static string LocalFile(string project) => Path.Combine(project, ".claude", "settings.local.json");
-
-    /// <summary>
-    /// Whether an entry of a list of a project's servers names the server, compared as
-    /// Claude Code compares them: every character other than an ASCII letter, a digit,
-    /// <c>_</c> or <c>-</c> reads as <c>_</c>.
-    /// </summary>
-    /// <param name="entry">The entry.</param>
+    /// <param name="entry">The name in the file.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>Whether it names it.</returns>
     public static bool Names(string entry, string name)
@@ -166,31 +148,16 @@ internal static class ClaudeSettings
         }
     }
 
-    /// <summary>
-    /// How the user's settings and, at project scope, the project's local settings approve
-    /// a server.
-    /// </summary>
+    /// <summary>How the user's settings, as read, approve a server's tools.</summary>
     /// <param name="userFile">The user's settings.json.</param>
     /// <param name="user">What it holds.</param>
-    /// <param name="localFile">The project's settings.local.json, or null at user scope.</param>
-    /// <param name="local">What it holds; ignored at user scope.</param>
     /// <param name="name">The server's name.</param>
-    /// <returns>The view.</returns>
-    public static ClaudeView View(string userFile, Loaded user, string? localFile, Loaded? local, string name)
+    /// <returns>The word, or why it is not known.</returns>
+    public static ClaudeApproval View(string userFile, Loaded user, string name)
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        var tools = user.Problem is { } unread ? new ClaudeApproval(null, unread) : Of(user.Bytes, userFile, name);
-
-        if (localFile is null || local is null)
-        {
-            return new ClaudeView(tools, null, null, tools);
-        }
-
-        var userServer = user.Problem is { } again ? new ClaudeApproval(null, again) : ServerOf(user.Bytes, userFile, name);
-        var localServer = local.Problem is { } other ? new ClaudeApproval(null, other) : ServerOf(local.Bytes, localFile, name);
-
-        return new ClaudeView(tools, userServer, localServer, AtProject(tools, Server(userServer, localServer)));
+        return user.Problem is { } unread ? new ClaudeApproval(null, unread) : Of(user.Bytes, userFile, name);
     }
 
     /// <summary>How a settings file's bytes say the server's tools are approved; a file that does not exist says nothing.</summary>
@@ -217,95 +184,6 @@ internal static class ClaudeSettings
         return allow is null || ask is null || deny is null
             ? new ClaudeApproval(null, $"in '{file}', {problem}, so Claude Code's rules there are not read")
             : new ClaudeApproval(Word(allow, ask, deny, name), null);
-    }
-
-    /// <summary>
-    /// How a settings file's bytes answer whether a server of a project's .mcp.json may
-    /// start: <see cref="Deny"/> where <c>disabledMcpjsonServers</c> names it, approve where
-    /// <c>enabledMcpjsonServers</c> names it or <c>enableAllProjectMcpServers</c> is true, and
-    /// none otherwise. A file that does not exist says nothing.
-    /// </summary>
-    /// <param name="bytes">The bytes, or null when there is no file.</param>
-    /// <param name="file">The file, for the reason.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>The answer, or why it is not known.</returns>
-    public static ClaudeApproval ServerOf(byte[]? bytes, string file, string name)
-    {
-        if (bytes is null)
-        {
-            return new ClaudeApproval(ApprovalWords.None, null);
-        }
-
-        if (JsonText.Parse(bytes, out var problem) is not { } text)
-        {
-            return new ClaudeApproval(null, $"'{file}' cannot be read the way Claude Code reads it: {problem}");
-        }
-
-        var enabled = text.Strings(EnabledServers, out problem);
-        var disabled = problem is null ? text.Strings(DisabledServers, out problem) : null;
-
-        if (enabled is null || disabled is null)
-        {
-            return new ClaudeApproval(null, $"in '{file}', {problem}, so Claude Code's answers about a project's servers there are not read");
-        }
-
-        return new ClaudeApproval(
-            disabled.Any(entry => Names(entry, name)) ? Deny
-                : enabled.Any(entry => Names(entry, name)) || text.IsTrue(EveryServer) ? ApprovalWords.Approve
-                : ApprovalWords.None,
-            null);
-    }
-
-    /// <summary>
-    /// The answer about a project's server from the user's file and the project's local
-    /// file, as Claude Code weighs them: a rejection in either wins, then an approval in
-    /// either.
-    /// </summary>
-    /// <param name="user">The answer in the user's file.</param>
-    /// <param name="local">The answer in the project's local file.</param>
-    /// <returns>The answer, or why it is not known.</returns>
-    public static ClaudeApproval Server(ClaudeApproval user, ClaudeApproval local)
-    {
-        ArgumentNullException.ThrowIfNull(user);
-        ArgumentNullException.ThrowIfNull(local);
-
-        if ((user.Problem ?? local.Problem) is { } problem)
-        {
-            return new ClaudeApproval(null, problem);
-        }
-
-        return new ClaudeApproval(
-            user.Word is Deny || local.Word is Deny ? Deny
-                : user.Word is ApprovalWords.Approve || local.Word is ApprovalWords.Approve ? ApprovalWords.Approve
-                : ApprovalWords.None,
-            null);
-    }
-
-    /// <summary>
-    /// The word for a server at project scope, from the word for its tools and the answer
-    /// about the server: a <c>deny</c> rule or a rejection wins, then an <c>ask</c> rule, and
-    /// it is approve only when both approve, because Claude Code asks about a server of a
-    /// project's .mcp.json before it starts it.
-    /// </summary>
-    /// <param name="tools">The word for the server's tools.</param>
-    /// <param name="server">The answer about the server.</param>
-    /// <returns>The word, or why it is not known.</returns>
-    public static ClaudeApproval AtProject(ClaudeApproval tools, ClaudeApproval server)
-    {
-        ArgumentNullException.ThrowIfNull(tools);
-        ArgumentNullException.ThrowIfNull(server);
-
-        if ((tools.Problem ?? server.Problem) is { } problem)
-        {
-            return new ClaudeApproval(null, problem);
-        }
-
-        return new ClaudeApproval(
-            tools.Word is Deny || server.Word is Deny ? Deny
-                : tools.Word is Ask ? Ask
-                : tools.Word is ApprovalWords.Approve && server.Word is ApprovalWords.Approve ? ApprovalWords.Approve
-                : ApprovalWords.None,
-            null);
     }
 
     /// <summary>The word for a server from the three lists: a <c>deny</c> rule wins, then an <c>ask</c> rule, then an <c>allow</c> rule, as Claude Code weighs them.</summary>
@@ -396,45 +274,7 @@ internal static class ClaudeSettings
             ? Planned.Unchanged
             : Edited(current, file, JsonText.RemoveAll(current, AllowList, rule => rule == Rule(name), out var problem), problem);
 
-    /// <summary>
-    /// What register does to a project's local file: what the answer yes in Claude Code's
-    /// own dialog writes, the server's name added to <c>enabledMcpjsonServers</c>, where the
-    /// file has no answer about the server. A rejection there is a person's, and stays.
-    /// </summary>
-    /// <param name="file">The file, for the reason.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>The plan.</returns>
-    public static Func<byte[]?, Planned> ApproveServer(string file, string name) =>
-        current =>
-        {
-            var read = ServerOf(current, file, name);
-
-            if (read.Problem is { } unreadable)
-            {
-                return Planned.Refused(unreadable);
-            }
-
-            if (read.Word is not ApprovalWords.None)
-            {
-                return Planned.Unchanged;
-            }
-
-            var start = current ?? JsonText.Empty;
-            var text = JsonText.Parse(start, out var problem)!;
-
-            return Edited(start, file, text.Add(EnabledServers, name, out problem), problem);
-        };
-
-    /// <summary>What unregister does to a project's local file: every entry of <c>enabledMcpjsonServers</c> that names the server goes, and a rejection stays.</summary>
-    /// <param name="file">The file, for the reason.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>The plan.</returns>
-    public static Func<byte[]?, Planned> ForgetServer(string file, string name) =>
-        current => current is null
-            ? Planned.Unchanged
-            : Edited(current, file, JsonText.RemoveAll(current, EnabledServers, entry => Names(entry, name), out var problem), problem);
-
-    /// <summary>A name as Claude Code compares names of a project's servers.</summary>
+    /// <summary>A name as Claude Code puts it into the names of a server's tools.</summary>
     private static string Normal(string name) =>
         string.Create(name.Length, name, static (span, source) =>
         {

@@ -106,8 +106,7 @@ internal static class Report
             {
                 writer.WriteStartObject();
                 writer.WriteString("client", item.Client.Info().Word);
-                writer.WriteString("scope", item.Scope.Word());
-                writer.WriteNullableString("project", item.Project);
+                writer.WriteString("scope", "user");
                 writer.WriteNullableString("clientPath", item.ClientPath);
                 writer.WriteNullableString("config", item.Config);
 

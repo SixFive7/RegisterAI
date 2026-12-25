@@ -163,14 +163,12 @@ internal static class ClientModel
             positional.Add(argument);
         }
 
-        if (scope is not ("user" or "project"))
+        if (scope is not "user")
         {
-            return new ModelOutcome(1, string.Empty, $"The fake client models user and project scope only, not '{scope}'.\n");
+            return new ModelOutcome(1, string.Empty, $"The fake client models user scope only, not '{scope}'.\n");
         }
 
-        var file = scope is "user"
-            ? Path.Combine(variable("CLAUDE_CONFIG_DIR") ?? variable("USERPROFILE") ?? workingDirectory, ".claude.json")
-            : Path.Combine(workingDirectory, ".mcp.json");
+        var file = Path.Combine(variable("CLAUDE_CONFIG_DIR") ?? variable("USERPROFILE") ?? workingDirectory, ".claude.json");
 
         if (positional.Count is 0)
         {
@@ -185,11 +183,7 @@ internal static class ClientModel
         {
             if (servers is null || !servers.Remove(name))
             {
-                // Claude Code 2.1.288 words the two scopes differently.
-                return new ModelOutcome(
-                    1,
-                    string.Empty,
-                    scope is "project" ? $"No MCP server named \"{name}\" in .mcp.json\n" : $"No MCP server named \"{name}\" in {scope} scope\n");
+                return new ModelOutcome(1, string.Empty, $"No MCP server named \"{name}\" in {scope} scope\n");
             }
 
             File.WriteAllText(file, root.ToJsonString(Indented) + "\n");

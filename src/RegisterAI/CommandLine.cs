@@ -93,12 +93,6 @@ internal sealed record Request
     /// <summary>Whether the clients were asked for as <c>all</c>, which changes when exit code 5 applies.</summary>
     public bool AllClients { get; init; }
 
-    /// <summary>The scope.</summary>
-    public Scope Scope { get; init; }
-
-    /// <summary>The project folder, for project scope.</summary>
-    public string? Project { get; init; }
-
     /// <summary>Folders under which a command is the caller's own.</summary>
     public IReadOnlyList<string> OwnedRoots { get; init; } = [];
 
@@ -187,11 +181,10 @@ internal static partial class CommandLine
     [
         new("--name", "server", "The server's name in the client. Letters, digits, '-' and '_'."),
         new("--client", "id", "claude-code, codex or all. Repeatable. Default for status: all.", Repeatable: true, Values: ["claude-code", "codex", "all"]),
-        new("--scope", "scope", "user (every project of this Windows user) or project (one folder). Default for status: user.", Values: ["user", "project"]),
-        new("--project", "dir", "The folder for --scope project. Required with it; never guessed."),
+        new("--scope", "scope", "user: every project of this Windows user, the one scope there is. It may be left out.", Values: ["user"]),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
-        new(ApprovalWords.Option, "word", "approve: the client runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every client and scope. For Claude Code it is the rule mcp__<name>__* in the user's settings.json, and at --scope project also the server's name in enabledMcpjsonServers of the project's .claude\\settings.local.json, which unset leaves. For Codex it is the entry's default_tools_approval_mode, at --scope project in the project's .codex\\config.toml.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
+        new(ApprovalWords.Option, "word", "approve: the client runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every client. For Claude Code it is the rule mcp__<name>__* in the user's settings.json. For Codex it is the entry's default_tools_approval_mode.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
         new("--codex-tool-approval", "mode", "Codex only: exactly what the entry's default_tools_approval_mode has to be, one of auto, prompt, writes and approve, or unset to remove it. For Codex it goes before --tool-approval.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
         new("--codex-startup-timeout", "seconds|unset", "Codex only: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
         new("--codex-tool-timeout", "seconds|unset", "Codex only: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
@@ -213,32 +206,31 @@ internal static partial class CommandLine
             "Report, per client, whether <server> is registered and whose entry it is. Reads only.",
             "--name <server> [options] [-- <command> [args...]]",
             ["--name"],
-            ["--client", "--scope", "--project", "--owned-root", "--timeout", "--client-exe", "--path-folder"],
+            ["--client", "--scope", "--owned-root", "--timeout", "--client-exe", "--path-folder"],
             Tail.Optional,
             [["status", "--name", "demo"], ["status", "--name", "demo", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"]]),
         new(
             Verb.Register,
             "register",
             Writes: true,
-            "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise, at --scope project once the client trusts the folder. Safe to repeat.",
-            "--name <server> --client <id> --scope <scope> [options] -- <command> [args...]",
-            ["--name", "--client", "--scope"],
-            ["--project", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
+            "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise. Safe to repeat.",
+            "--name <server> --client <id> [options] -- <command> [args...]",
+            ["--name", "--client"],
+            ["--scope", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe", "--path-folder"],
             Tail.Required,
             [
-                ["register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
-                ["register", "--name", "demo", "--client", "claude-code", "--scope", "project", "--project", @"C:\src\repo", "--", "${LOCALAPPDATA}/Demo/demo-mcp.exe"],
+                ["register", "--name", "demo", "--client", "all", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ]),
         new(
             Verb.Unregister,
             "unregister",
             Writes: true,
             "Remove the entry, only if it is the caller's own. Safe to repeat.",
-            "--name <server> --client <id> --scope <scope> [options] [-- <command> [args...]]",
-            ["--name", "--client", "--scope"],
-            ["--project", "--owned-root", "--dry-run", "--timeout", "--client-exe"],
+            "--name <server> --client <id> [options] [-- <command> [args...]]",
+            ["--name", "--client"],
+            ["--scope", "--owned-root", "--dry-run", "--timeout", "--client-exe"],
             Tail.Optional,
-            [["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", @"C:\Apps\Demo"]]),
+            [["unregister", "--name", "demo", "--client", "all", "--owned-root", @"C:\Apps\Demo"]]),
         new(
             Verb.PathAdd,
             "path add",
@@ -460,6 +452,13 @@ internal static partial class CommandLine
             var name = equals < 0 ? argument : argument[..equals];
             var inline = equals < 0 ? null : argument[(equals + 1)..];
 
+            // Ahead of every other check, so that a caller written for an older version is
+            // told why, whatever else its line holds.
+            if (name is "--project" || (name is "--scope" && (inline ?? (index + 1 < args.Count ? args[index + 1] : null)) is "project"))
+            {
+                return Usage(spec, ProjectScopeGone);
+            }
+
             if (Options.FirstOrDefault(option => option.Name == name) is not { } option)
             {
                 return Usage(spec, $"'{name}' is not an option. Run 'registerai help {spec.Name}'.");
@@ -557,39 +556,9 @@ internal static partial class CommandLine
             ? [.. Clients.All.Select(client => client.Id)]
             : [.. Clients.All.Where(client => clientWords.Contains(client.Word)).Select(client => client.Id)];
 
-        var scopeWord = one("--scope") ?? "user";
-
-        if (scopeWord is not ("user" or "project"))
+        if (one("--scope") is { } scope and not "user")
         {
-            return Usage(spec, $"'{scopeWord}' is not a scope. Use user or project.");
-        }
-
-        var scope = scopeWord is "user" ? Scope.User : Scope.Project;
-        var project = one("--project");
-
-        if (scope is Scope.Project && project is null)
-        {
-            return Usage(spec, "--scope project needs --project <dir>. The folder is never guessed.");
-        }
-
-        if (scope is Scope.User && project is not null)
-        {
-            return Usage(spec, "--project is only for --scope project.");
-        }
-
-        if (project is not null)
-        {
-            if (!Path.IsPathFullyQualified(project))
-            {
-                return Usage(spec, $"--project '{project}' is not a full path.");
-            }
-
-            if (!Directory.Exists(project))
-            {
-                return Usage(spec, $"--project '{project}' is not a folder that exists.");
-            }
-
-            project = Path.GetFullPath(project);
+            return Usage(spec, $"'{scope}' is not a scope. Use user, or leave --scope out.");
         }
 
         var roots = new List<string>();
@@ -632,8 +601,8 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
-        // Every client and both scopes take this one, also where this version has nothing to
-        // set, so a caller can hand the same option to every call it makes.
+        // Every client takes this one, so a caller can hand the same option to every call it
+        // makes.
         var approval = one(ApprovalWords.Option);
 
         if (approval is not (null or ApprovalWords.Approve or ApprovalWords.Unset))
@@ -731,8 +700,6 @@ internal static partial class CommandLine
                 Name = name,
                 Clients = clients,
                 AllClients = all,
-                Scope = scope,
-                Project = project,
                 OwnedRoots = roots,
                 Environment = environment,
                 Replace = given.ContainsKey("--replace"),
@@ -748,6 +715,9 @@ internal static partial class CommandLine
             },
             spec);
     }
+
+    /// <summary>What a command line that asks for a project's scope is told.</summary>
+    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 0.5.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the client's own command, which the README names.";
 
     private static Parsed Usage(VerbSpec? spec, string error) => new(Outcome.Usage, Verb: spec, Error: error);
 

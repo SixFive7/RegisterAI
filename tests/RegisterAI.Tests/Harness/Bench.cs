@@ -193,8 +193,6 @@ internal sealed class Bench : IDisposable
         Profile = Directory.CreateDirectory(Scratch.In("profile")).FullName;
         Clients = Directory.CreateDirectory(Scratch.In("clients")).FullName;
         Root = Directory.CreateDirectory(Scratch.In("apps", "Demo")).FullName;
-        Project = Directory.CreateDirectory(Scratch.In("repo")).FullName;
-        Temp = Directory.CreateDirectory(Scratch.In("temp")).FullName;
         Server = Path.Combine(Root, "demo-mcp.exe");
         File.WriteAllText(Server, "a server");
         File.WriteAllText(Path.Combine(Clients, "claude.exe"), "the model answers for it");
@@ -226,12 +224,6 @@ internal sealed class Bench : IDisposable
     /// <summary>A server file under the owned root.</summary>
     public string Server { get; }
 
-    /// <summary>A project folder.</summary>
-    public string Project { get; }
-
-    /// <summary>The temporary folder the engine makes a scratch Codex home in.</summary>
-    public string Temp { get; }
-
     /// <summary>The environment the engine and the clients see.</summary>
     public Dictionary<string, string?> Variables { get; }
 
@@ -259,8 +251,6 @@ internal sealed class Bench : IDisposable
         Converser = Runner,
         Clock = Clock,
         UserPath = UserPath,
-        GitWorkTree = folder => GitWorkTree.Find(folder, Scratch.Folder),
-        Temp = Temp,
     };
 
     /// <summary>Claude Code's user configuration file.</summary>

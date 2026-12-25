@@ -44,7 +44,7 @@ internal static class Entries
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
 
     /// <summary>Reads Claude Code's entry for a name from one of its files.</summary>
-    /// <param name="file">The file: a user configuration or a project's <c>.mcp.json</c>.</param>
+    /// <param name="file">The user configuration.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>What the file holds.</returns>
     public static Reading FromClaudeFile(string file, string name)

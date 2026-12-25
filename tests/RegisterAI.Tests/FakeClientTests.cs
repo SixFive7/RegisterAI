@@ -15,7 +15,7 @@ namespace RegisterAI.Tests;
 /// </summary>
 internal sealed class FakeClientTests
 {
-    /// <summary>Claude Code's add, duplicate add, remove and remove of nothing, at both scopes.</summary>
+    /// <summary>Claude Code's add, duplicate add, remove and remove of nothing, at user scope.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task TheClaudeDialectRefusesADuplicateAndAMissingNameWithExit1()
@@ -23,36 +23,30 @@ internal sealed class FakeClientTests
         using var scratch = Scratch.Create("fake-claude");
         var fakes = FakeClients.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var project = Directory.CreateDirectory(scratch.In("project")).FullName;
+        var directory = scratch.Folder;
+        var file = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json");
 
-        foreach (var (scope, directory, file) in new[]
+        var added = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "add", "demo", "--scope", "user", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio");
+        var duplicate = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "add", "demo", "--scope", "user", "--", @"C:\Apps\Demo\demo-mcp.exe");
+
+        await Assert.That(added.ExitCode).IsEqualTo(0);
+        await Assert.That(duplicate.ExitCode).IsEqualTo(1);
+        await Assert.That(duplicate.Error).Contains("already exists");
+
+        using (var written = JsonDocument.Parse(await File.ReadAllTextAsync(file)))
         {
-            ("user", scratch.Folder, Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json")),
-            ("project", project, Path.Combine(project, ".mcp.json")),
-        })
-        {
-            var added = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "add", "demo", "--scope", scope, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio");
-            var duplicate = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "add", "demo", "--scope", scope, "--", @"C:\Apps\Demo\demo-mcp.exe");
+            var entry = written.RootElement.GetProperty("mcpServers").GetProperty("demo");
 
-            await Assert.That(added.ExitCode).IsEqualTo(0);
-            await Assert.That(duplicate.ExitCode).IsEqualTo(1);
-            await Assert.That(duplicate.Error).Contains("already exists");
-
-            using (var written = JsonDocument.Parse(await File.ReadAllTextAsync(file)))
-            {
-                var entry = written.RootElement.GetProperty("mcpServers").GetProperty("demo");
-
-                await Assert.That(entry.GetProperty("command").GetString()).IsEqualTo(@"C:\Apps\Demo\demo-mcp.exe");
-                await Assert.That(entry.GetProperty("args")[0].GetString()).IsEqualTo("--stdio");
-            }
-
-            var removed = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "remove", "demo", "--scope", scope);
-            var nothing = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "remove", "demo", "--scope", scope);
-
-            await Assert.That(removed.ExitCode).IsEqualTo(0);
-            await Assert.That(nothing.ExitCode).IsEqualTo(1);
-            await Assert.That(nothing.Error).Contains("No MCP server named");
+            await Assert.That(entry.GetProperty("command").GetString()).IsEqualTo(@"C:\Apps\Demo\demo-mcp.exe");
+            await Assert.That(entry.GetProperty("args")[0].GetString()).IsEqualTo("--stdio");
         }
+
+        var removed = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "remove", "demo", "--scope", "user");
+        var nothing = await RunAsync(fakes.Claude, sandbox, directory, "mcp", "remove", "demo", "--scope", "user");
+
+        await Assert.That(removed.ExitCode).IsEqualTo(0);
+        await Assert.That(nothing.ExitCode).IsEqualTo(1);
+        await Assert.That(nothing.Error).Contains("No MCP server named");
     }
 
     /// <summary>Codex's add, list, remove and refusal of a home that does not exist.</summary>

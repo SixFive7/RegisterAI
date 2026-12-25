@@ -9,7 +9,6 @@ using System.IO.Pipes;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
-using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -339,62 +338,37 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// The client's environment is RegisterAI's own, and for a Codex project entry the
-    /// same with <c>CODEX_HOME</c> changed and nothing else. It runs in the profile
-    /// folder at either scope, but for the app-server that writes a project entry's
-    /// settings: that one runs in the scratch home holding the copy of the project's
-    /// config.toml, which is its <c>CODEX_HOME</c>, so that no folder around it is read as
-    /// a project of its own.
+    /// The client's environment is RegisterAI's own, with nothing changed, and every call,
+    /// the app-server's included, runs in the profile folder.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheClientGetsRegisterAIsEnvironmentWithOneVariableChanged()
+    public async Task TheClientGetsRegisterAIsEnvironmentUnchanged()
     {
         using var scratch = Scratch.Create("start-environment");
         var fakes = FakeClients.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
-        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
 
         sandbox[FirstLook.Variable] = look;
         sandbox["DEMO_VALUE"] = "d\u00EBmo = \"x\" %PATH%";
 
-        // What an ordinary start hands on, with CODEX_HOME as RegisterAI gets it and as a
-        // project entry needs it.
+        // What an ordinary start hands on.
         _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
-        _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: new Dictionary<string, string?>(sandbox) { ["CODEX_HOME"] = Path.Combine(project, ".codex") });
 
-        var user = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
-        var before = (await Look.ReadAsync(look)).Count;
-        var projectRun = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", project, .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         var looks = await Look.ReadAsync(look);
 
-        await Assert.That(user.ExitCode).IsEqualTo(0);
-        await Assert.That(projectRun.ExitCode).IsEqualTo(0);
-        await Assert.That(before).IsGreaterThan(2);
-        await Assert.That(looks.Count).IsGreaterThan(before);
-        await Assert.That(looks[0].Environment["CODEX_HOME"]).IsNotEqualTo(looks[1].Environment["CODEX_HOME"]);
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(looks.Count).IsGreaterThan(2);
         await Assert.That(looks[0].Environment.ContainsKey("DEMO_VALUE")).IsTrue();
-        await Assert.That(looks.Skip(before).Count(inScratchHome)).IsEqualTo(1);
+        await Assert.That(looks.Skip(1).Count(item => item.Arguments.Contains("app-server"))).IsEqualTo(1);
 
-        for (var index = 2; index < looks.Count; index++)
+        foreach (var later in looks.Skip(1))
         {
-            if (index >= before && inScratchHome(looks[index]))
-            {
-                var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(looks[index].Directory)))[..16];
-
-                await Assert.That(Differences(looks[index].Environment, looks[1].Environment)).IsEqualTo("CODEX_HOME");
-                await Assert.That(looks[index].Environment["CODEX_HOME"]).IsEqualTo(digest);
-                await Assert.That(Path.GetDirectoryName(looks[index].Directory)).IsEqualTo(sandbox["TEMP"]);
-                await Assert.That(Path.GetFileName(looks[index].Directory)).StartsWith("registerai-codex-");
-                continue;
-            }
-
-            await Assert.That(Differences(looks[index].Environment, looks[index < before ? 0 : 1].Environment)).IsEmpty();
-            await Assert.That(looks[index].Directory).IsEqualTo(Profile);
+            await Assert.That(Differences(later.Environment, looks[0].Environment)).IsEmpty();
+            await Assert.That(later.Directory).IsEqualTo(Profile);
         }
-
-        static bool inScratchHome(Look look) => look.Arguments.Contains("app-server");
     }
 
     /// <summary>

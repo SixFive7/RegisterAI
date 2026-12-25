@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using RegisterAI.Tests.Harness;
 
 namespace RegisterAI.Tests;
@@ -31,7 +30,7 @@ internal sealed class RealClientTests
         var spokenByReal = await HeardAsync("real", real);
         var spokenByFake = await HeardAsync("fake", fake);
 
-        await Assert.That(spokenByReal).IsEqualTo("0 | 1 already-exists | 0 | 1 none-user | 1 none-project | 0 | 0 | 0 demo stdio C:\\Apps\\Demo\\demo-mcp.exe --stdio DEMO_HOME | 0 | 0");
+        await Assert.That(spokenByReal).IsEqualTo("0 | 1 already-exists | 0 | 1 none-user | 0 | 0 | 0 demo stdio C:\\Apps\\Demo\\demo-mcp.exe --stdio DEMO_HOME | 0 | 0");
         await Assert.That(spokenByFake).IsEqualTo(spokenByReal);
     }
 
@@ -60,11 +59,7 @@ internal sealed class RealClientTests
     /// The published executable sets, changes, keeps across a rewrite and clears the three
     /// settings on the real Codex in scratch homes, and starts no app-server when they
     /// already read as asked. No app-server it starts begins the plugin sync, whose git would run on
-    /// after the app-server with the app-server's output in hand. At project scope it
-    /// approves the tools and writes a setting through an app-server in a scratch home, a
-    /// person's comment and key in the project's file stay, nothing but the configuration
-    /// file is left in the project's .codex folder, and no scratch home is left in the
-    /// temporary folder.
+    /// after the app-server with the app-server's output in hand.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -76,7 +71,6 @@ internal sealed class RealClientTests
         var sandbox = Tool.Sandbox(scratch);
         var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
         var server = Path.Combine(root, "demo-mcp.exe");
-        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
         await File.WriteAllTextAsync(server, "a server");
 
         string[] register(params string[] options) =>
@@ -112,41 +106,18 @@ internal sealed class RealClientTests
         await Assert.That(await run(["status", "--name", "demo", "--client", "codex", "--owned-root", root, "--client-exe", "codex=" + real.Codex, "--", server]))
             .IsEqualTo(("status", "prompt - -", "-"));
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
-
-        string[] inProject(params string[] options) =>
-            ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", project, "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options, "--", server];
-
-        await Assert.That(await run(inProject()))
-            .IsEqualTo(("added", "approve - -", "add list get app-server get"));
-
-        var config = Path.Combine(project, ".codex", "config.toml");
-        const string Own = "# the team's own note\nmodel_reasoning_effort = \"high\"\n";
-
-        await File.WriteAllTextAsync(config, Own + await File.ReadAllTextAsync(config));
-
-        await Assert.That(await run(inProject("--codex-tool-timeout", "600")))
-            .IsEqualTo(("updated", "approve - 600", "list get app-server get"));
-        await Assert.That((await File.ReadAllTextAsync(config)).StartsWith(Own, StringComparison.Ordinal)).IsTrue();
-        await Assert.That(await run(inProject("--codex-tool-approval", "prompt")))
-            .IsEqualTo(("updated", "prompt - 600", "list get app-server get"));
-        await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex"), "*", SearchOption.AllDirectories).Select(Path.GetFileName)))
-            .IsEqualTo("config.toml");
-        await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-codex-*")).IsEmpty();
     }
 
     /// <summary>
     /// A rewrite of the caller's own entry on the real Codex, through the published
-    /// executable in scratch homes, at both scopes: the app-server writes the command, the
+    /// executable in a scratch home: the app-server writes the command, the
     /// arguments and the variables in place, so a person's comment, <c>enabled = false</c>,
     /// the disabled tools and a rule for one tool stay in the file, the arguments and the
     /// variables are as asked, and a variable of the old entry is gone.
     /// </summary>
-    /// <param name="scope">The scope.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("user")]
-    [Arguments("project")]
-    public async Task ThePublishedRegisterRewritesTheRealCodexEntryInPlace(string scope)
+    public async Task ThePublishedRegisterRewritesTheRealCodexEntryInPlace()
     {
         var real = await RealClients.RequireAsync();
 
@@ -154,17 +125,16 @@ internal sealed class RealClientTests
         var sandbox = Tool.Sandbox(scratch);
         var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
         var server = Path.Combine(root, "demo-mcp.exe");
-        var project = Directory.CreateDirectory(scratch.In("repo")).FullName;
         await File.WriteAllTextAsync(server, "a server");
 
         string[] register(params string[] options) =>
-            ["register", "--name", "demo", "--client", "codex", "--scope", scope, .. scope is "project" ? ["--project", project] : Array.Empty<string>(), "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options];
+            ["register", "--name", "demo", "--client", "codex", "--owned-root", root, "--client-exe", "codex=" + real.Codex, .. options];
 
         var added = await Tool.RunAsync(sandbox, register("--env", "OLD=1", "--", server));
 
         await Assert.That(added.ExitCode).IsEqualTo(0).Because(added.Output);
 
-        var config = scope is "project" ? Path.Combine(project, ".codex", "config.toml") : Path.Combine(sandbox["CODEX_HOME"]!, "config.toml");
+        var config = Path.Combine(sandbox["CODEX_HOME"]!, "config.toml");
         var text = (await File.ReadAllTextAsync(config)).ReplaceLineEndings("\n");
         const string Header = "[mcp_servers.demo]\n";
         const string Note = "# the person's own note about demo\n";
@@ -191,13 +161,6 @@ internal sealed class RealClientTests
         await Assert.That(after).Contains("disabled_tools = [\"x\"]\n");
         await Assert.That(after).Contains("[mcp_servers.demo.tools.send]\napproval_mode = \"prompt\"\n");
         await Assert.That(after.Contains("OLD", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-codex-*")).IsEmpty();
-
-        if (scope is "project")
-        {
-            await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex"), "*", SearchOption.AllDirectories).Select(Path.GetFileName)))
-                .IsEqualTo("config.toml");
-        }
     }
 
     /// <summary>
@@ -305,7 +268,6 @@ internal sealed class RealClientTests
     {
         using var scratch = Scratch.Create("dialect-" + who);
         var sandbox = Tool.Sandbox(scratch);
-        var project = Directory.CreateDirectory(scratch.In("project")).FullName;
 
         RealClients.SeedClaude(sandbox);
 
@@ -322,7 +284,6 @@ internal sealed class RealClientTests
             await say(clients.Claude, scratch.Folder, "mcp", "add", "demo", "--scope", "user", "--", @"C:\Apps\Demo\demo-mcp.exe"),
             await say(clients.Claude, scratch.Folder, "mcp", "remove", "demo", "--scope", "user"),
             await say(clients.Claude, scratch.Folder, "mcp", "remove", "demo", "--scope", "user"),
-            await say(clients.Claude, project, "mcp", "remove", "demo", "--scope", "project"),
             await say(clients.Codex, scratch.Folder, "mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe"),
             await say(clients.Codex, scratch.Folder, "mcp", "add", "demo", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
             await say(clients.Codex, scratch.Folder, "mcp", "list", "--json"),
@@ -336,33 +297,28 @@ internal sealed class RealClientTests
             spoken[1][..1] + (spoken[1].Contains("already exists in user config", StringComparison.Ordinal) ? " already-exists" : " ?"),
             spoken[2][..1],
             spoken[3][..1] + (spoken[3].Contains("No MCP server named \"demo\" in user scope", StringComparison.Ordinal) ? " none-user" : " ?"),
-            spoken[4][..1] + (spoken[4].Contains("No MCP server named \"demo\" in .mcp.json", StringComparison.Ordinal) ? " none-project" : " ?"),
+            spoken[4][..1],
             spoken[5][..1],
-            spoken[6][..1],
-            spoken[7][..1] + " " + ListShape(spoken[7][2..]),
-            spoken[8][..1],
-            spoken[9][..1]);
+            spoken[6][..1] + " " + ListShape(spoken[6][2..]),
+            spoken[7][..1],
+            spoken[8][..1]);
     }
 
     /// <summary>
-    /// Register, status, a repeat and unregister through the real clients at both
-    /// scopes, with an argument and an environment variable that must arrive and read back.
+    /// Register, status, a repeat and unregister through the real clients, with an
+    /// argument and an environment variable that must arrive and read back.
     /// </summary>
-    /// <param name="scope">The scope.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("user")]
-    [Arguments("project")]
-    public async Task TheRealClientsRegisterReadBackAndRemove(string scope)
+    public async Task TheRealClientsRegisterReadBackAndRemove()
     {
         var real = await RealClients.RequireAsync();
 
-        using var scratch = Scratch.Create("real-" + scope);
+        using var scratch = Scratch.Create("real-user");
         var sandbox = Tool.Sandbox(scratch);
         var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
         var server = Path.Combine(root, "demo-mcp.exe");
-        var project = Directory.CreateDirectory(scratch.In("project")).FullName;
-        string[] where = scope is "project" ? ["--scope", "project", "--project", project] : ["--scope", "user"];
+        string[] where = ["--scope", "user"];
 
         RealClients.SeedClaude(sandbox);
         await File.WriteAllTextAsync(server, "a server");
@@ -388,95 +344,34 @@ internal sealed class RealClientTests
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         await Assert.That(Words(removed, "after", "state")).IsEqualTo("absent absent");
-
-        // Codex leaves nothing in a project but its own configuration file.
-        if (scope is "project")
-        {
-            await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(Path.Combine(project, ".codex")).Select(Path.GetFileName))).IsEqualTo("config.toml");
-        }
-
         await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
     /// <summary>
-    /// The real Claude Code takes the approval of a project's server that register writes
-    /// for the person: in a folder the person trusts, a server registered with
-    /// <c>--tool-approval unset</c> waits for the question, and once a register without the
-    /// option has written the answer yes, it no longer does.
+    /// A variable in a command is stored as written by both clients: the read-back
+    /// compares the stored command with the one given, character for character.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheRealClaudeCodeTakesTheProjectApprovalRegisterWrites()
-    {
-        var real = await RealClients.RequireAsync();
-
-        using var scratch = Scratch.Create("real-answer");
-        var sandbox = Tool.Sandbox(scratch);
-        var project = Directory.CreateDirectory(scratch.In("project")).FullName;
-        var name = RealClients.ServerName(scratch);
-        var trusted = new JsonObject { ["hasTrustDialogAccepted"] = true };
-
-        RealClients.SeedClaude(sandbox);
-
-        // The person trusts the folder, as Claude Code's trust dialog records it.
-        var user = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json");
-        var seeded = JsonNode.Parse(await File.ReadAllTextAsync(user))!.AsObject();
-        seeded["projects"] = new JsonObject { [project] = trusted.DeepClone(), [project.Replace('\\', '/')] = trusted.DeepClone() };
-        await File.WriteAllTextAsync(user, seeded.ToJsonString());
-
-        string[] register(params string[] options) =>
-            ["register", "--name", name, "--client", "claude-code", "--scope", "project", "--project", project, "--client-exe", "claude-code=" + real.Claude, .. options, "--", @"C:\Apps\Demo\demo-mcp.exe"];
-
-        async Task<string> asked()
-        {
-            var got = await Child.RunAsync(real.Claude, ["mcp", "get", name], TimeSpan.FromSeconds(60), project, sandbox);
-
-            return got.Output + got.Error;
-        }
-
-        var unset = await RunAsync(sandbox, register("--tool-approval", "unset"));
-
-        await Assert.That(Words(unset, "action")).IsEqualTo("added");
-        await Assert.That(await asked()).Contains("Pending approval");
-
-        var approved = await RunAsync(sandbox, register());
-
-        await Assert.That(Words(approved, "action")).IsEqualTo("updated");
-        await Assert.That(Words(approved, "after", "toolApproval")).IsEqualTo("approve");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(project, ".claude", "settings.local.json"))).Contains(name);
-        await Assert.That(await asked()).DoesNotContain("Pending approval");
-        await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
-    }
-
-    /// <summary>
-    /// A variable in a command is stored as written by both clients at both scopes: the
-    /// read-back compares the stored command with the one given, character for character.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AVariableIsStoredVerbatimAtBothScopes()
+    public async Task AVariableIsStoredVerbatim()
     {
         var real = await RealClients.RequireAsync();
 
         using var scratch = Scratch.Create("verbatim");
         var sandbox = Tool.Sandbox(scratch);
-        var project = Directory.CreateDirectory(scratch.In("project")).FullName;
         const string Spelled = "${LOCALAPPDATA}/RegisterAI-Tests/demo-mcp.exe";
         var name = RealClients.ServerName(scratch);
 
         RealClients.SeedClaude(sandbox);
 
-        foreach (var where in new[] { new[] { "--scope", "user" }, ["--scope", "project", "--project", project] })
-        {
-            var added = await RunAsync(sandbox, ["register", "--name", name, "--client", "all", .. where, .. real.Arguments, "--", Spelled]);
+        var added = await RunAsync(sandbox, ["register", "--name", name, "--client", "all", .. real.Arguments, "--", Spelled]);
 
-            await Assert.That(Words(added, "action")).IsEqualTo("added added");
-            await Assert.That(Words(added, "after", "command")).IsEqualTo(Spelled + " " + Spelled);
+        await Assert.That(Words(added, "action")).IsEqualTo("added added");
+        await Assert.That(Words(added, "after", "command")).IsEqualTo(Spelled + " " + Spelled);
 
-            var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "all", .. where, .. real.Arguments, "--", Spelled]);
+        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "all", .. real.Arguments, "--", Spelled]);
 
-            await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
-        }
+        await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
 
         await Assert.That(await RealClients.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }

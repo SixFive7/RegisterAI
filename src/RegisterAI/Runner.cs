@@ -49,8 +49,8 @@ internal interface IRunner
     /// <summary>Runs a client to completion, or stops it when the budget runs out.</summary>
     /// <param name="executable">The client, a full path.</param>
     /// <param name="arguments">Its arguments, passed one by one.</param>
-    /// <param name="workingDirectory">Where it runs. For Claude Code's project scope this decides which folder is written.</param>
-    /// <param name="environment">Variables to set on top of this process's own. For Codex's project scope this decides which configuration is written.</param>
+    /// <param name="workingDirectory">Where it runs.</param>
+    /// <param name="environment">Variables to set on top of this process's own.</param>
     /// <param name="budget">How long it may run.</param>
     /// <returns>What it did. Never throws for a client that fails.</returns>
     Task<RunOutcome> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, TimeSpan budget);

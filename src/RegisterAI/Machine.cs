@@ -40,19 +40,6 @@ internal sealed class Machine
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <summary>
-    /// The git work tree a folder is in, from <see cref="RegisterAI.GitWorkTree.Find"/>, or
-    /// null. A test keeps the walk inside its scratch folder, which is in the repository's
-    /// own work tree.
-    /// </summary>
-    public required Func<string, string?> GitWorkTree { get; init; }
-
-    /// <summary>
-    /// The folder a scratch Codex home is made in for one conversation with the app-server:
-    /// the user's temporary folder. A test points it into its scratch folder.
-    /// </summary>
-    public required string Temp { get; init; }
-
-    /// <summary>
     /// The user PATH that <c>path add</c> and <c>path remove</c> change and status reads.
     /// Only <see cref="Real"/> hands out the real one.
     /// </summary>
@@ -70,8 +57,6 @@ internal sealed class Machine
         Runner = new ProcessRunner(),
         Converser = new ProcessConverser(),
         UserPath = RegistryUserPathStore.User,
-        GitWorkTree = folder => RegisterAI.GitWorkTree.Find(folder, null),
-        Temp = Path.GetTempPath(),
     };
 
     /// <summary>

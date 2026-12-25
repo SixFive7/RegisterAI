@@ -19,29 +19,26 @@ internal sealed class CodexRewriteTests
     private const string NotSet = "codex-settings-not-set";
 
     /// <summary>
-    /// A rewrite with <c>--replace</c> or for a new command writes the entry in place, at
-    /// both scopes: one conversation with the app-server and no remove or add. The command,
+    /// A rewrite with <c>--replace</c> or for a new command writes the entry in place: one
+    /// conversation with the app-server and no remove or add. The command,
     /// the arguments and the variables are as asked, a variable of the old entry is gone,
     /// and everything else a person set in the table stays: <c>enabled = false</c>, the
     /// disabled tools, a rule for one tool, the approval and the variables passed through.
     /// </summary>
-    /// <param name="scope">The scope.</param>
     /// <param name="replace">Whether <c>--replace</c> asks for it; otherwise the command moved.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("user", true)]
-    [Arguments("user", false)]
-    [Arguments("project", true)]
-    [Arguments("project", false)]
-    public async Task ARewriteOfTheCallersOwnEntryIsWrittenInPlaceAndKeepsEveryOtherKey(string scope, bool replace)
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARewriteOfTheCallersOwnEntryIsWrittenInPlaceAndKeepsEveryOtherKey(bool replace)
     {
         using var bench = Bench.Create("codexinplace");
-        var home = Home(bench, scope);
+        var home = bench.CodexHome;
 
         bench.WriteCodexEntry(home, replace ? bench.Server : Path.Combine(bench.Root, "old", "demo-mcp.exe"));
         Bench.SetCodexKeys(home, [.. PersonsKeys(), ("env", new JsonObject { ["OLD"] = "1" })]);
 
-        var result = (await bench.RunAsync(Register(bench, scope, replace ? ["--replace", "--env", "NEW=2"] : ["--env", "NEW=2"], "--stdio"))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, replace ? ["--replace", "--env", "NEW=2"] : ["--env", "NEW=2"], "--stdio"))).Results[0];
         var entry = ClientModel.LoadServers(home)["demo"]!.AsObject();
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -53,7 +50,6 @@ internal sealed class CodexRewriteTests
         await Assert.That(Kept(entry)).IsEqualTo(Kept(Table(PersonsKeys())));
         await Assert.That(result.After.ToolApproval).IsEqualTo("prompt");
         await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();
-        await Assert.That(Directory.GetFileSystemEntries(bench.Temp)).IsEmpty();
     }
 
     /// <summary>
@@ -70,7 +66,7 @@ internal sealed class CodexRewriteTests
         bench.WriteCodexEntry(bench.CodexHome, Path.Combine(bench.Profile, "elsewhere", "other-mcp.exe"));
         Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--take-over"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--take-over"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list remove add list get app-server get");
@@ -104,7 +100,7 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(bench.CodexHome, [.. PersonsKeys(), ("note", "C:\\Apps\\Demo\\kept.txt")]);
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"], "--stdio"))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
         var dropped = result.Advice.Where(item => item.Code == NotSet && item.Text.Contains("removed the entry and added it again", StringComparison.Ordinal)).ToList();
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -132,7 +128,7 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
         bench.Variables[AppServerModel.ModeVariable] = "absent";
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
         var dropped = result.Advice.Single(item => item.Code == NotSet && item.Text.Contains("removed the entry and added it again", StringComparison.Ordinal));
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -157,7 +153,7 @@ internal sealed class CodexRewriteTests
         bench.Variables[AppServerModel.ModeVariable] = "crash";
 
         var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace", "--env", "NEW=2"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "NEW=2"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
@@ -185,7 +181,7 @@ internal sealed class CodexRewriteTests
         bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, "list", ..] && ++lists is 2 ? new RunOutcome(1, "the fake list was told to fail", false, null) { Printed = "the fake list was told to fail" } : null;
 
         var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"], "--stdio"))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
@@ -208,7 +204,7 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
         bench.Variables[AppServerModel.ModeVariable] = "crash-after-batch";
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"], "--stdio"))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
         var entry = ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -232,54 +228,11 @@ internal sealed class CodexRewriteTests
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
         bench.Variables[AppServerModel.ModeVariable] = "ignore-batch";
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"], "--stdio"))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
         await Assert.That(result.Error).IsEqualTo($"Codex's app-server took the entry's command, arguments and variables in place, but the entry reads back as '{bench.Server}' with 0 argument(s) and 0 variable(s), not as written.");
-    }
-
-    /// <summary>
-    /// At project scope a write in place Codex does not take is followed by the remove and
-    /// the add as at user scope, and the advice names the project's config.toml. A project
-    /// file that changes while the app-server writes its copy, twice, keeps the copy from
-    /// being put back, so the write was not taken either.
-    /// </summary>
-    /// <param name="mode">How the app-server answers.</param>
-    /// <param name="moved">Whether the project's file changes during each write into its copy.</param>
-    /// <param name="why">What the advice says of it.</param>
-    /// <param name="verbs">The calls of the run.</param>
-    /// <returns>The test.</returns>
-    [Test]
-    [Arguments("no-batch-write", false, "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "list get app-server remove add list get app-server get")]
-    [Arguments("", true, "Codex took the write into a copy of the project's config.toml, and '{0}' changed while the app-server wrote into a copy of it, so the copy was not put back", "list get app-server app-server remove add list get app-server get")]
-    public async Task AtProjectScopeAWriteInPlaceNotTakenIsFollowedByTheRemoveAndTheAdd(string mode, bool moved, string why, string verbs)
-    {
-        using var bench = Bench.Create("codexprojectfallback");
-        var home = Home(bench, "project");
-        var file = Path.Combine(home, "config.toml");
-        var talks = 0;
-
-        bench.WriteCodexEntry(home, bench.Server);
-        Bench.SetCodexKeys(home, PersonsKeys());
-        bench.Variables[AppServerModel.ModeVariable] = mode;
-        bench.Runner.DuringTalk = _ =>
-        {
-            if (moved && ++talks <= 2)
-            {
-                File.AppendAllText(file, " ");
-            }
-        };
-
-        var result = (await bench.RunAsync(Register(bench, "project", ["--replace"], "--stdio"))).Results[0];
-        var dropped = result.Advice.Single(item => item.Code == NotSet && item.Text.Contains("removed the entry and added it again", StringComparison.Ordinal));
-
-        await Assert.That(result.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
-        await Assert.That(dropped.Text).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: " + why.Replace("{0}", file, StringComparison.Ordinal));
-        await Assert.That(dropped.Text).Contains($"so these keys of the old entry in '{file}' are gone: enabled = false;");
-        await Assert.That(ClientModel.LoadServers(home)["demo"]!["args"]!.ToJsonString()).IsEqualTo("[\"--stdio\"]");
-        await Assert.That(Directory.GetFileSystemEntries(bench.Temp)).IsEmpty();
     }
 
     /// <summary>
@@ -297,7 +250,7 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "prompt"), ("tool_timeout_sec", 700), ("startup_timeout_ms", 20000));
         bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server remove add list get app-server get");
@@ -325,7 +278,7 @@ internal sealed class CodexRewriteTests
         bench.Clock = clock;
         Spend(bench, clock, "get", 30 - 2.99);
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(result.Error).IsEqualTo("codex.exe was not started: writing the entry again needs 3 s, and 2.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
@@ -357,7 +310,7 @@ internal sealed class CodexRewriteTests
         bench.Clock = clock;
         bench.Runner.DuringTalk = _ => clock.Pass(30 - 8.99);
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(result.Error).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: Codex refused the write: Invalid request: unknown variant `config/batchWrite`");
@@ -370,7 +323,7 @@ internal sealed class CodexRewriteTests
     /// Once a rewrite has removed the entry, a setting the call names is gone with it, as
     /// one the old entry had is, because <c>codex mcp add</c> writes none of them: the
     /// conversation after the add that writes it starts with whatever is left. That holds
-    /// at both scopes, for an entry taken over, which passes nothing on, and for the
+    /// for an entry taken over, which passes nothing on, and for the
     /// approval <c>--tool-approval approve</c> asks for. Before the remove such a rewrite
     /// needs what a write needs for each of its three commands. A setting the call takes
     /// away is not there after the add, so nothing writes it, also an approval
@@ -382,18 +335,18 @@ internal sealed class CodexRewriteTests
     [Test]
     public async Task ASettingTheCallNamesIsWrittenAfterTheRemoveWithWhateverIsLeft()
     {
-        static async Task<(EngineResult Run, string Verbs, JsonObject? Entry)> run(string scope, string[] options, string verb, double seconds, bool foreign = false)
+        static async Task<(EngineResult Run, string Verbs, JsonObject? Entry)> run(string[] options, string verb, double seconds, bool foreign = false)
         {
             var clock = new StoppedClock();
             using var bench = Bench.Create("codexnamedtime");
-            var home = Home(bench, scope);
+            var home = bench.CodexHome;
 
             bench.WriteCodexEntry(home, foreign ? Path.Combine(bench.Profile, "elsewhere", "other-mcp.exe") : bench.Server);
             bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
             bench.Clock = clock;
             Spend(bench, clock, verb, seconds);
 
-            var result = await bench.RunAsync(Register(bench, scope, options));
+            var result = await bench.RunAsync(Register(bench, options));
 
             return (result, Sequence(bench.Runner.Verbs), ClientModel.LoadServers(home)["demo"]?.AsObject());
         }
@@ -402,7 +355,7 @@ internal sealed class CodexRewriteTests
         string[] named = ["--replace", "--codex-tool-timeout", "700"];
 
         // The add left less than a write needs, and the setting asked for is written all the same.
-        var (late, talked, entry) = await run("user", named, "add", 30 - 2.99);
+        var (late, talked, entry) = await run(named, "add", 30 - 2.99);
 
         await Assert.That(talked).IsEqualTo(Again);
         await Assert.That(late.Results[0].Action).IsEqualTo(Change.Replaced);
@@ -410,19 +363,13 @@ internal sealed class CodexRewriteTests
         await Assert.That(entry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
         await Assert.That(late.Results[0].Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
-        var (project, inProject, projectEntry) = await run("project", named, "add", 30 - 2.99);
-
-        await Assert.That(inProject).IsEqualTo(Again);
-        await Assert.That(project.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(projectEntry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
-
-        var (taken, takenOver, takenEntry) = await run("user", ["--take-over", "--codex-tool-timeout", "700"], "add", 30 - 2.99, foreign: true);
+        var (taken, takenOver, takenEntry) = await run(["--take-over", "--codex-tool-timeout", "700"], "add", 30 - 2.99, foreign: true);
 
         await Assert.That(takenOver).IsEqualTo("list remove add list get app-server get");
         await Assert.That(taken.Results[0].Action).IsEqualTo(Change.Replaced);
         await Assert.That(takenEntry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
 
-        var (approved, approving, approvedEntry) = await run("user", ["--replace", "--tool-approval", "approve"], "add", 30 - 2.99);
+        var (approved, approving, approvedEntry) = await run(["--replace", "--tool-approval", "approve"], "add", 30 - 2.99);
 
         await Assert.That(approving).IsEqualTo(Again);
         await Assert.That(approved.Results[0].Action).IsEqualTo(Change.Replaced);
@@ -430,12 +377,12 @@ internal sealed class CodexRewriteTests
 
         // Before the remove, three commands: the remove, the add and the conversation. The
         // conversation that did not write the entry in place came before and spent nothing.
-        var (enough, all, _) = await run("user", named, "list", 30 - 9);
+        var (enough, all, _) = await run(named, "list", 30 - 9);
 
         await Assert.That(all).IsEqualTo(Again);
         await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Replaced);
 
-        var (tooLittle, read, still) = await run("user", named, "list", 30 - 8.99);
+        var (tooLittle, read, still) = await run(named, "list", 30 - 8.99);
 
         await Assert.That(read).IsEqualTo("list get app-server");
         await Assert.That(tooLittle.Results[0].Action).IsEqualTo(Change.Failed);
@@ -447,19 +394,19 @@ internal sealed class CodexRewriteTests
         // A setting taken away is written by nothing after the add, and the approval an
         // entry that had none gets by default is not counted: two commands.
         string[] unset = ["--replace", "--codex-tool-timeout", "unset"];
-        var (two, both, _) = await run("user", unset, "list", 30 - 6);
+        var (two, both, _) = await run(unset, "list", 30 - 6);
 
         await Assert.That(both).IsEqualTo(Again);
         await Assert.That(two.Results[0].Action).IsEqualTo(Change.Replaced);
 
-        var (tooLittleForTwo, refusedRead, _) = await run("user", unset, "list", 30 - 5.99);
+        var (tooLittleForTwo, refusedRead, _) = await run(unset, "list", 30 - 5.99);
 
         await Assert.That(refusedRead).IsEqualTo("list get app-server");
         await Assert.That(tooLittleForTwo.Results[0].Error).EndsWith(
             "codex.exe was not started: removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
 
         // For Codex the Codex option wins, so nothing is written after the add.
-        var (overruled, overruling, _) = await run("user", ["--replace", "--tool-approval", "approve", "--codex-tool-approval", "unset"], "list", 30 - 6);
+        var (overruled, overruling, _) = await run(["--replace", "--tool-approval", "approve", "--codex-tool-approval", "unset"], "list", 30 - 6);
 
         await Assert.That(overruling).IsEqualTo("list get app-server remove add list get");
         await Assert.That(overruled.Results[0].Action).IsEqualTo(Change.Replaced);
@@ -490,7 +437,7 @@ internal sealed class CodexRewriteTests
             }
         };
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace", "--codex-tool-timeout", "600"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace", "--codex-tool-timeout", "600"]))).Results[0];
         var entry = ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -520,7 +467,7 @@ internal sealed class CodexRewriteTests
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var result = (await bench.RunAsync(Register(bench, "user", ["--replace", "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)]))).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -546,12 +493,8 @@ internal sealed class CodexRewriteTests
     private static string Kept(JsonObject table) =>
         string.Join(' ', table.Where(pair => pair.Key is not ("command" or "args" or "env") && pair.Value is not null).Select(pair => pair.Key + "=" + pair.Value!.ToJsonString()).Order(StringComparer.Ordinal));
 
-    /// <summary>The Codex home of a scope, made where it is a project's.</summary>
-    private static string Home(Bench bench, string scope) =>
-        scope is "user" ? bench.CodexHome : Directory.CreateDirectory(Path.Combine(bench.Project, ".codex")).FullName;
-
-    private static string[] Register(Bench bench, string scope, string[] options, params string[] arguments) =>
-        ["register", "--name", "demo", "--client", "codex", "--scope", scope, .. scope is "project" ? ["--project", bench.Project] : Array.Empty<string>(), "--owned-root", bench.Root, .. options, "--", bench.Server, .. arguments];
+    private static string[] Register(Bench bench, string[] options, params string[] arguments) =>
+        ["register", "--name", "demo", "--client", "codex", "--owned-root", bench.Root, .. options, "--", bench.Server, .. arguments];
 
     private static string Sequence(IEnumerable<string> items) => string.Join(' ', items);
 

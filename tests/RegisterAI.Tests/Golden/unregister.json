@@ -16,7 +16,6 @@
     {
       "client": "claude-code",
       "scope": "user",
-      "project": null,
       "clientPath": "<scratch>\\clients\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "before": {
@@ -70,7 +69,6 @@
     {
       "client": "codex",
       "scope": "user",
-      "project": null,
       "clientPath": "<scratch>\\clients\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "before": {

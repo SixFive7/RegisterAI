@@ -13,16 +13,6 @@ internal enum ClientId
     Codex,
 }
 
-/// <summary>Which of a client's configurations an entry is in.</summary>
-internal enum Scope
-{
-    /// <summary>Every project of this Windows user.</summary>
-    User,
-
-    /// <summary>One folder, in a file that folder holds.</summary>
-    Project,
-}
-
 /// <summary>
 /// What a caller, a person or <c>describe</c> needs to know about one client.
 /// </summary>
@@ -33,7 +23,6 @@ internal enum Scope
 /// <param name="Reads">How this tool reads an entry: <c>file</c> or <c>client-command</c>.</param>
 /// <param name="ExpandsVariables">The variable spellings the client expands in a command, if any.</param>
 /// <param name="UserConfig">Where a user-scope entry lives.</param>
-/// <param name="ProjectConfig">Where a project-scope entry lives.</param>
 /// <param name="Search">Where the executable is looked for, in order, when no --client-exe names it.</param>
 internal sealed record ClientInfo(
     ClientId Id,
@@ -43,7 +32,6 @@ internal sealed record ClientInfo(
     string Reads,
     IReadOnlyList<string> ExpandsVariables,
     string UserConfig,
-    string ProjectConfig,
     IReadOnlyList<string> Search);
 
 /// <summary>The client table. Every per-client difference visible to a caller is here.</summary>
@@ -63,7 +51,6 @@ internal static class Clients
             "file",
             ["${NAME}", "${NAME:-default}"],
             "%CLAUDE_CONFIG_DIR%\\.claude.json when that variable is set, else %USERPROFILE%\\.claude.json",
-            "<project>\\.mcp.json",
             [
                 "PATH",
                 "%USERPROFILE%\\.local\\bin",
@@ -78,7 +65,6 @@ internal static class Clients
             "client-command",
             [],
             "%CODEX_HOME%\\config.toml when that variable is set, else %USERPROFILE%\\.codex\\config.toml",
-            "<project>\\.codex\\config.toml",
             [
                 "PATH",
                 "%USERPROFILE%\\.local\\bin",
@@ -91,9 +77,4 @@ internal static class Clients
     /// <param name="id">The client.</param>
     /// <returns>Its row.</returns>
     public static ClientInfo Info(this ClientId id) => All.Single(client => client.Id == id);
-
-    /// <summary>A scope's word on the command line and in documents.</summary>
-    /// <param name="scope">The scope.</param>
-    /// <returns>The word.</returns>
-    public static string Word(this Scope scope) => scope is Scope.User ? "user" : "project";
 }

@@ -13,7 +13,6 @@ namespace RegisterAI.Tests;
 internal sealed class JsonTextTests
 {
     private static readonly string[] Allow = ["permissions", "allow"];
-    private static readonly string[] Enabled = ["enabledMcpjsonServers"];
 
     /// <summary>
     /// The element goes after the last one, on a line of its own like it, and the byte
@@ -113,9 +112,7 @@ internal sealed class JsonTextTests
         await Assert.That(removed).IsNull();
         await Assert.That(removing!).Contains(reason);
         await Assert.That(ClaudeSettings.Of(bytes, "settings.json", "demo").Problem!).Contains(reason);
-        await Assert.That(ClaudeSettings.ServerOf(bytes, "settings.local.json", "demo").Problem!).Contains(reason);
         await Assert.That(ClaudeSettings.Register(null, "settings.json", "demo")(bytes).Bytes).IsNull();
-        await Assert.That(ClaudeSettings.ApproveServer("settings.local.json", "demo")(bytes).Bytes).IsNull();
     }
 
     /// <summary>
@@ -151,45 +148,6 @@ internal sealed class JsonTextTests
 
         await Assert.That(removed).IsNull();
         await Assert.That(problem!).Contains("'permissions.allow' is not an array");
-    }
-
-    /// <summary>
-    /// An array that is a member of the root, as Claude Code's list of approved project
-    /// servers is, is made, added to and taken out of in the file's own style.
-    /// </summary>
-    /// <param name="before">The file.</param>
-    /// <param name="added">The file with the element.</param>
-    /// <param name="removed">That file with the element taken out again.</param>
-    /// <returns>The test.</returns>
-    [Test]
-    [Arguments("{}\n", "{\n  \"enabledMcpjsonServers\": [\n    \"demo\"\n  ]\n}\n", "{\n  \"enabledMcpjsonServers\": []\n}\n")]
-    [Arguments("{\n  \"enabledPlugins\": {\n    \"x@y\": true\n  }\n}\n", "{\n  \"enabledPlugins\": {\n    \"x@y\": true\n  },\n  \"enabledMcpjsonServers\": [\n    \"demo\"\n  ]\n}\n", "{\n  \"enabledPlugins\": {\n    \"x@y\": true\n  },\n  \"enabledMcpjsonServers\": []\n}\n")]
-    [Arguments("{\n  \"enabledMcpjsonServers\": [\n    \"other\"\n  ]\n}\n", "{\n  \"enabledMcpjsonServers\": [\n    \"other\",\n    \"demo\"\n  ]\n}\n", "{\n  \"enabledMcpjsonServers\": [\n    \"other\"\n  ]\n}\n")]
-    [Arguments("{\"enabledMcpjsonServers\":[]}", "{\"enabledMcpjsonServers\":[\"demo\"]}", "{\"enabledMcpjsonServers\":[]}")]
-    public async Task AnArrayAtTheRootIsMadeAddedToAndTakenOutOfInTheFilesOwnStyle(string before, string added, string removed)
-    {
-        var text = JsonText.Parse(Bytes(before), out var problem) ?? throw new InvalidOperationException(problem);
-        var with = text.Add(Enabled, "demo", out problem) ?? throw new InvalidOperationException(problem);
-
-        await Assert.That(Text(with)).IsEqualTo(added);
-        await Assert.That(JsonText.Parse(with, out _)!.Strings(Enabled, out _)!).Contains("demo");
-        await Assert.That(Text(JsonText.RemoveAll(with, Enabled, value => value is "demo", out _)!)).IsEqualTo(removed);
-    }
-
-    /// <summary>Only the literal true at a path is true: not false, a string, a number or a missing member, and of two members the last counts.</summary>
-    /// <param name="file">The file.</param>
-    /// <param name="expected">Whether it is true.</param>
-    /// <returns>The test.</returns>
-    [Test]
-    [Arguments("{\"enableAllProjectMcpServers\": true}", true)]
-    [Arguments("{\"enableAllProjectMcpServers\": false}", false)]
-    [Arguments("{\"enableAllProjectMcpServers\": \"true\"}", false)]
-    [Arguments("{\"enableAllProjectMcpServers\": 1}", false)]
-    [Arguments("{}", false)]
-    [Arguments("{\"enableAllProjectMcpServers\": false, \"enableAllProjectMcpServers\": true}", true)]
-    public async Task OnlyTheLiteralTrueIsTrue(string file, bool expected)
-    {
-        await Assert.That(JsonText.Parse(Bytes(file), out _)!.IsTrue(["enableAllProjectMcpServers"])).IsEqualTo(expected);
     }
 
     private static string Added(byte[] before)

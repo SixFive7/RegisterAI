@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -41,9 +40,7 @@ namespace RegisterAI.FakeClient;
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
 /// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
-/// Latin-1, and then does what <c>stuck</c> does; <c>hold</c> keeps one of the files it
-/// leaves in its home open until <see cref="Release"/>, which only a model in the test's
-/// own process can be asked to do.
+/// Latin-1, and then does what <c>stuck</c> does.
 /// </para>
 /// <para>
 /// At its start it leaves what the real one leaves in its home, measured 2026-12-21 at
@@ -66,17 +63,8 @@ internal sealed class AppServerModel
     /// <summary>The variable that makes it misbehave.</summary>
     public const string ModeVariable = "FAKECLIENT_APPSERVER";
 
-    /// <summary>
-    /// The variable naming a folder where each start writes what its home held before it
-    /// wrote anything there: <c>&lt;n&gt;.listing</c>, every entry of the home with its path
-    /// in the home, one a line, and <c>&lt;n&gt;.config.toml</c>, a copy of its config.toml.
-    /// </summary>
-    public const string HomesVariable = "FAKECLIENT_APPSERVER_HOMES";
-
     /// <summary>The argument the fake client's process starts its stand-in for the plugin sync's git with.</summary>
     public const string StandInArgument = "--fake-plugin-sync-git";
-
-    private static readonly List<FileStream> Held = [];
 
     /// <summary>JSON written the way a Rust program writes it, with nothing escaped beyond what JSON needs.</summary>
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -117,20 +105,6 @@ internal sealed class AppServerModel
         Path.Combine("skills", ".system", "imagegen", "SKILL.md"),
         Path.Combine("skills", ".system", "imagegen", "scripts", "image_gen.py"),
     ];
-
-    /// <summary>Closes the files a model started with <c>hold</c> kept open.</summary>
-    public static void Release()
-    {
-        lock (Held)
-        {
-            foreach (var stream in Held)
-            {
-                stream.Dispose();
-            }
-
-            Held.Clear();
-        }
-    }
 
     /// <summary>Whether it has closed its output and exited.</summary>
     public bool Ended { get; private set; }
@@ -180,12 +154,6 @@ internal sealed class AppServerModel
             return null;
         }
 
-        // Before the model's own files go into the home, which opening it does.
-        if (variable(HomesVariable) is { Length: > 0 } homes && variable("CODEX_HOME") is { } given && Directory.Exists(given))
-        {
-            Record(given, homes);
-        }
-
         if (ClientModel.OpenHome(variable) is not { } home)
         {
             refused = ClientModel.HomeRefused(variable);
@@ -216,14 +184,6 @@ internal sealed class AppServerModel
             }
         }
 
-        if (mode is "hold")
-        {
-            lock (Held)
-            {
-                Held.Add(new FileStream(Path.Combine(home, Residue[1]), FileMode.Open, FileAccess.ReadWrite, FileShare.None));
-            }
-        }
-
         var pluginSync = !ClientModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
 
         if (pluginSync)
@@ -233,24 +193,6 @@ internal sealed class AppServerModel
         }
 
         return new AppServerModel(home, mode, variable, pluginSync);
-    }
-
-    /// <summary>Writes what a home holds, as <see cref="HomesVariable"/> says.</summary>
-    private static void Record(string home, string homes)
-    {
-        var index = Directory.CreateDirectory(homes).EnumerateFiles("*.listing").Count();
-        var entries = Directory.EnumerateFileSystemEntries(home, "*", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(home, path))
-            .Order(StringComparer.Ordinal);
-
-        File.WriteAllLines(Path.Combine(homes, string.Create(CultureInfo.InvariantCulture, $"{index}.listing")), entries);
-
-        var config = Path.Combine(home, ClientModel.CodexStateFile);
-
-        if (File.Exists(config))
-        {
-            File.Copy(config, Path.Combine(homes, string.Create(CultureInfo.InvariantCulture, $"{index}.config.toml")));
-        }
     }
 
     /// <summary>Whether an invocation of the Codex dialect starts the app-server.</summary>

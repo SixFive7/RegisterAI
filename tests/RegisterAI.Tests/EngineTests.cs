@@ -3,7 +3,6 @@
 
 using System.Text;
 using System.Text.Json.Nodes;
-using RegisterAI.FakeClient;
 using RegisterAI.Tests.Harness;
 
 namespace RegisterAI.Tests;
@@ -17,7 +16,6 @@ namespace RegisterAI.Tests;
 internal sealed class EngineTests
 {
     private const string RemoveAdd = "remove add";
-    private const string AddListGet = "add list get";
     private const string ListGet = "list get";
     private const string ListOnly = "list";
 
@@ -180,9 +178,9 @@ internal sealed class EngineTests
     }
 
     /// <summary>
-    /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, at
-    /// both scopes and with a byte order mark or without one, and the error says why. A
-    /// file in UTF-8 with the mark is read as before.
+    /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, with a
+    /// byte order mark or without one, and the error says why. A file in UTF-8 with the
+    /// mark is read as before.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -195,32 +193,22 @@ internal sealed class EngineTests
         // JSON in Latin-1, where Claude Code writes UTF-8: the letter is one byte and not two.
         var latin1 = Encoding.Latin1.GetBytes(json);
         byte[][] contents = [latin1, [0xEF, 0xBB, 0xBF, .. latin1]];
-        (string File, string[] Scope)[] places =
-        [
-            (bench.ClaudeUserFile, ["--scope", "user"]),
-            (Path.Combine(bench.Project, ".mcp.json"), ["--scope", "project", "--project", bench.Project]),
-        ];
+        var file = bench.ClaudeUserFile;
 
-        foreach (var (file, scope) in places)
+        foreach (var bytes in contents)
         {
-            foreach (var bytes in contents)
-            {
-                await File.WriteAllBytesAsync(file, bytes);
+            await File.WriteAllBytesAsync(file, bytes);
 
-                var status = await bench.RunAsync(["status", "--name", "demo", "--client", "claude-code", .. scope]);
-                var register = await bench.RunAsync(["register", "--name", "demo", "--client", "claude-code", .. scope, "--owned-root", bench.Root, "--", bench.Server]);
-                var unregister = await bench.RunAsync(["unregister", "--name", "demo", "--client", "claude-code", .. scope, "--owned-root", bench.Root]);
+            var status = await bench.RunAsync("status", "--name", "demo", "--client", "claude-code");
+            var register = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
+            var unregister = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root);
 
-                await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Unreadable);
-                await Assert.That(status.ExitCode).IsEqualTo(4);
-                await Assert.That(status.Results[0].Error).IsEqualTo($"'{file}' is not UTF-8, so what is registered there is not known.");
-                await Assert.That(register.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
-                await Assert.That(register.ExitCode).IsEqualTo(4);
-                await Assert.That(unregister.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
-            }
-
-            // Each scope is read alone.
-            File.Delete(file);
+            await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Unreadable);
+            await Assert.That(status.ExitCode).IsEqualTo(4);
+            await Assert.That(status.Results[0].Error).IsEqualTo($"'{file}' is not UTF-8, so what is registered there is not known.");
+            await Assert.That(register.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
+            await Assert.That(register.ExitCode).IsEqualTo(4);
+            await Assert.That(unregister.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
         }
 
         await Assert.That(bench.Runner.Calls).IsEmpty();
@@ -475,145 +463,13 @@ internal sealed class EngineTests
     {
         var request = Bench.Parse("register", "--name", "demo", "--client", "all", "--scope", "user", "--env", "A=1", "--", "-dash.exe", "--stdio");
 
-        await Assert.That(Sequence(ClientRules.AddArguments(ClientId.ClaudeCode, Scope.User, request)))
+        await Assert.That(Sequence(ClientRules.AddArguments(ClientId.ClaudeCode, request)))
             .IsEqualTo("mcp add demo --scope user --env A=1 -- -dash.exe --stdio");
-        await Assert.That(Sequence(ClientRules.AddArguments(ClientId.Codex, Scope.Project, request)))
+        await Assert.That(Sequence(ClientRules.AddArguments(ClientId.Codex, request)))
             .IsEqualTo("mcp add demo --env A=1 -- -dash.exe --stdio");
-        await Assert.That(Sequence(ClientRules.RemoveArguments(ClientId.ClaudeCode, Scope.Project, "demo"))).IsEqualTo("mcp remove demo --scope project");
-        await Assert.That(Sequence(ClientRules.RemoveArguments(ClientId.Codex, Scope.Project, "demo"))).IsEqualTo("mcp remove demo");
+        await Assert.That(Sequence(ClientRules.RemoveArguments(ClientId.ClaudeCode, "demo"))).IsEqualTo("mcp remove demo --scope user");
+        await Assert.That(Sequence(ClientRules.RemoveArguments(ClientId.Codex, "demo"))).IsEqualTo("mcp remove demo");
         await Assert.That(Sequence(ClientRules.ListArguments())).IsEqualTo("mcp list --json");
-    }
-
-    /// <summary>
-    /// The project lever is the client's: Claude Code runs in the project, Codex runs with
-    /// CODEX_HOME moved and nothing else.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AProjectEntryMovesTheClientsOwnLeverAndNothingElse()
-    {
-        using var bench = Bench.Create("lever");
-
-        var codex = ClientRules.Environment(ClientId.Codex, Scope.Project, bench.Project);
-
-        await Assert.That(codex.Count).IsEqualTo(1);
-        await Assert.That(codex["CODEX_HOME"]).IsEqualTo(Path.Combine(bench.Project, ".codex"));
-        await Assert.That(ClientRules.Environment(ClientId.ClaudeCode, Scope.Project, bench.Project).Count).IsEqualTo(0);
-        await Assert.That(ClientRules.Environment(ClientId.Codex, Scope.User, null).Count).IsEqualTo(0);
-        await Assert.That(ClientRules.WorkingDirectory(ClientId.ClaudeCode, Scope.Project, bench.Project, bench.Machine)).IsEqualTo(bench.Project);
-        await Assert.That(ClientRules.WorkingDirectory(ClientId.Codex, Scope.Project, bench.Project, bench.Machine)).IsEqualTo(bench.Profile);
-        await Assert.That(ClientRules.WorkingDirectory(ClientId.ClaudeCode, Scope.User, null, bench.Machine)).IsEqualTo(bench.Profile);
-    }
-
-    /// <summary>
-    /// A Codex project register creates the project's home, writes there and never in the
-    /// user's home, and every call it makes carries the lever, but the app-server's, which
-    /// runs in a scratch home of its own.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task ACodexProjectRegisterWritesTheProjectHomeAndNeverTheUsers()
-    {
-        using var bench = Bench.Create("codexproject");
-        var home = Path.Combine(bench.Project, ".codex");
-        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
-
-        await Assert.That(Directory.Exists(home)).IsFalse();
-
-        var first = await bench.RunAsync(register);
-
-        // A project with no home holds no entry and Codex refuses to be asked about one,
-        // so the first call is the write.
-        await Assert.That(first.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(AddListGet + " app-server get");
-        await Assert.That(Directory.Exists(home)).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(bench.Variables["CODEX_HOME"]!, ClientModel.CodexStateFile))).IsFalse();
-
-        var replaced = await bench.RunAsync(With(register, "--replace"));
-
-        await Assert.That(replaced.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(bench.Runner.Calls.Where(call => !call.Arguments.Contains("app-server")).All(call => call.Environment.GetValueOrDefault("CODEX_HOME") == home)).IsTrue();
-        await Assert.That(bench.Runner.Calls.Where(call => call.Arguments.Contains("app-server")).All(call => Path.GetDirectoryName(call.Environment["CODEX_HOME"]) == bench.Temp)).IsTrue();
-        await Assert.That(bench.Runner.Calls.Any(call => call.Arguments.Contains("--scope"))).IsFalse();
-        await Assert.That(first.Results[0].Advice.Select(advice => advice.Code)).IsEquivalentTo(["codex-new-thread", "codex-trust-project"]);
-    }
-
-    /// <summary>
-    /// A Claude Code project register over an own stale entry removes it first, and both
-    /// calls run in the project.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task ARegisterOverAnOwnStaleProjectEntryRemovesItFirstAndRunsInTheProject()
-    {
-        using var bench = Bench.Create("claudeproject");
-        var file = Path.Combine(bench.Project, ".mcp.json");
-
-        Bench.WriteClaudeEntry(file, Path.Combine(bench.Root, "old.exe"));
-
-        var result = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server);
-
-        await Assert.That(result.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(result.Results[0].Config).IsEqualTo(file);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(RemoveAdd);
-        await Assert.That(bench.Runner.Calls.All(call => call.Directory == bench.Project && call.Arguments.Contains("project"))).IsTrue();
-        await Assert.That(result.Results[0].Advice.Select(advice => advice.Code)).IsEquivalentTo(["claude-restart-session", "claude-approve-project"]);
-        await Assert.That(result.Results[0].Manual!).StartsWith("Set-Location -LiteralPath ");
-    }
-
-    /// <summary>A project unregister refuses a foreign entry and runs nothing over none.</summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AProjectUnregisterRefusesAForeignEntryAndRunsNothingOverNone()
-    {
-        using var bench = Bench.Create("projectunregister");
-        var home = Directory.CreateDirectory(Path.Combine(bench.Project, ".codex")).FullName;
-        string[] unregister = ["unregister", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root];
-
-        bench.WriteCodexEntry(home, @"D:\Other\demo-mcp.exe");
-
-        var refused = await bench.RunAsync(unregister);
-
-        await Assert.That(refused.Results[0].Action).IsEqualTo(Change.RefusedForeign);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
-
-        File.Delete(Path.Combine(home, ClientModel.CodexStateFile));
-        bench.Runner.Calls.Clear();
-
-        var nothing = await bench.RunAsync(unregister);
-
-        await Assert.That(nothing.Results[0].Action).IsEqualTo(Change.None);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
-    }
-
-    /// <summary>
-    /// The empty folders a Codex run leaves in a project's home are removed, innermost
-    /// first and only while empty; a folder with somebody's file in it stays.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task TheResidueOfACodexProjectRunIsRemovedOnlyWhileEmpty()
-    {
-        using var bench = Bench.Create("residue");
-        var home = Path.Combine(bench.Project, ".codex");
-        var tmp = Path.Combine(home, "tmp");
-        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--owned-root", bench.Root, "--", bench.Server];
-
-        _ = await bench.RunAsync(register);
-
-        // The model leaves tmp\arg0 and tmp\arg0-windows behind on every call, as the
-        // clients were measured to: codex-cli 0.159 the first and 0.178 the second.
-        await Assert.That(Directory.Exists(tmp)).IsFalse();
-        await Assert.That(Directory.Exists(home)).IsTrue();
-
-        var keep = Path.Combine(tmp, "somebody-elses.txt");
-        _ = Directory.CreateDirectory(tmp);
-        await File.WriteAllTextAsync(keep, "not ours");
-
-        _ = await bench.RunAsync(With(register, "--replace"));
-
-        await Assert.That(Directory.Exists(Path.Combine(tmp, "arg0"))).IsFalse();
-        await Assert.That(File.Exists(keep)).IsTrue();
     }
 
     /// <summary>
@@ -735,17 +591,17 @@ internal sealed class EngineTests
         await Assert.That(Ownership.IsBareName("demo-mcp.exe")).IsTrue();
         await Assert.That(Ownership.IsBareName(@"C:\Apps\demo-mcp.exe")).IsFalse();
 
-        var found = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--", "demo-mcp.exe");
+        var found = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--", "demo-mcp.exe");
 
         await Assert.That(found.Results[0].After.ResolvesTo).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
         await Assert.That(found.Results[0].Advice.Select(advice => advice.Code)).Contains("codex-restart-for-path");
 
-        var missing = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--", "demo-mcp.exe");
+        var missing = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--", "demo-mcp.exe");
 
         await Assert.That(missing.Results[0].Before.State).IsEqualTo(State.Ours);
 
         File.Delete(Path.Combine(second, "demo-mcp.exe"));
-        var gone = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--", "demo-mcp.exe");
+        var gone = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--", "demo-mcp.exe");
         var advice = gone.Results[0].Advice.Single();
 
         await Assert.That(gone.Results[0].Before.State).IsEqualTo(State.OursStale);
@@ -773,8 +629,8 @@ internal sealed class EngineTests
         await File.WriteAllTextAsync(Path.Combine(needed, "demo-mcp.exe"), "server");
         await File.WriteAllTextAsync(Path.Combine(elsewhere, "demo-mcp.exe"), "another product's server");
 
-        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--path-folder", needed, "--", "demo-mcp.exe"];
-        string[] status = ["status", "--name", "demo", "--client", "codex", "--scope", "project", "--project", bench.Project, "--path-folder", needed, "--", "demo-mcp.exe"];
+        string[] register = ["register", "--name", "demo", "--client", "codex", "--path-folder", needed, "--", "demo-mcp.exe"];
+        string[] status = ["status", "--name", "demo", "--client", "codex", "--path-folder", needed, "--", "demo-mcp.exe"];
 
         // The register that writes the entry says it already.
         var registered = (await bench.RunAsync(register)).Results[0];
