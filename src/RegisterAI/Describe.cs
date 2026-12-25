@@ -27,7 +27,7 @@ internal static class Describe
           "properties": {
             "tool": { "const": "registerai" },
             "version": { "type": "string" },
-            "schema": { "const": 1 },
+            "schema": { "const": 2 },
             "verb": { "type": ["string", "null"], "description": "null when a usage error named no verb." },
             "dryRun": { "type": "boolean" },
             "exitCode": { "enum": "@EXITCODES@" },

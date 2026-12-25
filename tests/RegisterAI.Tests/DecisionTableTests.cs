@@ -86,7 +86,7 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(' ', Vocabulary.ExitCodes.Select(code => code.Code + "=" + code.Name)))
             .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=client-not-found");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodeOrder)).IsEqualTo("1 4 3 5 0");
-        await Assert.That(Describe.Schema()).Contains("\"schema\": { \"const\": 1 }");
+        await Assert.That(Describe.Schema()).Contains("\"schema\": { \"const\": 2 }");
         await Assert.That(string.Join(", ", CommandLine.Verbs.Select(verb => verb.Name)))
             .IsEqualTo("status, register, unregister, describe, license, help");
 

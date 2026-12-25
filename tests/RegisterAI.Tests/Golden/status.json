@@ -1,7 +1,7 @@
 {
   "tool": "registerai",
   "version": "<version>",
-  "schema": 1,
+  "schema": 2,
   "verb": "status",
   "dryRun": false,
   "exitCode": 0,

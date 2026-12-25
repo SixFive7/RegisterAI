@@ -159,6 +159,14 @@ lines in this file.
   house rule finds the one `CreateProcessW` call and reads its flag, its job list and its
   handle list.
 
+- 💥 **Every JSON document carries `"schema": 2`, because keys and words were removed.**
+  The `project` and `path` keys, the advice codes `claude-approve-project`,
+  `codex-trust-project` and `path-missing`, and the verbs `path add` and `path remove`
+  are gone, as the entries under Removed say, and the README's rule for a removed key or
+  word is a new schema number. Every other key and word reads as it did under schema 1.
+  A caller that refuses a schema other than the one it knows refuses every document of
+  0.5.0 until it reads schema 2.
+
 ### Removed
 
 - 💥 **`--scope project` and `--project` are gone: RegisterAI registers for all projects only.**

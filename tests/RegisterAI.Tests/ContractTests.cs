@@ -189,7 +189,7 @@ internal sealed partial class ContractTests
         }
 
         // And describe names the schema every other document carries.
-        await Assert.That(root.GetProperty("schema").GetInt32()).IsEqualTo(1);
+        await Assert.That(root.GetProperty("schema").GetInt32()).IsEqualTo(2);
         await Assert.That(root.GetProperty("output").GetProperty("$schema").GetString()).IsEqualTo("https://json-schema.org/draft/2020-12/schema");
     }
 

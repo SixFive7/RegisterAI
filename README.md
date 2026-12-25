@@ -330,7 +330,7 @@ get, and the file it finds is reported as `resolvesTo`.
 
 `status`, `register`, `unregister`, `describe` and every usage error write exactly one
 JSON document to stdout: UTF-8 without a byte order mark, LF line ends, and
-`"schema": 1`. `help`, `license` and `--version` write plain text.
+`"schema": 2`. `help`, `license` and `--version` write plain text.
 Diagnostics go to stderr. Values given with `--env` are kept out: the document names each
 variable without its value, the commands it lists show `<redacted>` in the value's
 place, and in what a client printed, every value of three characters or more is replaced
@@ -342,7 +342,7 @@ This is `status` for one client, with an entry that is yours:
 {
   "tool": "registerai",
   "version": "0.3.0",
-  "schema": 1,
+  "schema": 2,
   "verb": "status",
   "dryRun": false,
   "exitCode": 0,
@@ -513,7 +513,9 @@ creates the GitHub release with notes built from [CHANGELOG.md](CHANGELOG.md).
 
 Every JSON document carries a schema number. A change that renames or removes a key or
 a published word comes with a new schema number. New keys and words can arrive within a
-schema number, so read the documents tolerantly.
+schema number, so read the documents tolerantly. The number is 2 since 0.5.0, which
+removed the `project` and `path` keys and the words for project entries and the PATH
+commands; it was 1 before.
 
 ## Security
 
