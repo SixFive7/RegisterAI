@@ -58,7 +58,7 @@ internal sealed class ClaudeElsewhereTests
     /// <summary>
     /// The user's own settings.json is not a project's file, also when the profile folder is
     /// one of the projects; a folder on a network path is not looked at; one folder listed in
-    /// two spellings counts once; and nothing is read once the time is up.
+    /// two spellings counts once; and nothing is read once the time is up, which is said.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -73,7 +73,11 @@ internal sealed class ClaudeElsewhereTests
 
         await Assert.That(read.Projects.Count).IsEqualTo(1);
         await Assert.That(read.Projects[0].Word).IsEqualTo("deny");
-        await Assert.That(ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => false).Projects.Count).IsEqualTo(0);
+
+        var late = ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => false);
+
+        await Assert.That(late.Projects.Count).IsEqualTo(0);
+        await Assert.That(late.Advice(new ClaudeApproval(ApprovalWords.Approve, null))!).StartsWith($"'{bench.Profile}', '{folder}' were not read, ");
     }
 
     /// <summary>A byte order mark, which some editors put before the text, hides no rule: neither in Claude Code's user file, which lists the projects, nor in an organisation's.</summary>
@@ -113,6 +117,8 @@ internal sealed class ClaudeElsewhereTests
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__other\"]}}", Approved, "approve", null)]
     [Arguments("not json", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
     [Arguments("not json", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
+    [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\",\"\\ud800\"]}}", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
+    [Arguments("{\"permissions\":{\"deny\":\"mcp__demo\"}}", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
     public async Task AnOrganisationsRuleIsTheWord(string managed, string user, string word, string? advice)
     {
         using var bench = Bench.Create("elsewhere-managed");
@@ -164,6 +170,64 @@ internal sealed class ClaudeElsewhereTests
             await Assert.That(result.Advice.Single(item => item.Code is Overridden).Text)
                 .IsEqualTo($"'{managed}', '{project}' were not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.");
         }
+    }
+
+    /// <summary>
+    /// A project's file is somebody else's as often as not: one of more than a megabyte is
+    /// not read, nor one that would come from elsewhere first, and both are named.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AProjectsFileThatIsTooLargeOrKeptElsewhereIsNamedAndNotRead()
+    {
+        using var bench = Bench.Create("elsewhere-large");
+        var large = Project(bench, "large", "settings.json", Rules("deny", "mcp__demo") + new string(' ', 1 << 20));
+        var away = Project(bench, "away", "settings.json", Rules("deny", "mcp__demo"));
+        File.SetAttributes(away, FileAttributes.Offline);
+        List(bench, "large", "away");
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
+
+        await Assert.That((await StatusAsync(bench)).Advice.Single(item => item.Code is Overridden).Text).StartsWith($"'{large}', '{away}' were not read, ");
+    }
+
+    /// <summary>Nothing is said of what cannot win: a project's rule where only an organisation's count, a project's ask where Claude Code asks already, and a file in a place that does not count.</summary>
+    /// <param name="machine">The machine's registry policy.</param>
+    /// <param name="file">managed-settings.json, or null.</param>
+    /// <param name="list">The list of the project's rule.</param>
+    /// <param name="user">What the user's settings.json holds.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", null, "deny", Approved)]
+    [Arguments("{\"model\":\"any\"}", null, "ask", "{}")]
+    [Arguments("{\"model\":\"any\"}", "not json", "allow", Approved)]
+    public async Task WhatCannotWinIsNotNamed(string machine, string? file, string list, string user)
+    {
+        using var bench = Bench.Create("elsewhere-quiet");
+        bench.Registry["HKLM" + PolicyValue] = machine;
+        _ = file is null ? null : Managed(bench, "managed-settings.json", file);
+        _ = Project(bench, "one", "settings.json", Rules(list, "mcp__demo"));
+        List(bench, "one");
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, user);
+
+        await Assert.That((await StatusAsync(bench)).Advice.Any(item => item.Code is Overridden)).IsFalse();
+    }
+
+    /// <summary>Claude Code's user file is read as deep as its settings.json: for the entry, for the projects, and for another entry the rule covers.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ADeeplyNestedUserFileIsRead()
+    {
+        using var bench = Bench.Create("elsewhere-deep");
+        var asks = Project(bench, "asks", "settings.json", Rules("ask", "mcp__demo"));
+        List(bench, "asks");
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
+        await File.WriteAllTextAsync(bench.ClaudeUserFile, (await File.ReadAllTextAsync(bench.ClaudeUserFile)).TrimEnd()[..^1] + ",\"zz\":" + new string('[', 100) + new string(']', 100) + "}");
+
+        var status = await StatusAsync(bench);
+
+        await Assert.That(status.Before.State).IsEqualTo(State.Ours);
+        await Assert.That(status.Advice.Single(item => item.Code is Overridden).Text).Contains(asks);
+        await Assert.That(ClaudeElsewhere.HoldsAnywhere(bench.ClaudeUserFile, "demo")).IsTrue();
     }
 
     /// <summary>A folder of an organisation's parts that cannot be listed is named, because a rule in one of them could win.</summary>

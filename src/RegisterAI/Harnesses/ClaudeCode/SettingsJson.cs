@@ -21,7 +21,7 @@ namespace RegisterAI.Harnesses.ClaudeCode;
 /// </remarks>
 internal static class SettingsJson
 {
-    private static readonly JsonWriterOptions Format = new() { Indented = true, NewLine = "\n", MaxDepth = int.MaxValue, Encoder = new JavaScriptEscapes() };
+    private static readonly JsonWriterOptions Format = new() { Indented = true, NewLine = "\n", Encoder = new JavaScriptEscapes() };
 
     /// <summary>Reads a file's bytes as an object, in which a key named twice has its last value.</summary>
     /// <param name="bytes">The bytes, or null when there is no file, which reads as an empty object.</param>
@@ -29,7 +29,7 @@ internal static class SettingsJson
     /// <exception cref="JsonException">It is not a JSON object in UTF-8.</exception>
     public static JsonElement Read(byte[]? bytes)
     {
-        var root = JsonElement.Parse(Text(bytes).Span, new JsonDocumentOptions { MaxDepth = int.MaxValue });
+        var root = JsonElement.Parse(Text(bytes).Span, Json.Nested);
 
         return root.ValueKind is JsonValueKind.Object ? root : throw new JsonException("it does not hold a JSON object");
     }
@@ -39,7 +39,7 @@ internal static class SettingsJson
     /// <returns>The object.</returns>
     /// <exception cref="JsonException">It is not a JSON object in UTF-8, or it names a key twice.</exception>
     public static JsonObject Open(byte[]? bytes) =>
-        JsonNode.Parse(Text(bytes).Span, null, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = int.MaxValue })!.AsObject();
+        JsonNode.Parse(Text(bytes).Span, null, Json.Nested with { AllowDuplicateProperties = false })!.AsObject();
 
     /// <summary>The bytes of an object in Claude Code's format.</summary>
     /// <param name="root">The object.</param>

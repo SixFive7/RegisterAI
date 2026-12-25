@@ -140,7 +140,7 @@ internal static class Describe
                 "action": { "enum": "@ACTIONS@" },
                 "after": { "$ref": "#/$defs/entry", "description": "Read back after a write; predicted in a dry run." },
                 "ran": { "type": "array", "items": { "$ref": "#/$defs/ran" } },
-                "said": { "type": ["string", "null"], "description": "What the harness printed while writing, with --env values and what it repeats of a file redacted." },
+                "said": { "type": ["string", "null"], "description": "What the harness printed while writing, with --env values, and a line it quotes of a file it cannot read, redacted." },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "manual": { "type": ["string", "null"], "description": "The PowerShell line that makes the same change by hand, with --env values as <value>." },
                 "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }

@@ -20,6 +20,9 @@ internal static class Json
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>How a harness's file is read: a thousand levels deep, where .NET stops at 64. Written with its indentation, a deeper one would become many times its size.</summary>
+    public static readonly JsonDocumentOptions Nested = new() { MaxDepth = 1000 };
+
     /// <summary>One document as UTF-8, followed by a line feed.</summary>
     /// <param name="body">What it says.</param>
     /// <returns>The bytes.</returns>

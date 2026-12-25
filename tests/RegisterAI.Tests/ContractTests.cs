@@ -56,7 +56,6 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600", "--tool-timeout", "700", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness-exe", @"claude-code=X:\none\claude.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "all", .. Nowhere, "--tool-timeout", "600", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
         yield return () => (["status", "--name", "demo", .. Nowhere, "--tool-approval", "approve"], "status");

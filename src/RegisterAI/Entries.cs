@@ -134,7 +134,7 @@ internal static class Entries
 
         try
         {
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, Json.Nested);
             var root = document.RootElement;
 
             if (root.ValueKind is not JsonValueKind.Object)

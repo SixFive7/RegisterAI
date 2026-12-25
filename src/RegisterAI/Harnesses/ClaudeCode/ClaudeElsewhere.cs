@@ -74,7 +74,7 @@ internal sealed class ClaudeElsewhere
 
         found.ReadOrganisation(machine, name);
         found.Projects = [.. (found._alone is null ? Folders(config) : [])
-            .TakeWhile(_ => timeLeft())
+            .Where(folder => timeLeft() || found.NotRead(folder))
             .Select(folder => Strongest(ProjectFiles
                 .Select(file => Path.Combine(folder, ".claude", file))
                 .Where(file => !string.Equals(file, Path.GetFullPath(settings), StringComparison.OrdinalIgnoreCase))
@@ -112,7 +112,7 @@ internal sealed class ClaudeElsewhere
                 return null;
             }
 
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, Json.Nested);
             var root = document.RootElement;
 
             if (root.ValueKind is not JsonValueKind.Object)
@@ -230,7 +230,7 @@ internal sealed class ClaudeElsewhere
                 return;
             }
 
-            _unread.AddRange(parts.Where(part => part.Top is null).Select(part => part.Where));
+            _unread.AddRange(parts.Where(part => part.Top is null || ClaudeSettings.Of(part.Bytes, part.Where, name).Problem is not null).Select(part => part.Where));
 
             if (!parts.Any(part => part.Sets))
             {
@@ -307,15 +307,27 @@ internal sealed class ClaudeElsewhere
         return [.. files.Where(Path.Exists).Select(file => new Part(file, ClaudeSettings.Load(file).Bytes))];
     }
 
-    /// <summary>A project's settings file, or null when there is none, and when it is not read because it cannot be or because that would fetch it from elsewhere.</summary>
+    /// <summary>Notes a place that is there and not read; false.</summary>
+    private bool NotRead(string place)
+    {
+        _unread.Add(place);
+
+        return false;
+    }
+
+    /// <summary>
+    /// A project's settings file, or null when there is none, and when it is not read: it cannot
+    /// be, that would fetch it from elsewhere, or it has more than a megabyte, which no
+    /// settings need and which somebody else can have put in the project.
+    /// </summary>
     private byte[]? Project(string file)
     {
-        var fetched = new FileInfo(file) is { Exists: true } info && (info.Attributes & Recalled) is not 0;
-        var loaded = fetched ? null : ClaudeSettings.Load(file);
+        var left = new FileInfo(file) is { Exists: true } info && ((info.Attributes & Recalled) is not 0 || info.Length > 1 << 20);
+        var loaded = left ? null : ClaudeSettings.Load(file);
 
         if (loaded is not { Problem: null })
         {
-            _unread.Add(file);
+            _ = NotRead(file);
         }
 
         return loaded?.Bytes;
@@ -331,7 +343,7 @@ internal sealed class ClaudeElsewhere
                 return [];
             }
 
-            using var document = JsonDocument.Parse(SettingsJson.WithoutMark(bytes));
+            using var document = JsonDocument.Parse(SettingsJson.WithoutMark(bytes), Json.Nested);
 
             return document.RootElement.ValueKind is JsonValueKind.Object
                 && document.RootElement.TryGetProperty("projects", out var projects)

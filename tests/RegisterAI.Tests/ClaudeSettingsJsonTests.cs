@@ -137,6 +137,12 @@ internal sealed class ClaudeSettingsJsonTests
     [Arguments("{\"permissions\": {\"allow\": [\"mcp__demo__*\"], \"ask\": \"x\"}}", "'permissions.ask' is not an array")]
     public async Task AFileOfAnotherKindIsRefused(string file, string reason) => await RefusedAsync(Bytes(file), reason);
 
+    /// <summary>A file nested more than a thousand deep is refused: written again with its indentation, a few kilobytes of it would be megabytes.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFileNestedTooDeepIsRefused() =>
+        await RefusedAsync(Bytes("{\"zz\":" + new string('[', 5000) + new string(']', 5000) + "}"), "reading stops at line 1, byte ");
+
     /// <summary>A file that is not UTF-8, in a value, in a name or as a whole, is refused by every edit and nothing is thrown.</summary>
     /// <param name="hex">The file's bytes.</param>
     /// <returns>The test.</returns>
@@ -193,7 +199,7 @@ internal sealed class ClaudeSettingsJsonTests
         await Assert.That(unregister.ExitCode).IsEqualTo(0);
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(Start + End);
 
-        var deep = new string('[', 1500) + new string(']', 1500);
+        var deep = new string('[', 900) + new string(']', 900);
 
         await File.WriteAllTextAsync(settings, "{\"zz\":" + deep + "}");
 

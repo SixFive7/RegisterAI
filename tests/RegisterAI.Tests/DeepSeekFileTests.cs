@@ -88,6 +88,9 @@ internal sealed class DeepSeekFileTests
     [Arguments("}]} },{\"id\":\"b\"}]}")]
     [Arguments("}]} }],\"id\":\"b\"}")]
     [Arguments("[{\"id\" [{\"id\":\"b\",\"id\"")]
+    [Arguments("mcp-server-demo \\ud800")]
+    [Arguments("\"env\" \"\\ud800\":1,\"env\"")]
+    [Arguments("\"env\" \"x\":{\"y\":\"\\ud800\"},\"env\"")]
     public async Task ALineThatIsNotRegisterAIsOwnIsLeft(string line)
     {
         ArgumentNullException.ThrowIfNull(line);

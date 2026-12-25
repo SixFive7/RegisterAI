@@ -11,7 +11,7 @@ namespace RegisterAI.Harnesses.Codex;
 /// <remarks>A Codex too old for a key, or one whose app-server cannot write it, still gets its entry.</remarks>
 internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 {
-    private const string Overriding = "Codex took the write and reports that a layer above the user configuration overrides it";
+    private const string Overriding = "Codex reports that a layer above the user configuration overrides it";
 
     private Request Request => run.Request;
 
@@ -55,7 +55,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
         return run.Result(before, Change.Failed, after) with
         {
-            Error = run.Redact($"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone."),
+            Error = $"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone.",
         };
     }
 

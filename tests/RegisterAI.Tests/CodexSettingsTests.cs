@@ -928,7 +928,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
         await Assert.That(Values(codex.After.Held)).IsEqualTo("prompt - 700");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text)
-            .Contains("default_tools_approval_mode asked approve, reads prompt: Codex took the write and reports that a layer above the user configuration overrides it");
+            .Contains("default_tools_approval_mode asked approve, reads prompt: Codex reports that a layer above the user configuration overrides it");
 
         // Beside a setting that did fail, the error names that one alone.
         bench.Variables[CodexModel.LacksVariable] = "startup_timeout_sec";

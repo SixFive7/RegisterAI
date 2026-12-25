@@ -283,7 +283,7 @@ internal sealed class CodexRewriteTests
     /// <summary>
     /// The value of a variable reaches no part of the result, whether the write in place is
     /// taken or refused with a message that repeats what it was sent: with a quote, a
-    /// backslash, a tab or a line feed in the value, which such a message writes escaped,
+    /// backslash, a tab or a line's end in the value, which such a message writes escaped,
     /// when another variable's value is the first part of it, when it has three characters,
     /// and when it is so long that the message is cut in the middle of it.
     /// </summary>
@@ -296,6 +296,7 @@ internal sealed class CodexRewriteTests
     [Arguments("refuse-batch", "Wq7\"Zx\\Yk", 0)]
     [Arguments("refuse-batch", "Wq7\"Zx\\Yk", 250)]
     [Arguments("refuse-batch", "Wq7\tZx\nYk\r\n", 0)]
+    [Arguments("refuse-batch", "Wq7\rZx", 0)]
     [Arguments("refuse-batch", "demo-userWq7", 0)]
     [Arguments("refuse-batch", "Wq7", 0)]
     public async Task AVariablesValueReachesNoPartOfTheResult(string mode, string value, int longer)
@@ -311,6 +312,22 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Action).IsEqualTo(mode is "" ? Change.Replaced : Change.Failed);
         await Assert.That(result.Said).IsNotNull();
         await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
+    }
+
+    /// <summary>A variable's value that is an everyday word is taken out of what Codex said, and not out of RegisterAI's own sentence.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AValueThatIsAnEverydayWordLeavesTheSentenceAlone()
+    {
+        using var bench = Bench.Create("codexword");
+
+        bench.WriteCodexEntry(bench.CodexHome, bench.Server);
+        bench.Variables[AppServerModel.ModeVariable] = "refuse-batch";
+
+        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "MODE=entry"]))).Results[0];
+
+        await Assert.That(result.Error!).Contains("did not take the entry's command, arguments and variables in place: Codex refused the write: ");
+        await Assert.That(result.Error!).EndsWith("To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
     }
 
     /// <summary>The keys a person set in the entry's table beside its command, arguments and variables.</summary>

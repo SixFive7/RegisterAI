@@ -8,8 +8,8 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// The decisions, in process: what each verb does to each state, for both harnesses and
-/// both scopes, with the harness model answering every call and every call recorded.
+/// The decisions, in process: what each verb does to each state, with the harness model
+/// answering every call and every call recorded.
 /// The calls a test expects to be absent are asserted absent, because "refused" and
 /// "tried and failed" differ only in whether anything ran.
 /// </summary>

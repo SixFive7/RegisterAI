@@ -139,11 +139,11 @@ internal static partial class DeepSeekFile
             return line.StartsWith(dash + "- {", StringComparison.Ordinal)
                 && JsonNode.Parse(line[(dash.Length + 2)..]) is JsonObject { Count: 1 } row
                 && row["insert"] is JsonArray { Count: 1 } rows && rows[0] is JsonObject server && server["config"] is JsonObject config
-                && Is(server["id"], Id(name)) && Is(server["name"], Kind) && Is(config["serverName"], name) ? row : null;
+                && Is(server["id"], Id(name)) && Is(server["name"], Kind) && Is(config["serverName"], name) && row.ToJsonString(Plain) is not null ? row : null;
         }
-        catch (Exception failure) when (failure is JsonException or ArgumentException)
+        catch (Exception failure) when (failure is JsonException or ArgumentException or InvalidOperationException)
         {
-            // Not JSON, or a key that is there twice.
+            // Not JSON, a key that is there twice, or half a character, of which no text can be made.
             return null;
         }
     }
