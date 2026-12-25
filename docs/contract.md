@@ -391,19 +391,27 @@ hold the edit and the write.
   so the file's own style lasts until Claude Code next writes it.
 - **One step, under Claude Code's lock.** Claude Code makes a folder `settings.json.lock`
   beside the file while it writes it. RegisterAI takes that folder, waits up to two
-  seconds for one somebody holds, takes over one older than ten seconds, and writes without
-  it once the wait is over, as Claude Code itself does. It makes the folder in the long
-  form of its path, so a folder whose path is longer than 260 characters is locked as any
-  other. It reads the file again just
-  before it replaces it and starts over when it moved, at most five times; it writes a
-  temporary file beside the file, renames it over the file, through a link when the file is
-  one, and reads the result back before it counts. While another program holds the file
-  the rename is tried again for up to 2 seconds, and the file is read again before each
-  try, so a save that program makes in place meanwhile is planned from, not overwritten.
-  A save that lands and is let go between one read and the rename right after it is not
-  seen, and is overwritten: the rename cannot be made while the file is held open against
-  writers, so no read can guard that moment. A rename breaks a hard link to the
-  file, as Claude Code's own write does.
+  seconds for one somebody holds, takes over one older than ten seconds, and writes
+  without it once the wait is over, as Claude Code itself does. It makes the folder in the
+  long form of its path, so a folder whose path is longer than 260 characters is locked as
+  any other. It reads the file again just before it replaces it and starts over when it
+  moved, at most five times; it writes a temporary file beside the file, renames it over
+  the file, through a link when the file is one, and reads the result back before it
+  counts. While another program holds the file the rename is tried again for up to 2
+  seconds, and the file is read again before each try, so a save that program makes in
+  place meanwhile is planned from, not overwritten. A save that lands and is let go
+  between one read and the rename right after it is not seen, and is overwritten: the
+  rename cannot be made while the file is held open against writers, so no read can guard
+  that moment.
+- **What the rename leaves out.** The new file is a new file: what the old one carried
+  beyond its bytes does not come with it. Measured on 2026-12-21 against the published
+  executable: a protected access list became the folder's inherited one, the hidden
+  attribute went, an alternate data stream went, and a hard link to the file kept the old
+  text. Claude Code renames as well: the hard link was measured the same way at 2.1.353,
+  the rest read in its program text at 2.1.289. A read-only file, and one another program
+  holds without letting it be deleted, are not written: after about 2 seconds of tries the
+  write is given up, the file stays as it was, and `claude-settings-not-set` gives
+  Windows' reason.
 - **One word for the approval.** `toolApproval` for Claude Code is read from that file:
   `deny` when a deny rule covers the whole server, else `ask` when an ask rule does, else
   `approve` when an allow rule approves the whole server, else `none`. That is the order in

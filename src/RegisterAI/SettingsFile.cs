@@ -153,7 +153,7 @@ internal static partial class SettingsFile
                             continue;
                         }
 
-                        return new Wrote(false, $"'{target}' could not be replaced: {moved.Problem}");
+                        return new Wrote(false, $"'{target}' could not be replaced: {Clause(moved.Problem)}");
                     }
                 }
                 finally
@@ -173,7 +173,7 @@ internal static partial class SettingsFile
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            return new Wrote(false, $"'{path}' could not be written: {failure.Message}");
+            return new Wrote(false, $"'{path}' could not be written: {Clause(failure.Message)}");
         }
     }
 
@@ -320,6 +320,9 @@ internal static partial class SettingsFile
         left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;
+
+    /// <summary>Windows' message as a clause: the sentence it goes into ends it, so its own full stop goes.</summary>
+    private static string? Clause(string? message) => message?.TrimEnd().TrimEnd('.');
 
     /// <summary>How a rename ended.</summary>
     /// <param name="Done">Whether the temporary file is in place.</param>

@@ -218,6 +218,35 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
     }
 
+    /// <summary>
+    /// A file that cannot be replaced, such as a read-only one, is left as it was, and the
+    /// reason is a clause without a full stop of its own, which the sentence it goes into
+    /// ends: Windows' own message ends in one.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFileThatCannotBeReplacedGivesAReasonWithoutAFullStopOfItsOwn()
+    {
+        using var scratch = Scratch.Create("read-only");
+        var file = Seeded(scratch);
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+
+        try
+        {
+            var wrote = await SettingsFile.WriteAsync(file, Plus("b"), Budget);
+
+            await Assert.That(wrote.Written).IsFalse();
+            await Assert.That(wrote.Problem!).StartsWith($"'{file}' could not be replaced: ");
+            await Assert.That(wrote.Problem!).DoesNotEndWith(".");
+            await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("a");
+            await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
+        }
+        finally
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+    }
+
     /// <summary>A file that keeps moving is given up after a bounded number of plans, and nothing is written over it.</summary>
     /// <returns>The test.</returns>
     [Test]
