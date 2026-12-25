@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>The repository this suite was built from, read as files.</summary>
 internal static class RepositoryTree

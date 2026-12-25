@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using RegisterAI.FakeClient;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 

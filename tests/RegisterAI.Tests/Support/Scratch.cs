@@ -3,7 +3,7 @@
 
 using System.Globalization;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// A folder under the repository's <c>.work\tests</c>, removed when the test is done.

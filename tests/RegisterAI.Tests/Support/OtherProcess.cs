@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// A process this suite did not start itself: a fake client RegisterAI started, or the

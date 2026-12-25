@@ -3,7 +3,7 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
@@ -34,12 +34,12 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "demo", "--owned-root", "relative"], "status");
         yield return () => (["status", "--name", "demo", "stray"], "status");
         yield return () => (["status", "--name", "demo", "--name", "again"], "status");
-        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "user"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "user", "--"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--"], "register");
         yield return () => (["register", "--name", "demo", "--scope", "user", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "user", "--env", "1BAD=x", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "user", "--client-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
-        yield return () => (["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--take-over"], "unregister");
+        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--env", "1BAD=x", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--client-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
+        yield return () => (["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--take-over"], "unregister");
 
         // The Codex settings: a word or a whole number of seconds, by register only, for a
         // run that includes Codex, at --scope user. Each client a row names is an
@@ -55,10 +55,10 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
 
         // The approval for every client: approve or unset, by register only.
-        yield return () => (["register", "--name", "demo", "--client", "all", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
         yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve"], "status");
-        yield return () => (["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
+        yield return () => (["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
 
         yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve"], "status");
         yield return () => (["unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600"], "unregister");
@@ -278,7 +278,7 @@ internal sealed partial class ContractTests
         var fakes = FakeClients.Install(scratch);
         var run = await Tool.RunAsync(
             Tool.Sandbox(scratch),
-            ["register", "--name", "demo", "--client", "all", "--scope", "user", "--dry-run", "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", .. tail]);
+            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--dry-run", "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", .. tail]);
 
         using var document = Tool.Document(run);
         var server = document.RootElement.GetProperty("server");

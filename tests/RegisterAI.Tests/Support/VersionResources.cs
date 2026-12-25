@@ -4,7 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// Copies of the fake client's executable carrying a version resource of a test's choosing,

@@ -3,7 +3,7 @@
 
 using System.Text.Json;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>What the fake client found around itself, as <see cref="FakeClient.FirstLook"/> wrote it.</summary>
 /// <param name="Pid">Its process id.</param>

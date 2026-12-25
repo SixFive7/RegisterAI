@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
@@ -96,7 +96,7 @@ internal sealed partial class HouseRuleTests
         // Composed so that this file does not match its own scan.
         var attribute = "[" + "Skip";
         var call = "Skip" + ".";
-        const string Allowed = "tests/RegisterAI.Tests/Harness/RealClients.cs";
+        const string Allowed = "tests/RegisterAI.Tests/Support/RealClients.cs";
         var offenders = new List<string>();
 
         foreach (var file in (await RepositoryTree.FilesAsync()).Where(file => file.EndsWith(".cs", StringComparison.Ordinal)))

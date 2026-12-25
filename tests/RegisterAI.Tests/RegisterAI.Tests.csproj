@@ -8,7 +8,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>RegisterAI.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
-    <!-- Harness/FileNames.cs asks Windows for a file's short name and makes a hard
+    <!-- Support/FileNames.cs asks Windows for a file's short name and makes a hard
          link through LibraryImport, and FirstLook.cs asks about a process, whose
          marshalling code needs this. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -20,17 +20,16 @@
 
   <ItemGroup>
     <!-- The decision tests call the product in process. The contract tests run
-         the published executable instead; see Harness/Published.cs. -->
+         the published executable instead; see Support/Published.cs. -->
     <ProjectReference Include="..\..\src\RegisterAI\RegisterAI.csproj" />
     <!-- Built first so its output exists; the tests copy it as claude.exe and
          codex.exe. Its model is also compiled in here, for the decision tests,
          and what the client start tests ask the process for. -->
     <ProjectReference Include="..\FakeClient\FakeClient.csproj" ReferenceOutputAssembly="false" />
-    <Compile Include="..\FakeClient\ClientModel.cs" Link="Harness\ClientModel.cs" />
-    <Compile Include="..\FakeClient\AppServerModel.cs" Link="Harness\AppServerModel.cs" />
-    <Compile Include="..\FakeClient\CodexToml.cs" Link="Harness\CodexToml.cs" />
-    <Compile Include="..\FakeClient\FirstLook.cs" Link="Harness\FirstLook.cs" />
-    <Compile Include="..\FakeClient\StandIn.cs" Link="Harness\StandIn.cs" />
+    <Compile Include="..\FakeClient\ClientModel.cs" Link="Support\ClientModel.cs" />
+    <Compile Include="..\FakeClient\AppServerModel.cs" Link="Support\AppServerModel.cs" />
+    <Compile Include="..\FakeClient\FirstLook.cs" Link="Support\FirstLook.cs" />
+    <Compile Include="..\FakeClient\StandIn.cs" Link="Support\StandIn.cs" />
   </ItemGroup>
 
 </Project>

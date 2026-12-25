@@ -3,7 +3,7 @@
 
 using System.Text.Json;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// Runs the published RegisterAI.exe the way a caller does, in an environment that

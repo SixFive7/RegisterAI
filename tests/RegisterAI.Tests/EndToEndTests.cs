@@ -4,7 +4,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
@@ -32,9 +32,9 @@ internal sealed class EndToEndTests
 
         string[][] runs =
         [
-            ["register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", server, "--stdio"],
+            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", server, "--stdio"],
             ["status", "--name", "demo", "--owned-root", root, .. fakes.Arguments, "--", server, "--stdio"],
-            ["unregister", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", root, .. fakes.Arguments],
+            ["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, .. fakes.Arguments],
         ];
 
         foreach (var arguments in runs)
@@ -69,7 +69,7 @@ internal sealed class EndToEndTests
         var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
         await File.WriteAllTextAsync(server, "a server");
 
-        string[] register = ["register", "--name", "demo", "--client", "all", "--scope", "user", .. fakes.Arguments, "--", server];
+        string[] register = ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", server];
 
         _ = await Tool.RunAsync(sandbox, register);
         var again = await Tool.RunAsync(sandbox, register);
@@ -213,7 +213,7 @@ internal sealed class EndToEndTests
         var server = Path.Combine(root, "d" + "\u00EB" + "mo-mcp.exe");
         await File.WriteAllTextAsync(server, "a server");
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", root, .. fakes.Arguments, "--", server]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, .. fakes.Arguments, "--", server]);
 
         using var document = Tool.Document(run);
 
@@ -246,10 +246,10 @@ internal sealed class EndToEndTests
 
         string[][] runs =
         [
-            ["register", "--name", "demo", "--client", "all", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
-            ["register", "--name", "demo", "--client", "all", "--scope", "user", "--dry-run", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
+            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
+            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--dry-run", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ["status", "--name", "demo", .. fakes.Arguments],
-            ["unregister", "--name", "demo", "--client", "all", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
+            ["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ["status", "--name", "bad name"],
         ];
 

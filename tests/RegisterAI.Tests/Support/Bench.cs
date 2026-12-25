@@ -4,7 +4,7 @@
 using System.Text.Json.Nodes;
 using RegisterAI.FakeClient;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// The in-process fake: the client model answers every call the engine makes, against

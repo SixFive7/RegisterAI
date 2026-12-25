@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text.Json;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>Parts of a published result document as short text, for assertions that hold their order.</summary>
 internal static class ResultText

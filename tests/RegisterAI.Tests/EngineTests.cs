@@ -3,7 +3,7 @@
 
 using System.Text;
 using System.Text.Json.Nodes;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
@@ -241,7 +241,7 @@ internal sealed class EngineTests
         {
             bench.Runner.Calls.Clear();
 
-            var result = await bench.RunAsync([.. command[..1], "--client", "all", .. command[1..]]);
+            var result = await bench.RunAsync([.. command[..1], "--client", "claude-code", "--client", "codex", .. command[1..]]);
 
             await Assert.That(result.Results.Select(item => item.Action)).IsEquivalentTo([Change.RefusedForeign, Change.RefusedForeign]);
             await Assert.That(result.ExitCode).IsEqualTo(3);
@@ -358,10 +358,10 @@ internal sealed class EngineTests
     {
         using var bench = Bench.Create("unregister");
 
-        _ = await bench.RunAsync("register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+        _ = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
         bench.Runner.Calls.Clear();
 
-        var removed = await bench.RunAsync("unregister", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", bench.Root);
+        var removed = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root);
 
         await Assert.That(removed.Results.Select(item => item.Action)).IsEquivalentTo([Change.Removed, Change.Removed]);
         await Assert.That(removed.Results.Select(item => item.After.State)).IsEquivalentTo([State.Absent, State.Absent]);
@@ -372,7 +372,7 @@ internal sealed class EngineTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("remove list remove list");
 
         bench.Runner.Calls.Clear();
-        var again = await bench.RunAsync("unregister", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", bench.Root);
+        var again = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root);
 
         await Assert.That(again.Results.Select(item => item.Action)).IsEquivalentTo([Change.None, Change.None]);
         await Assert.That(again.ExitCode).IsEqualTo(0);
@@ -390,7 +390,7 @@ internal sealed class EngineTests
         using var bench = Bench.Create("noclient");
         bench.Variables["PATH"] = string.Empty;
 
-        var register = await bench.RunAsync("register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+        var register = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
 
         await Assert.That(register.Results.Select(item => item.Action)).IsEquivalentTo([Change.ClientNotFound, Change.ClientNotFound]);
         await Assert.That(register.ExitCode).IsEqualTo(5);
@@ -461,7 +461,7 @@ internal sealed class EngineTests
     [Test]
     public async Task TheCommandsAreEachClientsOwnAndTheSeparatorIsThere()
     {
-        var request = Bench.Parse("register", "--name", "demo", "--client", "all", "--scope", "user", "--env", "A=1", "--", "-dash.exe", "--stdio");
+        var request = Bench.Parse("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--env", "A=1", "--", "-dash.exe", "--stdio");
 
         await Assert.That(Sequence(ClientRules.AddArguments(ClientId.ClaudeCode, request)))
             .IsEqualTo("mcp add demo --scope user --env A=1 -- -dash.exe --stdio");
@@ -609,7 +609,7 @@ internal sealed class EngineTests
         await Assert.That(ClientRules.NotFound(ClientId.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
     }
 
-    /// <summary>Both clients, always in the same order, whatever order they were asked in.</summary>
+    /// <summary>Both clients, always in the same order, whatever order they were asked in, and <c>all</c> for every client there is.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task BothClientsAreListedInAFixedOrderWithDistinctIds()
@@ -618,6 +618,7 @@ internal sealed class EngineTests
         await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--client", "codex", "--client", "claude-code").Clients.Select(client => client.Info().Word)))
             .IsEqualTo("claude-code codex");
         await Assert.That(Bench.Parse("status", "--name", "demo", "--client", "codex", "--client", "codex").Clients).IsEquivalentTo([ClientId.Codex]);
+        await Assert.That(Bench.Parse("register", "--name", "demo", "--client", "all", "--", "x.exe").Clients).IsEquivalentTo(Clients.All.Select(client => client.Id));
     }
 
     /// <summary>
@@ -666,7 +667,7 @@ internal sealed class EngineTests
     {
         using var bench = Bench.Create("dryrun");
 
-        var result = await bench.RunAsync("register", "--name", "demo", "--client", "all", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--", bench.Server);
+        var result = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--", bench.Server);
 
         await Assert.That(result.Results.Select(item => item.Action)).IsEquivalentTo([Change.Added, Change.Added]);
         await Assert.That(result.Results.Select(item => item.After.State)).IsEquivalentTo([State.Ours, State.Ours]);

@@ -4,7 +4,7 @@
 using System.Diagnostics;
 using System.Text;
 using RegisterAI.FakeClient;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 

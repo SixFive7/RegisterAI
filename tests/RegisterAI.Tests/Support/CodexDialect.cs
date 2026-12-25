@@ -3,7 +3,7 @@
 
 using System.Text.Json.Nodes;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// What a Codex answers to the commands register uses for an entry's settings, as one

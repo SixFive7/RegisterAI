@@ -14,7 +14,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeClient;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
@@ -76,7 +76,7 @@ internal sealed class ClientStartTests
         await Assert.That(ordinary.Inheritable).Contains(handle);
         await Assert.That(ordinary.JobLimits).IsNotEqualTo(JobLimits);
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "all", "--scope", "user", "--codex-tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--codex-tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         var clients = (await Look.ReadAsync(look)).Skip(1).ToList();
 
         await Assert.That(run.ExitCode).IsEqualTo(0);

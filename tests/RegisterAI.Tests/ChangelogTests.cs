@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 

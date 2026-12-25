@@ -4,7 +4,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>What a child process did.</summary>
 /// <param name="ExitCode">Its exit code, or -1 when it was killed for running too long.</param>

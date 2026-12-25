@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
@@ -324,7 +324,7 @@ internal sealed class RealClientTests
         await File.WriteAllTextAsync(server, "a server");
 
         var name = RealClients.ServerName(scratch);
-        string[] register = ["register", "--name", name, "--client", "all", .. where, "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
+        string[] register = ["register", "--name", name, "--client", "claude-code", "--client", "codex", .. where, "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
 
         var added = await RunAsync(sandbox, register);
 
@@ -340,7 +340,7 @@ internal sealed class RealClientTests
 
         await Assert.That(Words(again, "action")).IsEqualTo("none none");
 
-        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "all", .. where, "--owned-root", root, .. real.Arguments]);
+        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "claude-code", "--client", "codex", .. where, "--owned-root", root, .. real.Arguments]);
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         await Assert.That(Words(removed, "after", "state")).IsEqualTo("absent absent");
@@ -364,12 +364,12 @@ internal sealed class RealClientTests
 
         RealClients.SeedClaude(sandbox);
 
-        var added = await RunAsync(sandbox, ["register", "--name", name, "--client", "all", .. real.Arguments, "--", Spelled]);
+        var added = await RunAsync(sandbox, ["register", "--name", name, "--client", "claude-code", "--client", "codex", .. real.Arguments, "--", Spelled]);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(Spelled + " " + Spelled);
 
-        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "all", .. real.Arguments, "--", Spelled]);
+        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--client", "claude-code", "--client", "codex", .. real.Arguments, "--", Spelled]);
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
 
@@ -443,7 +443,7 @@ internal sealed class RealClientTests
         RealClients.SeedClaude(sandbox);
         await File.WriteAllTextAsync(server, "a server");
 
-        var added = await RunAsync(sandbox, ["register", "--name", RealClients.ServerName(scratch), "--client", "all", "--scope", "user", "--owned-root", root, .. real.Arguments, "--", server]);
+        var added = await RunAsync(sandbox, ["register", "--name", RealClients.ServerName(scratch), "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, .. real.Arguments, "--", server]);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(server + " " + server);

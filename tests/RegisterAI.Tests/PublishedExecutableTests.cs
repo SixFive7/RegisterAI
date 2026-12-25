@@ -3,7 +3,7 @@
 
 using System.Reflection.PortableExecutable;
 using System.Text;
-using RegisterAI.Tests.Harness;
+using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 

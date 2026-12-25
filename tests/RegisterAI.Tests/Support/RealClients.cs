@@ -3,7 +3,7 @@
 
 using System.Globalization;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// This machine's real Claude Code and Codex, copied into the repository's scratch

@@ -3,7 +3,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace RegisterAI.Tests.Harness;
+namespace RegisterAI.Tests.Support;
 
 /// <summary>The other names Windows gives a file: its 8.3 short name, and a hard link.</summary>
 internal static partial class FileNames

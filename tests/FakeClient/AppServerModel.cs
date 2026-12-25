@@ -35,8 +35,8 @@ namespace RegisterAI.FakeClient;
 /// none of it; <c>crash-after-batch</c> writes a batch and exits 101 before it answers; <c>silent</c> never answers; <c>stuck</c> does not even
 /// read its input, so the end of it does not end the process; <c>crash</c> answers
 /// <c>initialize</c> and a read, and exits 101 at the first write; <c>crash-quote-config</c> does
-/// the same with the error a TOML parse error prints, quoting the last line of its config.toml, which
-/// for an entry with variables holds one of their values; <c>refuse-quote-config</c> refuses every
+/// the same with the error a TOML parse error prints, quoting the line of its config.toml that
+/// holds the last variable of an entry; <c>refuse-quote-config</c> refuses every
 /// read and write with that same error; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
@@ -161,16 +161,6 @@ internal sealed class AppServerModel
             return null;
         }
 
-        try
-        {
-            _ = ClientModel.LoadServers(home);
-        }
-        catch (FormatException failure)
-        {
-            refused = ClientModel.LoadRefused(home, failure);
-            return null;
-        }
-
         refused = null;
 
         foreach (var file in Residue)
@@ -291,20 +281,18 @@ internal sealed class AppServerModel
             return [];
         }
 
-        // The file's last line, which for an entry with variables holds one of their values,
-        // quoted the way a TOML parse error quotes the line it stopped at.
         if (_mode is "crash-quote-config" && method is not "config/read")
         {
             Ended = true;
             ExitCode = 101;
-            _ = _error.Append(LastLineQuoted());
+            _ = _error.Append(VariableQuoted());
 
             return [];
         }
 
         if (_mode is "refuse-quote-config")
         {
-            return [Refusal(id, LastLineQuoted(), "configValidationError")];
+            return [Refusal(id, VariableQuoted(), "configValidationError")];
         }
 
         var parameters = message["params"] as JsonObject ?? [];
@@ -319,13 +307,16 @@ internal sealed class AppServerModel
         return answered is null ? [] : [answered];
     }
 
-    /// <summary>A TOML parse error that quotes the last line of config.toml.</summary>
-    private string LastLineQuoted()
+    /// <summary>
+    /// A TOML parse error that quotes the line of the last server's last variable, written
+    /// as Codex writes it: a literal string when it holds a backslash, else a basic one.
+    /// </summary>
+    private string VariableQuoted()
     {
-        var file = Path.Combine(Home, ClientModel.CodexStateFile);
-        var lines = File.Exists(file) ? File.ReadAllLines(file).Where(line => line.Length > 0).ToArray() : [];
+        var (key, value) = ClientModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last();
+        var quote = value!.GetValue<string>().Contains('\\', StringComparison.Ordinal) ? '\'' : '"';
 
-        return $"TOML parse error at line {lines.Length}, column 1\n  |\n{lines.Length} | {lines.LastOrDefault()}\n  | ^\n";
+        return $"TOML parse error at line 4, column 1\n  |\n4 | {key} = {quote}{value}{quote}\n  | ^\n";
     }
 
     /// <summary>Its input has ended: it exits.</summary>
@@ -399,7 +390,8 @@ internal sealed class AppServerModel
 
     /// <summary>
     /// What the configuration holds: the merged view, and with it the layers, of which the
-    /// user's is the file as it is, without a key the model keeps as null.
+    /// user's is the file as it is, without a key the model keeps as null, and with a
+    /// key that is a table of its own after the others, where TOML has it.
     /// </summary>
     private string Read(JsonNode id)
     {
@@ -409,7 +401,7 @@ internal sealed class AppServerModel
         foreach (var (name, server) in servers)
         {
             file[name] = server is JsonObject table
-                ? new JsonObject([.. table.Where(pair => pair.Value is not null).Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value!.DeepClone()))])
+                ? new JsonObject([.. table.Where(pair => pair.Value is not null).OrderBy(pair => pair.Value is JsonObject).Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value!.DeepClone()))])
                 : server?.DeepClone();
         }
 
