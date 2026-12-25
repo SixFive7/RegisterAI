@@ -49,41 +49,40 @@ internal static class Describe
             },
             "results": {
               "type": "array",
-              "description": "One per harness, claude-code first. status writes statusResult, register and unregister write changeResult. Empty in a usage error.",
+              "description": "One per harness, in the order of harnesses in describe. status writes statusResult, register and unregister write changeResult. Empty in a usage error.",
               "items": { "oneOf": [{ "$ref": "#/$defs/statusResult" }, { "$ref": "#/$defs/changeResult" }] }
             }
           },
           "$defs": {
             "entry": {
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "enabled", "toolApproval", "codex"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "enabled", "toolApproval", "settings"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" }, "description": "Variable names only." },
                 "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the harness's own expansion and a PATH search for a bare name." },
-                "enabled": { "type": ["boolean", "null"], "description": "Whether the harness has the entry switched on, read from codex mcp list. null for Claude Code, where there is no entry, and where Codex does not say." },
+                "enabled": { "type": ["boolean", "null"], "description": "Whether the harness has the entry switched on. null where there is no entry and where the harness does not say." },
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
-                "codex": { "$ref": "#/$defs/settings" }
+                "settings": { "$ref": "#/$defs/settings" }
               }
             },
             "toolApproval": {
               "type": ["string", "null"],
-              "description": "Whether the harness runs the server's tools without asking, in one word for every harness: approve, none when the entry says nothing, or another word the harness has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
+              "description": "Whether the harness runs the server's tools without asking, in one word for every harness: approve, none when nothing is set, or another word the harness has for it, such as ask, deny or one that --tool-approval takes for that harness alone. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
             },
             "settings": {
-              "description": "The settings of the caller's own Codex entry, read with codex mcp get by status and register. null for Claude Code, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
+              "description": "The time limits of the caller's own entry, read by status and register. null for a harness that has none, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
               "oneOf": [
                 { "type": "null" },
                 {
                   "type": "object",
-                  "required": ["toolApproval", "startupTimeout", "toolTimeout", "error"],
+                  "required": ["startupTimeout", "toolTimeout", "error"],
                   "properties": {
-                    "toolApproval": { "type": ["string", "null"], "description": "default_tools_approval_mode: auto, prompt, writes or approve, or null when it is not set. A word a newer Codex adds is passed on as it is." },
-                    "startupTimeout": { "type": ["number", "null"], "description": "startup_timeout_sec in seconds, or null when it is not set." },
-                    "toolTimeout": { "type": ["number", "null"], "description": "tool_timeout_sec in seconds, or null when it is not set." },
-                    "error": { "type": ["string", "null"], "description": "Why the settings could not be read; the three values are then null and mean not known." }
+                    "startupTimeout": { "type": ["number", "null"], "description": "How long the harness waits for the server to start, in seconds, or null when it is not set." },
+                    "toolTimeout": { "type": ["number", "null"], "description": "How long the harness waits for one call of a tool, in seconds, or null when it is not set." },
+                    "error": { "type": ["string", "null"], "description": "Why they could not be read; both are then null and mean not known." }
                   }
                 }
               ]
@@ -119,7 +118,7 @@ internal static class Describe
             "statusResult": {
               "allOf": [{ "$ref": "#/$defs/place" }],
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "enabled", "toolApproval", "codex", "advice", "error"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "enabled", "toolApproval", "settings", "advice", "error"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
@@ -128,7 +127,7 @@ internal static class Describe
                 "resolvesTo": { "type": ["string", "null"] },
                 "enabled": { "type": ["boolean", "null"] },
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
-                "codex": { "$ref": "#/$defs/settings" },
+                "settings": { "$ref": "#/$defs/settings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
               }
@@ -169,7 +168,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");
-            writer.WriteString("summary", "Registers a local MCP server with coding harnesses by running each harness's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Every entry is the user's own and holds in every project. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to the user's settings.json itself and keeps every other key and value in it. A Codex entry's settings are written through Codex's own app-server and read back. It writes nothing in the registry.");
+            writer.WriteString("summary", string.Join(' ', HelpText.Summary));
 
             writer.WriteStartArray("verbs");
             foreach (var verb in CommandLine.Verbs)

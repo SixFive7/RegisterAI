@@ -30,7 +30,7 @@
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
         "enabled": null,
         "toolApproval": null,
-        "codex": null
+        "settings": null
       },
       "action": "removed",
       "after": {
@@ -41,7 +41,7 @@
         "resolvesTo": null,
         "enabled": null,
         "toolApproval": null,
-        "codex": null
+        "settings": null
       },
       "ran": [
         {
@@ -85,7 +85,7 @@
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
         "enabled": true,
         "toolApproval": null,
-        "codex": null
+        "settings": null
       },
       "action": "removed",
       "after": {
@@ -96,7 +96,7 @@
         "resolvesTo": null,
         "enabled": null,
         "toolApproval": null,
-        "codex": null
+        "settings": null
       },
       "ran": [
         {

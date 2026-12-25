@@ -341,7 +341,7 @@ internal static class HarnessRules
     /// never run: cmd.exe would read the arguments a second time, and the process started
     /// would be cmd.exe and not the harness.
     /// </summary>
-    /// <remarks>Measured 2026-12-15 with npm 11.20.0 and @anthropic-ai/claude-code 2.1.347; see docs/harnesses.md.</remarks>
+    /// <remarks>Measured 2026-12-15 with npm 11.20.0 and @anthropic-ai/claude-code 2.1.347; see docs/harnesses/claude-code.md.</remarks>
     private static string? FromClaudeCodeNpm(Machine machine, Looked looked)
     {
         foreach (var prefix in NpmPrefixes(machine))
@@ -415,7 +415,7 @@ internal static class HarnessRules
     /// by number among those <c>.obsolete</c>, VS Code's list of the folders it replaced and
     /// will delete, does not name.
     /// </summary>
-    /// <remarks>Read from VS Code's files on 2026-12-15 with the extension at 2.1.347; see docs/harnesses.md.</remarks>
+    /// <remarks>Read from VS Code's files on 2026-12-15 with the extension at 2.1.347; see docs/harnesses/claude-code.md.</remarks>
     private static string? FromVsCodeExtension(Machine machine, Looked looked)
     {
         var extensions = VsCodeExtensions(machine);

@@ -70,6 +70,16 @@ internal sealed record VerbSpec(
     Tail Tail,
     IReadOnlyList<IReadOnlyList<string>> Examples);
 
+/// <summary>A time limit in an entry that more than one harness can have, each under a key of its own.</summary>
+internal enum Setting
+{
+    /// <summary>How long the harness waits for the server to start.</summary>
+    StartupTimeout,
+
+    /// <summary>How long the harness waits for one call of a tool.</summary>
+    ToolTimeout,
+}
+
 /// <summary>A command line that was understood.</summary>
 internal sealed record Request
 {
@@ -113,16 +123,14 @@ internal sealed record Request
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     /// <summary>
-    /// What <c>--tool-approval</c> asks for, for every harness: <see cref="ApprovalWords.Approve"/>,
-    /// <see cref="ApprovalWords.Unset"/>, or null when the option was left out.
+    /// What <c>--tool-approval</c> asks for: <see cref="ApprovalWords.Approve"/>,
+    /// <see cref="ApprovalWords.Unset"/>, a word every harness asked for has of its own, or
+    /// null when the option was left out.
     /// </summary>
     public string? ToolApproval { get; init; }
 
-    /// <summary>
-    /// The Codex settings named with the <c>--codex-</c> options, by Codex's key: the value
-    /// as Codex prints it, or null to remove the key. A setting not named is not here.
-    /// </summary>
-    public IReadOnlyDictionary<string, string?> CodexAsked { get; init; } = new Dictionary<string, string?>();
+    /// <summary>The time limits the call names, in whole seconds, or null to remove one. A limit not named is not here.</summary>
+    public IReadOnlyDictionary<Setting, int?> Settings { get; init; } = new Dictionary<Setting, int?>();
 }
 
 /// <summary>What a command line asks for.</summary>
@@ -161,18 +169,25 @@ internal static partial class CommandLine
     /// <summary>The longest budget accepted, in seconds.</summary>
     public const int MaximumTimeoutSeconds = 3600;
 
+    /// <summary>The longest time limit an entry is given, in seconds: a day.</summary>
+    public const int MaximumLimitSeconds = 86400;
+
+    /// <summary>The option that sets each time limit.</summary>
+    private static readonly (string Option, Setting Setting)[] Limits = [("--startup-timeout", Setting.StartupTimeout), ("--tool-timeout", Setting.ToolTimeout)];
+
+    private static readonly string[] HarnessWords = [.. HarnessList.All.Select(harness => harness.Word), "all"];
+
     /// <summary>Every option, in the order help lists them.</summary>
     public static IReadOnlyList<OptionSpec> Options { get; } =
     [
         new("--name", "server", "The server's name in the harness. Letters, digits, '-' and '_'."),
-        new("--harness", "id", "claude-code, codex or all. Repeatable. Default for status: all.", Repeatable: true, Values: ["claude-code", "codex", "all"]),
-        new("--scope", "scope", "user: every project of this Windows user, the one scope there is. It may be left out.", Values: ["user"]),
+        new("--harness", "id", $"{Either(HarnessWords)}. Repeatable. Default for status: all.", Repeatable: true, Values: HarnessWords),
+        new("--scope", "scope", "user: every project of this Windows user, except one that has an entry of that name itself. The one scope there is, so it may be left out.", Values: ["user"]),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
-        new(ApprovalWords.Option, "word", "approve: the harness runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every harness. For Claude Code it is the rule mcp__<name>__* in the user's settings.json. For Codex it is the entry's default_tools_approval_mode.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
-        new("--codex-tool-approval", "mode", "Codex only: exactly what the entry's default_tools_approval_mode has to be, one of auto, prompt, writes and approve, or unset to remove it. For Codex it goes before --tool-approval.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
-        new("--startup-timeout", "seconds|unset", "Codex only: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
-        new("--tool-timeout", "seconds|unset", "Codex only: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
+        new(ApprovalWords.Option, "word", ApprovalText(), Values: [.. HarnessList.All.SelectMany(Words).Distinct()]),
+        new("--startup-timeout", "seconds|unset", LimitText("the server to start", Setting.StartupTimeout)),
+        new("--tool-timeout", "seconds|unset", LimitText("one call of a tool", Setting.ToolTimeout)),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
@@ -200,7 +215,7 @@ internal static partial class CommandLine
             "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise. Safe to repeat.",
             "--name <server> --harness <id> [options] -- <command> [args...]",
             ["--name", "--harness"],
-            ["--scope", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--startup-timeout", "--tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--harness-exe"],
+            ["--scope", "--owned-root", "--env", ApprovalWords.Option, "--startup-timeout", "--tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--harness-exe"],
             Tail.Required,
             [
                 ["register", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
@@ -219,6 +234,19 @@ internal static partial class CommandLine
         new(Verb.License, "license", Writes: false, "Print the licence terms.", string.Empty, [], [], Tail.None, [["license"]]),
         new(Verb.Help, "help", Writes: false, "Print this text, or one verb's part of it.", "[verb]", [], [], Tail.None, [["help", "register"]]),
     ];
+
+    /// <summary>The words <c>--tool-approval</c> takes for a harness.</summary>
+    private static string[] Words(HarnessInfo harness) => [ApprovalWords.Approve, ApprovalWords.Unset, .. harness.ApprovalWords];
+
+    /// <summary>Words as a sentence lists them: <c>a, b or c</c>.</summary>
+    private static string Either(IReadOnlyList<string> words) => string.Join(", ", words.SkipLast(1)) + " or " + words[^1];
+
+    private static string ApprovalText() =>
+        "approve: the harness runs the server's tools without asking, also where a setting asks; one that refuses stays. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where nothing is set. Every harness takes these two."
+        + string.Concat(HarnessList.All.Where(harness => harness.ApprovalWords.Count > 0).Select(harness => $" {harness.Name} also takes {Either(harness.ApprovalWords)}, written as it is."));
+
+    private static string LimitText(string what, Setting setting) =>
+        $"How long the harness waits for {what}: a whole number of seconds from 1 to {MaximumLimitSeconds}, or unset for the harness's own limit. Not given, it is left as it is. For {string.Join(" and ", HarnessList.All.Where(harness => harness.Settings.Contains(setting)).Select(harness => harness.Name))}.";
 
     /// <summary>An option's row.</summary>
     /// <param name="name">The option, with its dashes.</param>
@@ -393,13 +421,11 @@ internal static partial class CommandLine
 
         if (unknownHarness is not null)
         {
-            return Usage(spec, $"'{unknownHarness}' is not a harness. Use claude-code, codex or all.");
+            return Usage(spec, $"'{unknownHarness}' is not a harness. Use {Either(HarnessWords)}.");
         }
 
         var all = harnessWords.Count is 0 || harnessWords.Contains("all");
-        IReadOnlyList<HarnessId> harnesses = all
-            ? [.. HarnessList.All.Select(harness => harness.Id)]
-            : [.. HarnessList.All.Where(harness => harnessWords.Contains(harness.Word)).Select(harness => harness.Id)];
+        List<HarnessInfo> harnesses = [.. HarnessList.All.Where(harness => all || harnessWords.Contains(harness.Word))];
 
         if (one("--scope") is { } scope and not "user")
         {
@@ -446,50 +472,43 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
-        // Every harness takes this one, so a caller can hand the same option to every call it
-        // makes.
+        // A harness asked for that lacks a word or an option would be left without what the
+        // call asks, so nothing runs for any of them.
         var approval = one(ApprovalWords.Option);
 
-        if (approval is not (null or ApprovalWords.Approve or ApprovalWords.Unset))
+        if (approval is not null && harnesses.Find(harness => !Words(harness).Contains(approval)) is { } without)
         {
-            return Usage(spec, $"{ApprovalWords.Option} '{approval}' is not {ApprovalWords.Approve} or {ApprovalWords.Unset}. Codex's other words go with {CodexSetting.Approval.Option}.");
+            var other = HarnessList.All.Any(harness => harness.ApprovalWords.Contains(approval)) ? $" Give {without.Word} a call of its own." : string.Empty;
+
+            return Usage(spec, $"{ApprovalWords.Option} '{approval}' is not a word for {without.Name}, which takes {Either(Words(without))}.{other}");
         }
 
-        var asked = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var settings = new Dictionary<Setting, int?>();
 
-        foreach (var setting in CodexSetting.All)
+        foreach (var (option, setting) in Limits)
         {
-            if (one(setting.Option) is not { } value)
+            if (one(option) is not { } value)
             {
                 continue;
             }
 
-            if (value is CodexSetting.Unset)
+            if (harnesses.Find(harness => !harness.Settings.Contains(setting)) is { } lacking)
             {
-                asked[setting.Key] = null;
+                return Usage(spec, $"{option} is not an option for {lacking.Name}, which has no such setting. Give {lacking.Word} a call of its own, without it.");
             }
-            else if (setting.Kind is SettingKind.Word)
-            {
-                if (!setting.Words.Contains(value))
-                {
-                    return Usage(spec, $"{setting.Option} '{value}' is not one of {string.Join(", ", setting.Words)} or {CodexSetting.Unset}.");
-                }
 
-                asked[setting.Key] = value;
-            }
-            else if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var whole) && whole is >= 1 and <= CodexSetting.MaximumSeconds)
+            if (value is ApprovalWords.Unset)
             {
-                asked[setting.Key] = whole.ToString(CultureInfo.InvariantCulture);
+                settings[setting] = null;
+            }
+            else if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var whole) && whole is >= 1 and <= MaximumLimitSeconds)
+            {
+                settings[setting] = whole;
             }
             else
             {
-                return Usage(spec, $"{setting.Option} '{value}' is not a whole number of seconds from 1 to {CodexSetting.MaximumSeconds}, or {CodexSetting.Unset}.");
+                return Usage(spec, $"{option} '{value}' is not a whole number of seconds from 1 to {MaximumLimitSeconds}, or {ApprovalWords.Unset}.");
             }
-        }
-
-        if (CodexSetting.All.FirstOrDefault(setting => given.ContainsKey(setting.Option)) is { } codexOption && !harnesses.Contains(HarnessId.Codex))
-        {
-            return Usage(spec, $"{codexOption.Option} sets a Codex setting, and --harness names only Claude Code. Add --harness codex, or leave {codexOption.Option} out.");
         }
 
         var executables = new Dictionary<HarnessId, string>();
@@ -502,7 +521,7 @@ internal static partial class CommandLine
 
             if (HarnessList.All.FirstOrDefault(harness => harness.Word == word) is not { } harness)
             {
-                return Usage(spec, $"--harness-exe needs <id>=<path> with an id of claude-code or codex; '{word}' is not one.");
+                return Usage(spec, $"--harness-exe needs <id>=<path> with an id of {Either(HarnessWords[..^1])}; '{word}' is not one.");
             }
 
             if (!Path.IsPathFullyQualified(path))
@@ -512,11 +531,10 @@ internal static partial class CommandLine
 
             var full = Path.GetFullPath(path);
 
-            // cmd.exe runs a batch file. It would expand and drop characters of the
-            // arguments, and what the file starts would leave the harness's job.
+            // cmd.exe runs a batch file, and would expand and drop characters of the arguments.
             if (HarnessProcess.IsBatchFile(full))
             {
-                return Usage(spec, $"--harness-exe {word}= '{path}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
+                return Usage(spec, $"--harness-exe {word}= '{path}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way. Name the program it runs.");
             }
 
             if (!executables.TryAdd(harness.Id, full))
@@ -531,7 +549,7 @@ internal static partial class CommandLine
             {
                 Verb = spec.Verb,
                 Name = name,
-                Harnesses = harnesses,
+                Harnesses = [.. harnesses.Select(harness => harness.Id)],
                 AllHarnesses = all,
                 OwnedRoots = roots,
                 Environment = environment,
@@ -543,13 +561,13 @@ internal static partial class CommandLine
                 Command = tail.Count > 0 ? tail[0] : null,
                 Arguments = [.. tail.Skip(1)],
                 ToolApproval = approval,
-                CodexAsked = asked,
+                Settings = settings,
             },
             spec);
     }
 
     /// <summary>What a command line that asks for a project's scope is told.</summary>
-    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 1.0.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the harness's own command, which the README names.";
+    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 1.0.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the harness's own command: https://github.com/SixFive7/RegisterAI/blob/master/docs/upgrading.md names it.";
 
     private static Parsed Usage(VerbSpec? spec, string error) => new(Outcome.Usage, Verb: spec, Error: error);
 

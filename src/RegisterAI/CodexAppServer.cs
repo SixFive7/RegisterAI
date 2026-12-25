@@ -257,7 +257,7 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
             {
                 writer.WriteNull("value");
             }
-            else if (edit.Setting.Kind is SettingKind.Seconds)
+            else if (edit.Setting.Limit is not null)
             {
                 writer.WriteNumber("value", CodexSetting.Seconds(edit.Value) ?? 0);
             }

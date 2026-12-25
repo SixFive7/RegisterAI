@@ -89,15 +89,15 @@ internal sealed class RealHarnessTests
             // A status result has no action and no record of what ran.
             return (
                 result.TryGetProperty("action", out var action) ? action.GetString()! : "status",
-                ResultText.Codex(result.TryGetProperty("after", out var after) ? after : result),
+                ResultText.Settings(result.TryGetProperty("after", out var after) ? after : result),
                 result.TryGetProperty("ran", out _) ? ResultText.Ran(result) : "-");
         }
 
-        await Assert.That(await run(register("--codex-tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700")))
+        await Assert.That(await run(register("--tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700")))
             .IsEqualTo(("added", "approve 60 700", "list add list get app-server get"));
-        await Assert.That(await run(register("--codex-tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700")))
+        await Assert.That(await run(register("--tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700")))
             .IsEqualTo(("none", "approve 60 700", "list get"));
-        await Assert.That(await run(register("--codex-tool-approval", "prompt")))
+        await Assert.That(await run(register("--tool-approval", "prompt")))
             .IsEqualTo(("updated", "prompt 60 700", "list get app-server get"));
         await Assert.That(await run(register("--replace")))
             .IsEqualTo(("replaced", "prompt 60 700", "list get app-server list get"));
@@ -198,18 +198,18 @@ internal sealed class RealHarnessTests
             await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
             await Assert.That(ResultText.Advice(result, "settings-not-set")).IsNull().Because(done.Output);
 
-            return string.Join(" | ", result.GetProperty("action").GetString(), ResultText.Codex(after), after.GetProperty("toolApproval").GetString() ?? "null", ResultText.Ran(result));
+            return string.Join(" | ", result.GetProperty("action").GetString(), ResultText.Settings(after), after.GetProperty("toolApproval").GetString() ?? "null", ResultText.Ran(result));
         }
 
         await Assert.That(await run(codex())).IsEqualTo("added | approve - - | approve | list add list get app-server get");
         await Assert.That(await run(codex())).IsEqualTo("none | approve - - | approve | list get");
         await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("updated | - - - | none | list get app-server get");
-        await Assert.That(await run(codex("--codex-tool-approval", "prompt"))).IsEqualTo("updated | prompt - - | prompt | list get app-server get");
+        await Assert.That(await run(codex("--tool-approval", "prompt"))).IsEqualTo("updated | prompt - - | prompt | list get app-server get");
         await Assert.That(await run(codex())).IsEqualTo("none | prompt - - | prompt | list get");
         await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("none | prompt - - | prompt | list get");
         await Assert.That(await run(codex("--replace", "--tool-approval", "unset"))).IsEqualTo("replaced | prompt - - | prompt | list get app-server list get");
         await Assert.That(await run(codex("--tool-approval", "approve"))).IsEqualTo("updated | approve - - | approve | list get app-server get");
-        await Assert.That(await run(codex("--tool-approval", "approve", "--codex-tool-approval", "writes"))).IsEqualTo("updated | writes - - | writes | list get app-server get");
+        await Assert.That(await run(codex("--tool-approval", "writes"))).IsEqualTo("updated | writes - - | writes | list get app-server get");
         await Assert.That(await run(["unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", root, "--harness-exe", "codex=" + real.Codex])).IsEqualTo("removed | null | null | list remove list");
         await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("added | - - - | none | list add list get");
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();

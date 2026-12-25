@@ -9,35 +9,32 @@ namespace RegisterAI.Tests.Support;
 /// <summary>Parts of a published result document as short text, for assertions that hold their order.</summary>
 internal static class ResultText
 {
-    private static readonly string[] Members = ["toolApproval", "startupTimeout", "toolTimeout"];
-
     /// <summary>
-    /// The <c>codex</c> member of an entry or a status result as its three settings in
-    /// order, '-' for one that is not set, <c>null</c> for none, or why they could not be
-    /// read.
+    /// How the tools of an entry or a status result are approved and its two time limits, in
+    /// that order, '-' for one that is not set, <c>null</c> where it has no settings, or why
+    /// they could not be read.
     /// </summary>
     /// <param name="holder">The entry or the result.</param>
     /// <returns>The text.</returns>
-    public static string Codex(JsonElement holder)
+    public static string Settings(JsonElement holder)
     {
-        var codex = holder.GetProperty("codex");
+        var settings = holder.GetProperty("settings");
 
-        if (codex.ValueKind is JsonValueKind.Null)
+        if (settings.ValueKind is JsonValueKind.Null)
         {
             return "null";
         }
 
-        if (codex.GetProperty("error").ValueKind is JsonValueKind.String)
+        if (settings.GetProperty("error").ValueKind is JsonValueKind.String)
         {
-            return "unread: " + codex.GetProperty("error").GetString();
+            return "unread: " + settings.GetProperty("error").GetString();
         }
 
-        return string.Join(' ', Members.Select(name => codex.GetProperty(name) switch
-        {
-            { ValueKind: JsonValueKind.Null } => "-",
-            { ValueKind: JsonValueKind.Number } number => number.GetDouble().ToString(CultureInfo.InvariantCulture),
-            var word => word.GetString()!,
-        }));
+        var approval = holder.GetProperty("toolApproval").GetString();
+
+        return string.Join(' ', approval is "none" ? "-" : approval, of("startupTimeout"), of("toolTimeout"));
+
+        string of(string name) => settings.GetProperty(name) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble().ToString(CultureInfo.InvariantCulture) : "-";
     }
 
     /// <summary>Each harness command a result ran, as its verb, or <c>app-server</c>.</summary>

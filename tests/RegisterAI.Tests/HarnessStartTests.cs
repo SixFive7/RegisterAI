@@ -64,7 +64,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That((await Look.ReadAsync(look)).Single().JobLimits).IsNotEqualTo(JobLimits);
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         var harnesses = (await Look.ReadAsync(look)).Skip(1).ToList();
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
@@ -151,14 +151,14 @@ internal sealed class HarnessStartTests
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
-        await Assert.That(ResultText.Codex(result.GetProperty("after"))).IsEqualTo("approve - 700");
+        await Assert.That(ResultText.Settings(result.GetProperty("after"))).IsEqualTo("approve - 700");
         await Assert.That(standIn.Running).IsTrue();
     }
 
     /// <summary>
     /// A process that a harness left behind with the harness's own output in its hands holds
     /// up neither the run nor the end of RegisterAI's output. What that harness printed is
-    /// not in the document; its exit code is, and the entry is read back.
+    /// not in the document, which says why; its exit code is, and the entry is read back.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -182,7 +182,36 @@ internal sealed class HarnessStartTests
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
         await Assert.That(result.GetProperty("ran")[1].GetProperty("exitCode").GetInt32()).IsEqualTo(0);
+        await Assert.That(result.GetProperty("said").GetString()!).StartsWith("(its output could not be read to its end, because a process it started still holds it)");
         await Assert.That(standIn.Running).IsTrue();
+    }
+
+    /// <summary>
+    /// A reading whose answer such a process holds is no answer: it exited 0, and what is
+    /// registered is still not known, so nothing is written and the error says why.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AReadingWhoseOutputIsHeldIsNoAnswer()
+    {
+        using var scratch = Scratch.Create("start-held-reading");
+        var fakes = FakeHarnesses.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var left = scratch.In("left-behind.json");
+
+        sandbox[StandIn.Variable] = "list|" + left + "|holding";
+
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
+        var run = await tool.EndAsync(Tool.Budget);
+
+        using var document = Tool.Document(run);
+        var result = document.RootElement.GetProperty("results")[0];
+
+        await Assert.That(run.ExitCode).IsEqualTo(4);
+        await Assert.That(ResultText.Ran(result)).IsEqualTo("list");
+        await Assert.That(result.GetProperty("error").GetString())
+            .IsEqualTo("'codex mcp list --json' exited 0, saying: (its output could not be read to its end, because a process it started still holds it), so what Codex has registered is not known. Nothing was changed.");
     }
 
     /// <summary>
@@ -252,7 +281,7 @@ internal sealed class HarnessStartTests
 
                 await Assert.That(run.ExitCode).IsEqualTo(2);
                 await Assert.That(document.RootElement.GetProperty("error").GetString())
-                    .IsEqualTo($"--harness-exe {harness}= '{given}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
+                    .IsEqualTo($"--harness-exe {harness}= '{given}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way. Name the program it runs.");
                 await Assert.That(document.RootElement.GetProperty("results").GetArrayLength()).IsEqualTo(0);
             }
         }
@@ -410,7 +439,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That(read).IsEqualTo(6);
         await Assert.That(get.GetProperty("state").GetString()).IsEqualTo("ours");
-        await Assert.That(ResultText.Codex(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: D\uFFFDmo");
+        await Assert.That(ResultText.Settings(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: D\uFFFDmo");
 
         sandbox.Remove(HarnessModel.ScriptVariable);
         sandbox[AppServerModel.ModeVariable] = "latin1";
@@ -420,7 +449,7 @@ internal sealed class HarnessStartTests
         await Assert.That(talked).IsEqualTo(6);
         await Assert.That(talk.GetProperty("action").GetString()).IsEqualTo("none");
         await Assert.That(ResultText.Ran(talk)).IsEqualTo("list get app-server get");
-        await Assert.That(ResultText.Codex(talk.GetProperty("after"))).IsEqualTo("approve - -");
+        await Assert.That(ResultText.Settings(talk.GetProperty("after"))).IsEqualTo("approve - -");
         await Assert.That(ResultText.Advice(talk, "settings-not-set")).IsEqualTo(
             "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 700, reads not set: 'codex app-server' printed output that is not UTF-8.");
     }
@@ -595,7 +624,7 @@ internal sealed class HarnessStartTests
         var shown = $"demo\n  enabled: true\n  transport: stdio\n  command: {file}\n  args: -\n  cwd: -\n  env: -\n  tool_timeout_sec: 700\n  default_tools_approval_mode: approve\n  remove: codex mcp remove demo\n";
         var (read, get) = await run(["status", .. codex, "--", file], ["-c", "mcp_servers.demo.enabled=true", "mcp", "get"], shown, "WARN codex_core::config: an older value is ignored:\n  tool_timeout_sec: 5\n", latin1: false);
 
-        seen.Add(Quoted(["get", ResultText.Codex(get), $"exit {read}"]));
+        seen.Add(Quoted(["get", ResultText.Settings(get), $"exit {read}"]));
         meant.Add(Quoted(["get", "approve - 700", "exit 0"]));
 
         sandbox.Remove(HarnessModel.ScriptVariable);

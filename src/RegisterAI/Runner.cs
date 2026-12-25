@@ -25,8 +25,18 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
     /// </summary>
     public bool NotUtf8 { get; init; }
 
+    /// <summary>
+    /// Whether its standard output could not be read to its end, because a process it started
+    /// still holds it. What it was started to write is written all the same;
+    /// <see cref="Output"/> says why nothing it printed is there.
+    /// </summary>
+    public bool Held { get; init; }
+
     /// <summary>Whether it ran to completion, printed UTF-8 and exited zero.</summary>
     public bool Succeeded => !TimedOut && Failure is null && !NotUtf8 && ExitCode is 0;
+
+    /// <summary>Whether it succeeded and <see cref="Printed"/> is all it printed, which is what a reading needs.</summary>
+    public bool Answered => Succeeded && !Held;
 
     /// <summary>One clause saying how it ended, for an error sentence.</summary>
     public string Ending => this switch
@@ -102,6 +112,6 @@ internal sealed class ProcessRunner : IRunner
         // behind holds only its error.
         var printed = output.IsCompletedSuccessfully ? (await output.ConfigureAwait(false)).Trim() : string.Empty;
 
-        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !harness.OutputIsUtf8 };
+        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !harness.OutputIsUtf8, Held = !output.IsCompleted };
     }
 }

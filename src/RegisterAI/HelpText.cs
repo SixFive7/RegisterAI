@@ -11,20 +11,28 @@ internal static class HelpText
     private const int Width = 100;
     private const int OptionColumn = 28;
 
+    /// <summary>What RegisterAI does and does not do, a sentence or two on each line of the help text, and the summary of <c>describe</c>.</summary>
+    public static IReadOnlyList<string> Summary { get; } =
+    [
+        "Registers a local MCP server with coding harnesses, by running each harness's own command where it has one.",
+        "It never prompts, and never reads stdin.",
+        "Every entry is the user's own and applies in every project, except one that has an entry of that name itself.",
+        .. HarnessList.All.Select(harness => harness.Writing),
+        "It writes nothing in the registry.",
+    ];
+
     /// <summary>The whole contract, as a person reads it.</summary>
     /// <returns>The text, ending in a line feed.</returns>
     public static string Full()
     {
         var text = new StringBuilder();
 
-        _ = text.Append("RegisterAI ").Append(ToolVersion.Text).Append('\n')
-            .Append("Registers a local MCP server with coding harnesses by running each harness's own command.\n")
-            .Append("It writes every entry through the agent's own command, never prompts, and never reads stdin.\n")
-            .Append("Every entry is the user's own and holds in every project.\n")
-            .Append("Claude Code has no command that approves a server or its tools, so RegisterAI adds one\n")
-            .Append("rule to the user's settings.json itself, and keeps every other key and value in it.\n")
-            .Append("A Codex entry's settings are written through Codex's own app-server, and read back.\n")
-            .Append("It writes nothing in the registry.\n");
+        _ = text.Append("RegisterAI ").Append(ToolVersion.Text).Append('\n');
+
+        foreach (var line in Summary)
+        {
+            Paragraph(text, line, indent: string.Empty);
+        }
 
         Section(text, "USAGE");
         foreach (var verb in CommandLine.Verbs)

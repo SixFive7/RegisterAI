@@ -151,7 +151,8 @@ internal sealed class HarnessProcess : IDisposable
     /// <summary>
     /// What readings of a harness's streams held, once the harness has gone. A process it
     /// left behind with its streams in hand would hold them open for as long as that
-    /// lives, so the wait is bounded, and then nothing of it is known.
+    /// lives, so the wait is bounded, and then what they held is not known and the text
+    /// says why.
     /// </summary>
     /// <param name="readings">The readings, each of a whole stream.</param>
     /// <returns>What they held, each trimmed, one after the other.</returns>
@@ -165,7 +166,7 @@ internal sealed class HarnessProcess : IDisposable
         }
         catch (TimeoutException)
         {
-            return string.Empty;
+            return "(its output could not be read to its end, because a process it started still holds it)";
         }
     }
 

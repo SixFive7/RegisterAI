@@ -164,40 +164,34 @@ internal static class Report
         }
 
         writer.WriteNullableString("toolApproval", entry.ToolApproval);
-        WriteCodex(writer, entry.Codex);
+        WriteSettings(writer, entry.Codex);
     }
 
     /// <summary>
-    /// The settings of the caller's own Codex entry: each value as a word or a number of
-    /// seconds, null where the key is not set or the settings could not be read, and why
-    /// they could not be. Null as a whole where they were not read: for Claude Code, a
-    /// foreign entry, no entry, unregister, and after a write that failed.
+    /// The time limits of the caller's own entry: each a number of seconds, null where it is
+    /// not set or could not be read, and why they could not be. Null as a whole where they
+    /// were not read: for a harness that has none, a foreign entry, no entry, unregister, and
+    /// after a write that failed.
     /// </summary>
-    private static void WriteCodex(Utf8JsonWriter writer, CodexSettings? settings)
+    private static void WriteSettings(Utf8JsonWriter writer, CodexSettings? settings)
     {
         if (settings is null)
         {
-            writer.WriteNull("codex");
+            writer.WriteNull("settings");
             return;
         }
 
-        writer.WriteStartObject("codex");
+        writer.WriteStartObject("settings");
 
-        foreach (var setting in CodexSetting.All)
+        foreach (var (member, limit) in new[] { ("startupTimeout", Setting.StartupTimeout), ("toolTimeout", Setting.ToolTimeout) })
         {
-            var value = settings.Error is null ? settings[setting] : null;
-
-            if (value is null)
+            if (settings.Error is null && settings[CodexSetting.All.Single(setting => setting.Limit == limit)] is { } value)
             {
-                writer.WriteNull(setting.Member);
-            }
-            else if (setting.Kind is SettingKind.Seconds)
-            {
-                writer.WriteNumber(setting.Member, CodexSetting.Seconds(value) ?? 0);
+                writer.WriteNumber(member, CodexSetting.Seconds(value) ?? 0);
             }
             else
             {
-                writer.WriteString(setting.Member, value);
+                writer.WriteNull(member);
             }
         }
 

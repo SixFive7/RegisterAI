@@ -238,7 +238,7 @@ internal static partial class Engine
         /// took 10 to 13 s. A whole write took 0.47 to 2.4 s then. On 2026-12-21 a Claude
         /// Code write took 0.47 to 1.75 s in 90 tries and a Codex write 0.08 to 0.34 s in
         /// 45, and a conversation with app-server less than 3 s in 49 of 51 and 3.75 s and
-        /// 10.36 s in the other two (docs/harnesses.md).
+        /// 10.36 s in the other two (docs/harnesses/codex.md).
         /// </summary>
         private static readonly TimeSpan WriteNeeds = TimeSpan.FromSeconds(3);
 
@@ -336,8 +336,10 @@ internal static partial class Engine
             }
 
             var current = result.After.Codex ?? CodexSettings.None;
-            var target = request.CodexAsked.ToDictionary(asked => asked.Key, asked => new Wish(asked.Value), StringComparer.Ordinal);
-            var untold = target.ContainsKey(CodexSetting.Approval.Key) ? null : Approve(target, result, current);
+            var target = CodexSetting.All
+                .Where(setting => setting.Limit is { } limit && request.Settings.ContainsKey(limit))
+                .ToDictionary(setting => setting.Key, setting => new Wish(request.Settings[setting.Limit!.Value]?.ToString(CultureInfo.InvariantCulture)), StringComparer.Ordinal);
+            var untold = Approve(target, result, current);
             var differing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (current.Error is not null || !setting.Same(current[setting], wish.Value)))
                 .ToList();
@@ -374,8 +376,8 @@ internal static partial class Engine
         }
 
         /// <summary>
-        /// Adds how the entry's tools are approved, where <c>--codex-tool-approval</c> does
-        /// not say it. <c>--tool-approval approve</c> is wanted over whatever the entry says.
+        /// Adds how the entry's tools are approved. <c>--tool-approval approve</c>, or a word
+        /// of Codex's own, is wanted over whatever the entry says.
         /// Without the option the approval is wanted where the entry says nothing: a word it
         /// has is somebody's choice, and stays. <c>--tool-approval unset</c> takes an approval
         /// away and leaves every other word for the same reason.
@@ -388,9 +390,9 @@ internal static partial class Engine
         {
             var approval = CodexSetting.Approval;
 
-            if (request.ToolApproval is ApprovalWords.Approve)
+            if (request.ToolApproval is { } asked and not ApprovalWords.Unset)
             {
-                target[approval.Key] = new(ApprovalWords.Approve);
+                target[approval.Key] = new(asked);
                 return null;
             }
 
@@ -815,7 +817,7 @@ internal static partial class Engine
         {
             var got = await RunAsync(HarnessRules.SettingsArguments(request.Name), write: false).ConfigureAwait(false);
 
-            return got.Succeeded
+            return got.Answered
                 ? CodexSettings.FromGet(got.Printed, request.Name)
                 : CodexSettings.Unread($"'codex mcp get {request.Name}' {got.Ending}{(got.Output.Length > 0 ? ", saying: " + Clip(Redact(got.Output)) : string.Empty)}.");
         }
@@ -921,7 +923,7 @@ internal static partial class Engine
 
             var listed = await RunAsync(HarnessRules.ListArguments(), write: false).ConfigureAwait(false);
 
-            return listed.Succeeded
+            return listed.Answered
                 ? (Entries.FromCodexList(listed.Printed, request.Name), false)
                 : (new Reading(null, $"'codex mcp list --json' {listed.Ending}{(listed.Output.Length > 0 ? ", saying: " + Clip(Redact(listed.Output)) : string.Empty)}, so what Codex has registered is not known."), false);
         }

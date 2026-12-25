@@ -37,7 +37,7 @@ internal enum Change
     /// <summary>The entry was removed and written again.</summary>
     Replaced,
 
-    /// <summary>The entry was kept, and a setting of it was written and reads back: a Codex setting, or Claude Code's approval of its tools.</summary>
+    /// <summary>The entry was kept, and its approval or a time limit was written and reads back.</summary>
     Updated,
 
     /// <summary>The entry was removed.</summary>
@@ -87,8 +87,8 @@ internal static class Vocabulary
     [
         (Change.None, "none", "Nothing needed doing, so nothing was written; or a setting that differed could not be set, which exit code 6 and the error say."),
         (Change.Added, "added", "The entry was written where there was none."),
-        (Change.Replaced, "replaced", "The entry was written again: the caller's own Codex entry in place, any other removed and added."),
-        (Change.Updated, "updated", "The entry was kept, and a setting of it was written and reads back: a Codex setting through codex app-server, or Claude Code's approval of the server's tools in its settings."),
+        (Change.Replaced, "replaced", "The entry was written again: in place where the harness can do that, otherwise removed and added."),
+        (Change.Updated, "updated", "The entry was kept, and the approval of the server's tools or a time limit was written and reads back."),
         (Change.Removed, "removed", "The entry was removed."),
         (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
         (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was run."),
@@ -99,13 +99,11 @@ internal static class Vocabulary
     /// <summary>Each advice code and the condition it reports.</summary>
     public static IReadOnlyList<(string Code, string Meaning)> Advice { get; } =
     [
-        ("approval-overridden", "A rule outside the user's settings wins over Claude Code's approval of the server's tools: an organisation's, which holds in every project, or one of a project, which holds there. RegisterAI leaves it."),
-        ("restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
-        ("settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is as asked, and the exit code is 6 unless such a rule is why."),
-        ("restart-session", "Codex does not pick up a change in a thread that is already open."),
-        ("restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
+        ("restart-session", "What is open in the harness does not see the change yet. The text says what to restart or to start anew."),
+        ("restart-for-path", "The harness finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("entry-disabled", "The caller's own entry is switched off in the harness, so the harness does not start the server. RegisterAI leaves it off."),
-        ("settings-not-set", "A Codex setting that was asked for or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered, and the exit code is 6 unless a layer above the user's configuration is why."),
+        ("settings-not-set", "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6 unless a choice of the person or of their organisation is why."),
+        ("approval-overridden", "A rule outside the user's own settings wins over the approval of the server's tools: an organisation's, which holds in every project, or a project's, which holds there. RegisterAI leaves it."),
     ];
 
     /// <summary>Each exit code, its short name and its meaning.</summary>

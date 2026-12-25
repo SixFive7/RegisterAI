@@ -109,7 +109,7 @@ internal sealed class EndToEndTests
 
         string[] register(params string[] options) => ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, .. options, "--", server];
 
-        var first = await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"));
+        var first = await Tool.RunAsync(sandbox, register("--tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"));
 
         await Assert.That(first.ExitCode).IsEqualTo(0);
 
@@ -118,17 +118,17 @@ internal sealed class EndToEndTests
             var result = document.RootElement.GetProperty("results")[0];
 
             await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
-            await Assert.That(ResultText.Codex(result.GetProperty("after"))).IsEqualTo("approve 60 700");
+            await Assert.That(ResultText.Settings(result.GetProperty("after"))).IsEqualTo("approve 60 700");
             await Assert.That(ResultText.Ran(result)).IsEqualTo("list add list get app-server get");
             await Assert.That(result.GetProperty("said").GetString()!).Contains("config/value/write mcp_servers.demo.tool_timeout_sec = 700: ok");
         }
 
         using (var status = Tool.Document(await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", server])))
         {
-            await Assert.That(ResultText.Codex(status.RootElement.GetProperty("results")[0])).IsEqualTo("approve 60 700");
+            await Assert.That(ResultText.Settings(status.RootElement.GetProperty("results")[0])).IsEqualTo("approve 60 700");
         }
 
-        using (var again = Tool.Document(await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"))))
+        using (var again = Tool.Document(await Tool.RunAsync(sandbox, register("--tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"))))
         {
             var result = again.RootElement.GetProperty("results")[0];
 

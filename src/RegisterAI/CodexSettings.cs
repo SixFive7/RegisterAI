@@ -5,53 +5,34 @@ using System.Globalization;
 
 namespace RegisterAI;
 
-/// <summary>The kind of value a Codex setting holds.</summary>
-internal enum SettingKind
-{
-    /// <summary>One word from a fixed list.</summary>
-    Word,
-
-    /// <summary>A number of seconds.</summary>
-    Seconds,
-}
-
 /// <summary>
 /// One of the settings RegisterAI writes in a Codex entry, beside the command, the
 /// arguments and the environment that <c>codex mcp add</c> writes.
 /// </summary>
 /// <param name="Key">Codex's key under <c>[mcp_servers.&lt;name&gt;]</c>.</param>
-/// <param name="Option">The register option that sets it.</param>
-/// <param name="Member">Its member in a result's <c>codex</c> object.</param>
-/// <param name="Kind">The kind of value.</param>
-/// <param name="Words">The words it takes, for <see cref="SettingKind.Word"/>.</param>
+/// <param name="Limit">The time limit it holds, in seconds; null for the approval, which is a word.</param>
 /// <param name="Aliases">Older keys Codex reads in its place when it is not set, which every write of it clears.</param>
 /// <remarks>
-/// The words are Codex's <c>AppToolApproval</c> enum, and the two timeouts are seconds
-/// Codex reads as a fraction, read in its source at rust-v0.178.0-alpha.5. Codex reads
+/// The words of the approval are Codex's <c>AppToolApproval</c> enum, and the two timeouts are
+/// seconds Codex reads as a fraction, read in its source at rust-v0.178.0-alpha.5. Codex reads
 /// <c>startup_timeout_ms</c> when <c>startup_timeout_sec</c> is not set, so clearing the
 /// second leaves the first in force: every write of the startup timeout clears both.
 /// </remarks>
-internal sealed record CodexSetting(string Key, string Option, string Member, SettingKind Kind, IReadOnlyList<string> Words, IReadOnlyList<string> Aliases)
+internal sealed record CodexSetting(string Key, Setting? Limit, IReadOnlyList<string> Aliases)
 {
-    /// <summary>The value that asks for a key to be removed.</summary>
-    public const string Unset = "unset";
-
-    /// <summary>The longest timeout an option accepts, a day.</summary>
-    public const int MaximumSeconds = 86400;
-
     /// <summary>
     /// Whether Codex asks before it runs one of the server's tools: the one setting register
     /// writes on its own, as <see cref="ApprovalWords.Approve"/>, where an entry has none.
     /// </summary>
     public static CodexSetting Approval { get; } =
-        new("default_tools_approval_mode", "--codex-tool-approval", "toolApproval", SettingKind.Word, ["auto", "prompt", "writes", ApprovalWords.Approve], []);
+        new("default_tools_approval_mode", null, []);
 
-    /// <summary>Every setting, in the order help, the documents and the writes list them.</summary>
+    /// <summary>Every setting, in the order the writes list them.</summary>
     public static IReadOnlyList<CodexSetting> All { get; } =
     [
         Approval,
-        new("startup_timeout_sec", "--startup-timeout", "startupTimeout", SettingKind.Seconds, [], ["startup_timeout_ms"]),
-        new("tool_timeout_sec", "--tool-timeout", "toolTimeout", SettingKind.Seconds, [], []),
+        new("startup_timeout_sec", Setting.StartupTimeout, ["startup_timeout_ms"]),
+        new("tool_timeout_sec", Setting.ToolTimeout, []),
     ];
 
     /// <summary>Whether two values, each as Codex prints it or null when not set, are the same.</summary>
@@ -65,7 +46,7 @@ internal sealed record CodexSetting(string Key, string Option, string Member, Se
             return first is null && second is null;
         }
 
-        return Kind is SettingKind.Seconds && Seconds(first) is { } one && Seconds(second) is { } other
+        return Limit is not null && Seconds(first) is { } one && Seconds(second) is { } other
             ? one.Equals(other)
             : string.Equals(first, second, StringComparison.Ordinal);
     }
@@ -171,7 +152,7 @@ internal sealed class CodexSettings
             {
                 values[setting.Key] = null;
             }
-            else if (setting.Kind is SettingKind.Seconds && CodexSetting.Seconds(value) is null)
+            else if (setting.Limit is not null && CodexSetting.Seconds(value) is null)
             {
                 return Unread($"'codex mcp get {name}' printed {setting.Key} as '{value}', which is not a number of seconds.");
             }
