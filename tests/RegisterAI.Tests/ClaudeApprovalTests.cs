@@ -253,7 +253,7 @@ internal sealed class ClaudeApprovalTests
 
     /// <summary>
     /// The check unregister makes for another entry of the name reads Claude Code's user
-    /// file and finds an entry at user scope and in a project; a file that is not UTF-8 and
+    /// file and finds an entry at user scope and in a project, also behind a byte order mark; a file that is not UTF-8 and
     /// one that is not JSON are not known. An escaped half of a surrogate pair is JSON: in a
     /// project's path, which the check does not read, it changes nothing, and in a server's
     /// name, which it compares, the answer is not known. Nothing is thrown.
@@ -271,6 +271,9 @@ internal sealed class ClaudeApprovalTests
         await File.WriteAllTextAsync(file, "{\"mcpServers\": {\"demo\": {\"command\": \"x\"}}}");
         await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsTrue();
         await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo_x")).IsFalse();
+
+        await File.WriteAllTextAsync(file, "\uFEFF{\"mcpServers\": {\"demo\": {\"command\": \"x\"}}}");
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsTrue();
 
         byte[][] unreadable =
         [
@@ -359,7 +362,7 @@ internal sealed class ClaudeApprovalTests
         var result = (await bench.RunAsync(Unregister(bench))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.None);
-        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\"permissions\": {\"allow\": []}}");
+        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": []\n  }\n}\n");
     }
 
     /// <summary>A dry run predicts the approval and writes no file.</summary>

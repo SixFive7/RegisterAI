@@ -70,6 +70,23 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => false).Projects.Count).IsEqualTo(0);
     }
 
+    /// <summary>A byte order mark, which some editors put before the text, hides no rule: neither in Claude Code's user file, which lists the projects, nor in an organisation's.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AByteOrderMarkHidesNoRule()
+    {
+        using var bench = Bench.Create("elsewhere-mark");
+        _ = Project(bench, "denies", "settings.json", "\uFEFF" + Rules("deny", "mcp__demo"));
+        List(bench, "denies");
+        await File.WriteAllTextAsync(bench.ClaudeUserFile, "\uFEFF" + await File.ReadAllTextAsync(bench.ClaudeUserFile));
+        _ = Managed(bench, "managed-settings.json", "\uFEFF" + Rules("ask", "mcp__demo"));
+
+        var read = ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => true);
+
+        await Assert.That(read.Projects.Count).IsEqualTo(1);
+        await Assert.That(read.Word(new ClaudeApproval(ApprovalWords.None, null))).IsEqualTo("ask");
+    }
+
     /// <summary>
     /// An organisation's rule holds in every project, so it is the word: a deny wins over an
     /// ask and an ask over the user's approval, whichever file each is in, and its approval

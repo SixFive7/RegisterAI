@@ -338,25 +338,28 @@ runs the real Codex through them.
 
 `register` approves the tools of the caller's own Claude Code server with one rule,
 `mcp__<name>__*`, in `permissions.allow` of the user's `settings.json`.
-`ClaudeApprovalTests` holds these rules against the client model, and `JsonTextTests` and
-`SettingsFileTests` hold the edit and the write.
+`ClaudeApprovalTests` holds these rules against the client model, and `SettingsJsonTests`
+and `SettingsFileTests` hold the edit and the write.
 
 - **The rule in the user's file, and no other.** The file is `settings.json` in the
   folder `CLAUDE_CONFIG_DIR` names when it is set, else in `%USERPROFILE%\.claude`. A rule
   there covers a server of that name in every project of that person, and stays out of
   the files a repository shares.
-- **Edited as text, because Claude Code has no command for it.** Neither `claude mcp add`
-  nor `add-json` takes an approval, and no `claude` command writes a permission rule. A
-  JSON reader that gives byte offsets finds the place, and that one element is inserted or
-  taken out, so the order, the indentation, the line ends and a byte order mark stay.
-  `permissions` and `allow` are made where they are missing, in the file's own
-  indentation, and a file that does not exist is made in Claude Code's own style. A file
-  that is not strict JSON, which is how Claude Code reads it, one that is not UTF-8 or
-  holds an escaped half of a surrogate pair, and one whose `permissions` or a list in it
-  is of another kind, is left alone with the advice `claude-settings-not-set`, and the
-  run goes on: the entry's `toolApproval` is null, and nothing is thrown.
-  Claude Code's own writes of the file rewrite all of it with two spaces and line feeds,
-  so the file's own style lasts until Claude Code next writes it.
+- **Edited by RegisterAI, because Claude Code has no command for it.** Neither
+  `claude mcp add` nor `add-json` takes an approval, and no `claude` command writes a
+  permission rule. RegisterAI adds or takes out that one element, makes `permissions` and
+  `allow` where they are missing, and keeps every other key, value and number, in its order.
+- **In Claude Code's own format.** Two spaces, line feeds, one at the end, no byte order
+  mark, each element on a line of its own, and only the escapes JavaScript's
+  `JSON.stringify` makes: what Claude Code's own writes give the file whatever it had. A
+  file in which nothing has to change is not written, and keeps its bytes.
+- **Left alone when it cannot be read or a write would lose something.** A file that is not
+  strict JSON, which is how Claude Code reads it, one that is not UTF-8, and one whose
+  `permissions` or a list in it is of another kind, which Claude Code ignores as a whole:
+  the entry's `toolApproval` is null. A file that names a key twice is read by its last
+  value, as Claude Code reads it, and not written, because one of the two would be lost; one
+  with an escaped half of a surrogate pair is not written either, because UTF-8 cannot hold
+  it. Each gets the advice `claude-settings-not-set`, the run goes on, and nothing is thrown.
 - **One step, under Claude Code's lock.** Claude Code makes a folder `settings.json.lock`
   beside the file while it writes it. RegisterAI takes that folder, waits up to two
   seconds for one somebody holds, takes over one older than ten seconds, and writes

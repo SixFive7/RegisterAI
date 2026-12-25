@@ -136,7 +136,7 @@ internal static class Entries
                 return false;
             }
 
-            var text = bytes.AsMemory(bytes.AsSpan().StartsWith("\xEF\xBB\xBF"u8) ? 3 : 0);
+            var text = SettingsJson.WithoutMark(bytes);
 
             if (!Utf8.IsValid(text.Span))
             {

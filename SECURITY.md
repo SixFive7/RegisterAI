@@ -33,7 +33,8 @@ Fixes ship in a new release. Only the newest release receives them.
   without asking. `register` adds it where the file says nothing about the server,
   `--tool-approval approve` adds it over the server's own `ask` rules, and
   `--tool-approval unset` and `unregister` take it out. A `deny` rule, a rule for one tool
-  and a rule that covers other servers as well stay. No other byte of the file changes.
+  and a rule that covers other servers as well stay. Every other key and value stays too, in
+  the format Claude Code gives the file itself.
   The rule names the server, not its program: it holds for a server of that name in every
   project of that person, one a project's `.mcp.json` defines included.
   In an interactive session Claude Code asks each person once whether to use a project's

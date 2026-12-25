@@ -169,7 +169,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");
-            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Every entry is the user's own and holds in every project. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to the user's settings.json itself and leaves the rest of the file as it was. A Codex entry's settings are written through Codex's own app-server and read back. It writes nothing in the registry.");
+            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Every entry is the user's own and holds in every project. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to the user's settings.json itself and keeps every other key and value in it. A Codex entry's settings are written through Codex's own app-server and read back. It writes nothing in the registry.");
 
             writer.WriteStartArray("verbs");
             foreach (var verb in CommandLine.Verbs)

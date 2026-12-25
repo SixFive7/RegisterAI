@@ -66,9 +66,10 @@ lines in this file.
 
 - 🔒 **In Claude Code, `register` approves every tool of the server with one rule in `settings.json`.**
   Claude Code has no command for it, so RegisterAI adds `mcp__<name>__*` to
-  `permissions.allow` of the user's own `settings.json`, and leaves every
-  other byte of the file as it was: the order, the indentation, the line ends and a byte
-  order mark. The file is written in one step under Claude Code's own lock folder,
+  `permissions.allow` of the user's own `settings.json`. Every other key, value and number
+  stays, in its order, and the file gets the format Claude Code gives it itself: two
+  spaces, line feeds and no byte order mark. A file in which nothing has to change is not
+  written. The file is written in one step under Claude Code's own lock folder,
   `settings.json.lock`, read again just before it is replaced and before each try of the
   rename while another program holds it, and read back. A temporary file a run ended
   before its rename left beside it is removed by the next write once that run is over.
@@ -83,9 +84,10 @@ lines in this file.
   says the rule was written and which rule wins. A server whose name holds `__` or ends
   in `_` gets no rule, and none is taken out for it, because Claude Code reads such a rule
   as one for tools of a shorter server's name as well; the advice says so. A file Claude
-  Code would not read or that is not UTF-8, and a rule that wins over the approval, get
-  the new advice `claude-settings-not-set`; nothing is written into such a file, and the
-  entry stays registered. The file is written only while the time a write needs is left,
+  Code would not read, one that is not UTF-8, names a key twice or holds an escaped half of
+  a surrogate pair, and a rule that wins over the approval, get the new advice
+  `claude-settings-not-set`; nothing is written into such a file, and the entry stays
+  registered. The file is written only while the time a write needs is left,
   as a client command is; too late, it is not written and the advice says so. Once
   `unregister` has removed the entry, the rule is taken out with whatever is left.
 

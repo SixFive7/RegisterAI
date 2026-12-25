@@ -22,7 +22,7 @@ internal static class HelpText
             .Append("It writes every entry through the agent's own command, never prompts, and never reads stdin.\n")
             .Append("Every entry is the user's own and holds in every project.\n")
             .Append("Claude Code has no command that approves a server or its tools, so RegisterAI adds one\n")
-            .Append("rule to the user's settings.json itself, and leaves the rest of the file as it was.\n")
+            .Append("rule to the user's settings.json itself, and keeps every other key and value in it.\n")
             .Append("A Codex entry's settings are written through Codex's own app-server, and read back.\n")
             .Append("It writes nothing in the registry.\n");
 

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace RegisterAI;
 
 /// <summary>How Claude Code's settings say a server's tools are approved.</summary>
@@ -20,8 +23,8 @@ internal sealed record Loaded(byte[]? Bytes, string? Problem);
 /// <summary>
 /// Claude Code's approval of a server's tools: one rule, <c>mcp__&lt;name&gt;__*</c>, in
 /// <c>permissions.allow</c> of the user's own <c>settings.json</c>. Claude Code has no
-/// command that writes a permission rule, so RegisterAI writes that one element as text
-/// and leaves every other byte of the file as it was.
+/// command that writes a permission rule, so RegisterAI writes that one element itself, and
+/// keeps every other key and value (<see cref="SettingsJson"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,9 +59,8 @@ internal static class ClaudeSettings
     /// <summary>A <c>deny</c> rule covers every tool of the server: Claude Code does not offer them.</summary>
     public const string Deny = "deny";
 
-    private static readonly string[] AllowList = ["permissions", "allow"];
-    private static readonly string[] AskList = ["permissions", "ask"];
-    private static readonly string[] DenyList = ["permissions", "deny"];
+    private const string Allow = "allow";
+    private const string Permissions = "permissions";
 
     /// <summary>The user's settings file.</summary>
     /// <param name="machine">The machine.</param>
@@ -152,23 +154,16 @@ internal static class ClaudeSettings
     /// <returns>The word, or why it is not known.</returns>
     public static ClaudeApproval Of(byte[]? bytes, string file, string name)
     {
-        if (bytes is null)
+        try
         {
-            return new ClaudeApproval(ApprovalWords.None, null);
-        }
+            var root = SettingsJson.Read(bytes);
 
-        if (JsonText.Parse(bytes, out var problem) is not { } text)
+            return Winner(Rules(root, Allow), Rules(root, Ask), Rules(root, Deny), name);
+        }
+        catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
-            return new ClaudeApproval(null, $"'{file}' cannot be read the way Claude Code reads it: {problem}");
+            return new ClaudeApproval(null, $"'{file}' cannot be read the way Claude Code reads it: {failure.Message.TrimEnd('.')}");
         }
-
-        var allow = text.Strings(AllowList, out problem);
-        var ask = problem is null ? text.Strings(AskList, out problem) : null;
-        var deny = problem is null ? text.Strings(DenyList, out problem) : null;
-
-        return allow is null || ask is null || deny is null
-            ? new ClaudeApproval(null, $"in '{file}', {problem}, so Claude Code's rules there are not read")
-            : Winner(allow, ask, deny, name);
     }
 
     /// <summary>The word for a server from the three lists, and its rule: a <c>deny</c> rule wins, then an <c>ask</c> rule, then an <c>allow</c> rule, as Claude Code weighs them.</summary>
@@ -256,11 +251,11 @@ internal static class ClaudeSettings
     /// <returns>The plan.</returns>
     public static Func<byte[]?, Planned> Register(string? option, string file, string name) => option switch
     {
-        ApprovalWords.Approve => current => Approve(current, file, name),
-        ApprovalWords.Unset => current => current is null
+        ApprovalWords.Approve => current => Edited(current, file, name, approve: true, Ask, rule => rule == "mcp__" + name || rule == Rule(name)),
+        ApprovalWords.Unset => current => Edited(current, file, name, approve: false, Allow, rule => Approves(rule, name)),
+        _ => current => Of(current, file, name).Word is ApprovalWords.Approve or Ask or Deny
             ? Planned.Unchanged
-            : Edited(current, file, JsonText.RemoveAll(current, AllowList, rule => Approves(rule, name), out var problem), problem),
-        _ => current => ByDefault(current, file, name),
+            : Edited(current, file, name, approve: true, Ask, _ => false),
     };
 
     /// <summary>What unregister does to the file: it takes out the rule register writes, and nothing a person wrote in another form.</summary>
@@ -268,9 +263,7 @@ internal static class ClaudeSettings
     /// <param name="name">The server's name.</param>
     /// <returns>The plan.</returns>
     public static Func<byte[]?, Planned> Unregister(string file, string name) =>
-        current => current is null
-            ? Planned.Unchanged
-            : Edited(current, file, JsonText.RemoveAll(current, AllowList, rule => rule == Rule(name), out var problem), problem);
+        current => Edited(current, file, name, approve: false, Allow, rule => rule == Rule(name));
 
     /// <summary>A name as Claude Code puts it into the names of a server's tools.</summary>
     private static string Normal(string name) =>
@@ -282,61 +275,57 @@ internal static class ClaudeSettings
             }
         });
 
-    private static Planned ByDefault(byte[]? current, string file, string name)
+    /// <summary>The rules of one list, empty when it is not there: Claude Code ignores a file whose permissions, or a list in them, is of another kind.</summary>
+    private static List<string> Rules(JsonElement root, string list)
     {
-        var read = Of(current, file, name);
-
-        if (read.Problem is { } unreadable)
+        if (!root.TryGetProperty(Permissions, out var permissions))
         {
-            return Planned.Refused(unreadable);
+            return [];
         }
 
-        if (read.Word is not ApprovalWords.None)
+        if (permissions.ValueKind is not JsonValueKind.Object)
         {
-            return Planned.Unchanged;
+            throw new JsonException($"'{Permissions}' is not an object");
         }
 
-        var start = current ?? JsonText.Empty;
-
-        return Edited(start, file, Add(start, name, out var problem), problem);
+        return !permissions.TryGetProperty(list, out var rules) ? []
+            : rules.ValueKind is JsonValueKind.Array ? [.. rules.EnumerateArray().Where(rule => rule.ValueKind is JsonValueKind.String).Select(rule => rule.GetString()!)]
+            : throw new JsonException($"'{Permissions}.{list}' is not an array");
     }
 
-    private static Planned Approve(byte[]? current, string file, string name)
+    /// <summary>The file with rules taken out of a list and, to approve the server, its rule added where no allow rule approves it; unchanged when neither is needed.</summary>
+    private static Planned Edited(byte[]? current, string file, string name, bool approve, string list, Func<string, bool> goes)
     {
         if (Of(current, file, name).Problem is { } unreadable)
         {
             return Planned.Refused(unreadable);
         }
 
-        var start = current ?? JsonText.Empty;
+        var read = SettingsJson.Read(current);
+        var add = approve && !Rules(read, Allow).Any(rule => Approves(rule, name));
 
-        if (JsonText.RemoveAll(start, AskList, rule => rule == "mcp__" + name || rule == Rule(name), out var problem) is not { } asked)
+        if (!add && !Rules(read, list).Any(goes))
         {
-            return Planned.Refused($"in '{file}', {problem}");
+            return Planned.Unchanged;
         }
 
-        return Edited(start, file, Add(asked, name, out problem), problem);
+        try
+        {
+            var root = SettingsJson.Open(current);
+            var permissions = (root[Permissions] ??= new JsonObject()).AsObject();
+
+            _ = permissions[list]?.AsArray().RemoveAll(rule => rule?.GetValueKind() is JsonValueKind.String && goes(rule.GetValue<string>()));
+
+            if (add)
+            {
+                (permissions[Allow] ??= new JsonArray()).AsArray().Add((JsonNode)Rule(name));
+            }
+
+            return new Planned(SettingsJson.Write(root), null);
+        }
+        catch (Exception failure) when (failure is JsonException or InvalidOperationException)
+        {
+            return Planned.Refused($"'{file}' cannot be written without a loss: {failure.Message.TrimEnd('.')}");
+        }
     }
-
-    /// <summary>The bytes with the rule added, unless an allow rule approves the server already; null with the reason when it cannot be added.</summary>
-    private static byte[]? Add(byte[] bytes, string name, out string? problem)
-    {
-        if (JsonText.Parse(bytes, out problem) is not { } text)
-        {
-            return null;
-        }
-
-        if (text.Strings(AllowList, out problem) is not { } allow)
-        {
-            return null;
-        }
-
-        return allow.Any(rule => Approves(rule, name)) ? bytes : text.Add(AllowList, Rule(name), out problem);
-    }
-
-    /// <summary>What an edit of the bytes comes to: nothing when it changed no byte, a refusal with its reason when it failed.</summary>
-    private static Planned Edited(byte[] start, string file, byte[]? edited, string? problem) =>
-        edited is null
-            ? Planned.Refused($"in '{file}', {problem}")
-            : edited.AsSpan().SequenceEqual(start) ? Planned.Unchanged : new Planned(edited, null);
 }

@@ -208,7 +208,7 @@ internal sealed class ClaudeElsewhere
                 }
 
                 // Claude Code reads an empty managed file as one that sets nothing.
-                using var document = JsonDocument.Parse(bytes.Length is 0 ? "{}"u8.ToArray() : WithoutMark(bytes));
+                using var document = JsonDocument.Parse(bytes.Length is 0 ? "{}"u8.ToArray() : SettingsJson.WithoutMark(bytes));
 
                 return document.RootElement.ValueKind is JsonValueKind.Object ? document.RootElement.Clone() : null;
             }
@@ -270,7 +270,7 @@ internal sealed class ClaudeElsewhere
                 return [];
             }
 
-            using var document = JsonDocument.Parse(WithoutMark(bytes));
+            using var document = JsonDocument.Parse(SettingsJson.WithoutMark(bytes));
 
             return document.RootElement.ValueKind is JsonValueKind.Object
                 && document.RootElement.TryGetProperty("projects", out var projects)
@@ -289,6 +289,4 @@ internal sealed class ClaudeElsewhere
             return [];
         }
     }
-
-    private static ReadOnlyMemory<byte> WithoutMark(byte[] bytes) => bytes.AsMemory(bytes.AsSpan().StartsWith("\xEF\xBB\xBF"u8) ? 3 : 0);
 }

@@ -7,7 +7,7 @@ It writes each entry through the client's own interface: `mcp add` and `mcp remo
 three settings of a Codex entry through Codex's own app-server. Every entry is yours, the
 Windows user's, and holds in every project. Claude Code has no command that approves a
 server or its tools, so for that RegisterAI adds one line to your Claude Code
-`settings.json` itself, and leaves the rest of the file as it was. After each
+`settings.json` itself, and keeps every other key and value in it. After each
 change it reads the entry back, and it answers with one JSON document: what it found,
 what it did, and what a person still has to do. It never prompts and never reads from
 stdin, so an installer or an agent can run it unattended.
@@ -146,8 +146,10 @@ In Claude Code, `register` approves the server's tools with one rule,
 `%USERPROFILE%\.claude\settings.json`, or `settings.json` in the folder `CLAUDE_CONFIG_DIR`
 names. The rule covers a server of that name in every project of yours, and stays out of
 the files a repository shares. Claude Code has no command that writes
-it, so RegisterAI adds that one element to the file and leaves every other byte as it
-was. It writes the file in one step, under the lock Claude Code takes for its own writes,
+it, so RegisterAI adds that one element to the file. Every other key, value and number
+stays, in its order, and the file gets the format Claude Code gives it itself: two spaces,
+line feeds and no byte order mark. A file in which nothing has to change is not written.
+RegisterAI writes the file in one step, under the lock Claude Code takes for its own writes,
 and reads it back; a Claude Code session that is running picks the rule up on its next
 turn. A rule the file already has for the server is a person's choice, and stays: an
 `ask` or `deny` rule for it, or `mcp__<name>` written by hand. `--tool-approval approve`
@@ -159,7 +161,8 @@ out the rule `register` writes, unless Claude Code's user file still holds an en
 rule covers, at user scope or at a project's local scope, which uses it; an entry in a
 project's `.mcp.json` cannot be seen from there. A `settings.json` Claude Code
 would not read, such as one with a comment, is left as it is, and so is one that is not
-UTF-8; the advice says so.
+UTF-8, names a key twice or holds half a character (an escape such as `\ud800` alone); the
+advice says so.
 
 A rule elsewhere can win over that approval, and `status` and `register` name it with its
 file in the advice `approval-overridden`: an organisation's, in Claude Code's managed
@@ -444,9 +447,10 @@ RegisterAI changes these, and nothing else:
 - **Claude Code's `settings.json`**, your own, and in it only the rule `mcp__<name>__*` in
   `permissions.allow`: `register` adds it, `unregister` takes it out,
   `--tool-approval unset` takes it out together with `mcp__<name>`, and
-  `--tool-approval approve` also takes out the server's own `ask` rules. Every other byte
-  of the file stays. While it replaces the file, RegisterAI holds Claude Code's own lock
-  folder, `settings.json.lock`, and renames a temporary file beside it over it.
+  `--tool-approval approve` also takes out the server's own `ask` rules. Every other key
+  and value stays, and the file gets Claude Code's own format. While it replaces the file,
+  RegisterAI holds Claude Code's own lock folder, `settings.json.lock`, and renames a
+  temporary file beside it over it.
 - **The settings of a Codex entry**, only through `codex app-server`, and only those you
   ask for, those your own old entry had, and the approval of its tools where the entry
   has none. Every other byte the app-server leaves as it was.
