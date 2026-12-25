@@ -7,8 +7,7 @@ namespace RegisterAI;
 
 /// <summary>
 /// Everything the engine reads from outside itself, in one place, so the decision
-/// tests can hand it a scratch profile, a scratch PATH, a scratch user PATH store and
-/// a fake client.
+/// tests can hand it a scratch profile, a scratch PATH and a fake client.
 /// </summary>
 internal sealed class Machine
 {
@@ -39,12 +38,6 @@ internal sealed class Machine
     /// <summary>Tells how much of the run's budget has gone.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
-    /// <summary>
-    /// The user PATH that <c>path add</c> and <c>path remove</c> change and status reads.
-    /// Only <see cref="Real"/> hands out the real one.
-    /// </summary>
-    public required IUserPathStore UserPath { get; init; }
-
     /// <summary>This machine.</summary>
     /// <returns>The real machine.</returns>
     public static Machine Real() => new()
@@ -56,12 +49,12 @@ internal sealed class Machine
         NewProgramPath = RegistryPath,
         Runner = new ProcessRunner(),
         Converser = new ProcessConverser(),
-        UserPath = RegistryUserPathStore.User,
     };
 
     /// <summary>
     /// The PATH a newly started program gets, from the registry and not from this
-    /// process, which may be older than a change to it.
+    /// process, which may be older than a change to it. A key is opened read-only: RegisterAI
+    /// writes nothing in the registry.
     /// </summary>
     /// <returns>The folders, machine first.</returns>
     private static List<string> RegistryPath()
@@ -76,7 +69,7 @@ internal sealed class Machine
         {
             try
             {
-                using var opened = hive.OpenSubKey(key, writable: false);
+                using var opened = hive.OpenSubKey(key);
 
                 if (opened?.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string text)
                 {

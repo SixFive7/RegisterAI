@@ -101,7 +101,6 @@ internal static class Vocabulary
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("codex-settings-not-set", "A Codex setting that was asked for, carried over from the entry it replaced, or written by default does not read back as written, or the entry's settings could not be read, or the caller's own entry was removed and added again because the app-server did not take it in place, which drops the keys of its table this names. The entry itself is registered."),
-        ("path-missing", "The folder --path-folder names is not on the PATH a newly started program gets, or without it a bare command is found in no folder there."),
     ];
 
     /// <summary>Each exit code, its short name and its meaning.</summary>

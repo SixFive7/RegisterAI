@@ -11,7 +11,35 @@
 ; A client is started in one place, ClientProcess, and in a job of its own that the
 ; creation itself puts it in. Process and ProcessStartInfo can start no process into
 ; a job, so the product uses neither. HouseRuleTests reads the one start that is left.
+;
+; RegisterAI writes nothing in the registry. It reads the PATH a new program gets,
+; from the two Environment keys, and opens them with the one overload that cannot
+; write. Every member that writes a key or a value, or opens one for writing, is
+; refused here; HouseRuleTests reads the native imports an analyzer cannot see.
 
 T:System.Console;stdout carries exactly one document per run and Terminal owns it. Write through Terminal.
 T:System.Diagnostics.Process;A client is started through ClientProcess, in a job of its own. Process cannot start one into a job.
 T:System.Diagnostics.ProcessStartInfo;A client is started through ClientProcess, in a job of its own. ProcessStartInfo cannot start one into a job.
+M:Microsoft.Win32.RegistryKey.SetValue(System.String,System.Object);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.SetValue(System.String,System.Object,Microsoft.Win32.RegistryValueKind);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String,System.Boolean);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String,System.Boolean,Microsoft.Win32.RegistryOptions);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String,Microsoft.Win32.RegistryKeyPermissionCheck);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String,Microsoft.Win32.RegistryKeyPermissionCheck,Microsoft.Win32.RegistryOptions);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String,Microsoft.Win32.RegistryKeyPermissionCheck,System.Security.AccessControl.RegistrySecurity);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String,Microsoft.Win32.RegistryKeyPermissionCheck,Microsoft.Win32.RegistryOptions,System.Security.AccessControl.RegistrySecurity);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.DeleteSubKey(System.String);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.DeleteSubKey(System.String,System.Boolean);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.DeleteSubKeyTree(System.String);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.DeleteSubKeyTree(System.String,System.Boolean);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.DeleteValue(System.String);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.DeleteValue(System.String,System.Boolean);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.SetAccessControl(System.Security.AccessControl.RegistrySecurity);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.OpenSubKey(System.String,System.Boolean);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.OpenSubKey(System.String,Microsoft.Win32.RegistryKeyPermissionCheck);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.OpenSubKey(System.String,Microsoft.Win32.RegistryKeyPermissionCheck,System.Security.AccessControl.RegistryRights);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.RegistryKey.OpenSubKey(System.String,System.Security.AccessControl.RegistryRights);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.Registry.SetValue(System.String,System.String,System.Object);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:Microsoft.Win32.Registry.SetValue(System.String,System.String,System.Object,Microsoft.Win32.RegistryValueKind);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
+M:System.Environment.SetEnvironmentVariable(System.String,System.String,System.EnvironmentVariableTarget);RegisterAI writes nothing in the registry, and a variable set for the user or the machine is a registry value.

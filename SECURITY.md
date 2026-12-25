@@ -40,9 +40,8 @@ Fixes ship in a new release. Only the newest release receives them.
   server; a `claude -p` run starts a project's servers without that question, as Claude
   Code's documentation says and as measured on 2026-12-21 at Claude Code 2.1.353, so
   there the rule alone decides whether a tool asks.
-- The user PATH, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
-  `path remove`.
 
-It makes no network call of its own and needs no administrator rights. The executable
-is not signed, so check it against the release's `SHA256SUMS` before running it, as
-the [README](README.md#install) shows.
+It writes nothing in the registry; it reads the PATH a new program gets, and nothing else
+there. It makes no network call of its own and needs no administrator rights. The
+executable is not signed, so check it against the release's `SHA256SUMS` before running
+it, as the [README](README.md#install) shows.

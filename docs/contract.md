@@ -457,28 +457,18 @@ runs the real Codex through them.
 | `codex-new-thread` | After any change to a Codex entry. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written; it names each one, what it reads and why. Also when a rewrite of the caller's own entry removed it and added it again because the app-server did not take it in place: it names the file and each key of the old table that this dropped. |
-| `path-missing` | An entry names a bare command, and the folder `--path-folder` names is not on the new-program PATH; its `command` is `registerai path add` for that folder. Without `--path-folder`, the bare command is found in no folder there, and `command` is null because no folder is known. |
 
-## The user PATH
+## The registry
 
-`path add` and `path remove` are the only verbs that write the PATH, and they write only
-`HKEY_CURRENT_USER\Environment\Path`. No other verb changes it: `register` with a bare
-command reports a missing folder and leaves the PATH to whoever runs the line it offers.
+RegisterAI writes nothing in the registry. It reads the PATH a newly started program gets,
+the machine's value and then the user's, from
+`HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` and
+`HKEY_CURRENT_USER\Environment`, each key opened read-only, to find the file a bare
+command names. `path add`, `path remove` and `--path-folder`, which 0.2.0 to 0.4.0 had,
+are a usage error with exit code 2 since 0.5.0, and `status` no longer reads the user PATH
+for entries that name a folder that is gone.
 
-- `path add` takes a full path to a folder that exists, so it cannot add an entry that
-  names nothing. It appends after a separator even when the value already ends in one,
-  which is what makes the remove after it give back the value byte for byte.
-- `path remove` takes off every entry naming exactly the folder given, compared without
-  case, surrounding spaces or a trailing separator. A different spelling of the same
-  folder, such as one with a variable, is a different entry and is left.
-- The value's kind is kept. A value that held only the removed folder is deleted, the way
-  an add from nothing created it; a value that becomes empty text stays as empty text.
-- A write counts only when the value reads back exactly as written, and only then is it
-  announced with `WM_SETTINGCHANGE`. Otherwise the action is `failed` and the exit code
-  is 1.
-
-`status` reports, in `path.dead`, every entry of the user PATH that is a full path once
-`%NAME%` is expanded (in a `REG_EXPAND_SZ` value only) and names a folder that does not
-exist, each with the `registerai path remove` line for it. It never removes one. A network
-path is not judged, because asking a share whether a folder exists can take as long as the
-network does.
+The product's ban list, `src/RegisterAI/BannedSymbols.txt`, refuses every managed member
+that writes a key or a value or opens one for writing, and setting a variable for the user
+or the machine. `HouseRuleTests.TheProductWritesNothingInTheRegistry` holds that the list
+keeps them, and reads the product for a native registry writer, which no analyzer sees.

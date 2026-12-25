@@ -182,6 +182,26 @@ lines in this file.
   always `user`. In `describe`, each client's `scopes` holds `user` alone, its `config`
   has no `project`, and an option has no `requiredWhen`.
 
+- 💥 **`path add`, `path remove` and `--path-folder` are gone: RegisterAI writes nothing in the registry.**
+  RegisterAI 0.2.0 to 0.4.0 put a folder on the user PATH,
+  `HKEY_CURRENT_USER\Environment\Path`, with `path add <folder>`, took it off with
+  `path remove <folder>`, and took `--path-folder <dir>` for the `path-missing` advice.
+  `path` is not a verb now and `--path-folder` is not an option: each is a usage error
+  with exit code 2, and nothing runs. A folder an older version put on the PATH stays
+  there; a person takes it off in the Windows dialog for the account's environment
+  variables, which `rundll32.exe sysdm.cpl,EditEnvironmentVariables` opens. RegisterAI
+  still reads the PATH a new program gets, to find the file a bare command names, and
+  `codex-restart-for-path` stays. The product's ban list refuses every managed member
+  that writes the registry, and a house rule reads the product for a native registry
+  writer.
+
+- 💥 **The `path` key, the list of dead PATH entries and the `path-missing` advice are gone.**
+  Every document had a `path` key: the user PATH block for `status` and the path verbs,
+  and null in the others. `status` no longer reads the user PATH for entries that name a
+  folder that is gone. An entry whose bare command is found in no folder of the PATH a new
+  program gets has a null `resolvesTo` and no advice. In `describe`, the output schema has
+  no `path`, `userPath` or `deadEntry`, and a verb has no `argument`.
+
 ### Fixed
 
 - 🐛 **Output from a client that is not UTF-8 no longer stops RegisterAI.**

@@ -325,6 +325,83 @@ internal sealed partial class HouseRuleTests
         await Assert.That(SuppressionInBuildFile().IsMatch("<TreatWarningsAsErrors>false</TreatWarningsAsErrors>")).IsTrue();
     }
 
+    /// <summary>
+    /// RegisterAI writes nothing in the registry. The product's ban list refuses every
+    /// managed member that writes a key or a value, or opens one for writing; this test
+    /// holds that the list keeps them, and reads the product for a native registry
+    /// writer, which no analyzer sees.
+    /// </summary>
+    /// <remarks>
+    /// Not seen: a writer reached through COM or WMI, and a function name put together
+    /// at run time.
+    /// </remarks>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheProductWritesNothingInTheRegistry()
+    {
+        var bans = await RepositoryTree.ReadTextAsync("src/RegisterAI/BannedSymbols.txt") ?? string.Empty;
+
+        foreach (var member in new[]
+        {
+            "M:Microsoft.Win32.RegistryKey.SetValue(", "M:Microsoft.Win32.RegistryKey.CreateSubKey(", "M:Microsoft.Win32.RegistryKey.DeleteSubKey(",
+            "M:Microsoft.Win32.RegistryKey.DeleteSubKeyTree(", "M:Microsoft.Win32.RegistryKey.DeleteValue(", "M:Microsoft.Win32.RegistryKey.SetAccessControl(",
+            "M:Microsoft.Win32.RegistryKey.OpenSubKey(System.String,System.Boolean)", "M:Microsoft.Win32.Registry.SetValue(",
+            "M:System.Environment.SetEnvironmentVariable(System.String,System.String,System.EnvironmentVariableTarget)",
+        })
+        {
+            await Assert.That(bans).Contains(member);
+        }
+
+        var offenders = new List<string>();
+        var files = 0;
+
+        foreach (var file in (await RepositoryTree.FilesAsync()).Where(file => file.StartsWith("src/", StringComparison.Ordinal) && file.EndsWith(".cs", StringComparison.Ordinal)))
+        {
+            files++;
+
+            var lines = (await RepositoryTree.ReadTextAsync(file) ?? string.Empty).Split('\n');
+
+            for (var index = 0; index < lines.Length; index++)
+            {
+                if (NativeRegistryWriter().Match(lines[index]) is { Success: true } found)
+                {
+                    offenders.Add($"{file}:{index + 1}: {found.Value}, a native registry writer");
+                }
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+        await Assert.That(files).IsGreaterThan(10);
+
+        // The controls: a native writer as a declaration, an entry point and a call, and
+        // what reads or only looks alike.
+        string[] writers =
+        [
+            "private static partial int RegSetValueExW(nint key, string name, int reserved, int kind, byte* data, int size);",
+            "[LibraryImport(\"advapi32.dll\", EntryPoint = \"RegCreateKeyExW\")]",
+            "_ = SHSetValueW(key, sub, name, kind, data, size);",
+            "_ = RegDeleteTreeW(key, null);",
+            "private static extern int NtSetValueKey(nint key);",
+        ];
+        string[] readers =
+        [
+            "using var opened = hive.OpenSubKey(key);",
+            "_ = RegQueryValueExW(key, name, 0, out var kind, data, ref size);",
+            "public static int RegisterAll()",
+            "var options = RegexOptions.IgnoreCase;",
+        ];
+
+        foreach (var line in writers)
+        {
+            await Assert.That(NativeRegistryWriter().IsMatch(line)).IsTrue();
+        }
+
+        foreach (var line in readers)
+        {
+            await Assert.That(NativeRegistryWriter().IsMatch(line)).IsFalse();
+        }
+    }
+
     private static bool HasHeader(string text)
     {
         var head = string.Join('\n', text.Split('\n').Take(5));
@@ -535,6 +612,9 @@ internal sealed partial class HouseRuleTests
 
     [GeneratedRegex(@"\bconst\s+\w+\s+(\w+)\s*=\s*0x([0-9A-Fa-f]+)\s*;")]
     private static partial Regex Constant();
+
+    [GeneratedRegex(@"\b(Reg(Set|Create|Delete|Copy|Load|Unload|Restore|Save|Replace|Rename|Override)\w*|SH(Set|Delete|Copy|RegSet|RegWrite|RegCreate|RegDelete)\w*|(Nt|Zw)(SetValue|Create|Delete|DeleteValue|Rename|Load|Restore|Save|Replace)Key)\b")]
+    private static partial Regex NativeRegistryWriter();
 
     [GeneratedRegex(@"<(NoWarn|WarningsNotAsErrors)\b|<TreatWarningsAsErrors>\s*false", RegexOptions.IgnoreCase)]
     private static partial Regex SuppressionInBuildFile();

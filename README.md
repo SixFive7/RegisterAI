@@ -78,8 +78,6 @@ second time changes nothing, because the entry is already right.
 | `status` | Reports, per client, whether the server is registered and whose entry it is. | Nothing. |
 | `register` | Makes the entry exist and name your command. In Codex, the server's tools then run without asking, unless you say otherwise. | The client's MCP entry, and the settings of a Codex entry. |
 | `unregister` | Removes the entry, but only if it is yours. | The client's MCP entry. |
-| `path add` | Puts a folder on the user PATH. | The user PATH. |
-| `path remove` | Takes a folder off the user PATH. | The user PATH. |
 | `describe` | Prints the whole contract as JSON. | Nothing. |
 | `help` | Prints the contract as text, or one command's part of it. | Nothing. |
 | `license` | Prints the licence terms. | Nothing. |
@@ -105,10 +103,6 @@ so any entry it finds is reported as `foreign`.
 registerai status --name demo
 registerai status --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
-
-`status` also lists the entries of your user PATH that name a folder that does not
-exist, each with the `registerai path remove` line that takes it off. It removes none of
-them.
 
 ### register
 
@@ -222,41 +216,12 @@ entry that is not there is not an error.
 registerai unregister --name demo --client all --scope user --owned-root 'C:\Apps\Demo'
 ```
 
-### path add and path remove
-
-```text
-registerai path add <folder> [--dry-run]
-registerai path remove <folder> [--dry-run]
-```
-
-These two change the user PATH, `HKEY_CURRENT_USER\Environment\Path`, and they are the
-only commands that do. A client finds a server whose command is a bare file name, such
-as `demo-mcp.exe`, through the PATH.
-
-```powershell
-registerai path add 'C:\Apps\Demo'
-registerai path remove 'C:\Apps\Demo'
-```
-
-- `path add` takes only a full path to a folder that exists, so it never adds an entry
-  that names nothing. It puts the folder after the entries already there, and writes
-  nothing when the folder is there already.
-- `path remove` takes off every entry naming exactly that folder, compared without case
-  and without a trailing separator. An entry spelled another way, such as with a
-  variable, is left alone.
-- The value keeps its kind, `REG_EXPAND_SZ` or `REG_SZ`, and a value that did not exist
-  is created as `REG_EXPAND_SZ`. An add and the remove after it give back the value as it
-  was, byte for byte.
-- Each write is read back before it counts, and then announced to running programs. A
-  program that ignores the announcement keeps the PATH it started with, and so does
-  everything it starts.
-
 ### describe, help, license and --version
 
 ```powershell
 registerai describe            # the verbs, options, clients, words, exit codes and document schema, as JSON
 registerai help                # the same contract as text
-registerai help register       # one command's part of it; 'registerai help path' covers both path commands
+registerai help register       # one command's part of it
 registerai license             # the licence terms, compiled into the executable
 registerai --version           # the version alone, for example 0.3.0
 ```
@@ -278,10 +243,9 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
-| `--dry-run` | register, unregister, path add, path remove | Decide and report, and change nothing. |
+| `--dry-run` | register, unregister | Decide and report, and change nothing. |
 | `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite that removes an entry and adds it again only while twice that is left, or three times that when it then writes settings of a Codex entry, the old entry's or those the call names. Codex's write of your own entry in place is one write. |
 | `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. A batch file is refused: name the program it runs. A file that is not a Windows program is not started, and the client's commands fail with that reason. Repeatable. |
-| `--path-folder <dir>` | status, register | The folder a bare command lives in. When it is not on the PATH a new program gets, the advice carries the `registerai path add` line for it. |
 
 `help` lists the same options, and `registerai help <command>` shows the ones a command
 takes.
@@ -330,6 +294,14 @@ The older version gave the same lines as `manual`, the Codex one with a part tha
 made the project's `.codex` folder, which it made where it was missing; the folder can go
 once it is empty.
 
+### A folder an older version put on the PATH
+
+RegisterAI 0.2.0 to 0.4.0 had `path add` and `path remove`, which changed your user PATH,
+and `--path-folder`. Since 0.5.0 they are refused with exit code 2, and RegisterAI writes
+nothing in the registry. A folder `path add` put on your PATH stays there. Take it off in
+the Windows dialog for your account's environment variables, which
+`rundll32.exe sysdm.cpl,EditEnvironmentVariables` opens.
+
 ## Whose entry it is
 
 RegisterAI changes an entry only when it is yours, unless `register` is given
@@ -356,9 +328,9 @@ get, and the file it finds is reported as `resolvesTo`.
 
 ## Output
 
-`status`, `register`, `unregister`, `path add`, `path remove`, `describe` and every
-usage error write exactly one JSON document to stdout: UTF-8 without a byte order mark,
-LF line ends, and `"schema": 1`. `help`, `license` and `--version` write plain text.
+`status`, `register`, `unregister`, `describe` and every usage error write exactly one
+JSON document to stdout: UTF-8 without a byte order mark, LF line ends, and
+`"schema": 1`. `help`, `license` and `--version` write plain text.
 Diagnostics go to stderr. Values given with `--env` are kept out: the document names each
 variable without its value, the commands it lists show `<redacted>` in the value's
 place, and in what a client printed, every value of three characters or more is replaced
@@ -397,15 +369,7 @@ This is `status` for one client, with an entry that is yours:
       "advice": [],
       "error": null
     }
-  ],
-  "path": {
-    "where": "HKEY_CURRENT_USER\\Environment\\Path",
-    "folder": null,
-    "action": null,
-    "announced": null,
-    "dead": [],
-    "error": null
-  }
+  ]
 }
 ```
 
@@ -436,7 +400,6 @@ Each result's `advice` lists what a person still has to do:
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over from your old entry or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. It also says when your own entry had to be removed and added again because the app-server did not take it in place, and names each key of the old table that this dropped. The entry stays registered and the exit code does not change. |
-| `path-missing` | An entry names a bare command and the folder it needs is not on the PATH a new program gets. With `--path-folder`, the advice carries the `registerai path add` line for it. |
 
 ## Exit codes
 
@@ -452,8 +415,7 @@ Each result's `advice` lists what a person still has to do:
 With more than one client, the exit code is the first of 1, 4, 3, 5 and 0 that applies.
 A dry run of `register` or `unregister` returns 0, 3, 4 or 5 and never 1. A Codex
 setting that could not be set does not change the exit code; `codex-settings-not-set`
-reports it. `path add` and
-`path remove` return 0, 2, or 1 when the PATH could not be read, written or confirmed.
+reports it.
 
 ## What it changes, and what it never touches
 
@@ -469,8 +431,6 @@ RegisterAI changes these, and nothing else:
 - **The settings of a Codex entry**, only through `codex app-server`, and only those you
   ask for, those your own old entry had, and the approval of its tools where the entry
   has none. Every other byte the app-server leaves as it was.
-- **The user PATH**, `HKEY_CURRENT_USER\Environment\Path`, only through `path add` and
-  `path remove`.
 
 It never:
 
@@ -478,13 +438,13 @@ It never:
   `settings.json`, which no Claude Code command writes;
 - reads or writes a project's files;
 - changes an entry that is not yours, unless you pass `register --take-over`;
-- changes the PATH as a side effect of another command, or touches the machine PATH,
-  which it only reads;
+- writes anything in the registry: it reads the PATH a new program gets, the machine's
+  and yours, to find a client and the file a bare command names, and nothing else;
 - prompts or reads stdin (a client it runs gets end of input at once, and
   `codex app-server` gets RegisterAI's requests and then end of input);
 - makes a network call of its own;
 - needs administrator rights;
-- keeps files, settings or registry values of its own.
+- keeps files or settings of its own.
 
 A client it runs gets no window and only its own input, output and error. A client
 that is still starting or running when RegisterAI is ended, from outside or by the
@@ -536,10 +496,7 @@ older than the source.
 The tests drive the executable against a fake client that plays `claude.exe` and
 `codex.exe`. Where Claude Code and Codex are installed, `RealClientTests` also runs
 copies of them, with their configuration folders and profile pointed into scratch, and
-skips when either is missing. No test reads or writes a real client configuration, and
-none writes your user PATH: the path commands are tested against a PATH kept in memory or
-under a scratch registry key, the executable only with `--dry-run`, and the run fails if
-your PATH reads differently afterwards.
+skips when either is missing. No test reads or writes a real client configuration.
 
 To refuse commits that carry details of your machine, turn on the hook once per clone:
 
