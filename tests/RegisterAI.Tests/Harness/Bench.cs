@@ -195,7 +195,7 @@ internal sealed class Bench : IDisposable
         Root = Directory.CreateDirectory(Scratch.In("apps", "Demo")).FullName;
         Server = Path.Combine(Root, "demo-mcp.exe");
         File.WriteAllText(Server, "a server");
-        File.WriteAllText(Path.Combine(Clients, "claude.exe"), "the model answers for it");
+        File.WriteAllBytes(Path.Combine(Clients, "claude.exe"), VersionResources.ClaudeCode);
         File.WriteAllText(Path.Combine(Clients, "codex.exe"), "the model answers for it");
 
         Variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -230,6 +230,9 @@ internal sealed class Bench : IDisposable
     /// <summary>The PATH a new program would get.</summary>
     public List<string> NewProgramPath { get; } = [];
 
+    /// <summary>The Store app's install folders by package family name: none unless a test adds them.</summary>
+    public Dictionary<string, List<string>> PackageFolders { get; } = [];
+
     /// <summary>The fake client runner.</summary>
     public ModelRunner Runner { get; }
 
@@ -244,6 +247,7 @@ internal sealed class Bench : IDisposable
         LocalAppData = Path.Combine(Profile, "AppData", "Local"),
         AppData = Path.Combine(Profile, "AppData", "Roaming"),
         NewProgramPath = () => NewProgramPath,
+        PackageFolders = family => PackageFolders.GetValueOrDefault(family) ?? [],
         Runner = Runner,
         Converser = Runner,
         Clock = Clock,

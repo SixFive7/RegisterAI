@@ -52,8 +52,8 @@ internal static class Clients
             ["${NAME}", "${NAME:-default}"],
             "%CLAUDE_CONFIG_DIR%\\.claude.json when that variable is set, else %USERPROFILE%\\.claude.json",
             [
-                "PATH",
-                "%USERPROFILE%\\.local\\bin",
+                "PATH, a file whose product name is Claude Code",
+                "%USERPROFILE%\\.local\\bin, a file whose product name is Claude Code",
                 "an npm global install, <prefix>\\node_modules\\@anthropic-ai\\claude-code for each PATH folder holding claude.cmd and then %APPDATA%\\npm: bin\\claude.exe, else the claude.exe of the platform package claude-code-win32-x64 or claude-code-win32-arm64 beside or inside it, a file whose product name is Claude Code",
                 "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list, a file whose product name is Claude Code",
             ]),
@@ -68,6 +68,7 @@ internal static class Clients
             [
                 "PATH",
                 "%USERPROFILE%\\.local\\bin",
+                "the Codex desktop app's package OpenAI.Codex_2p2nqsd0c76g0, <install folder>\\app\\resources\\codex.exe",
                 "the Codex desktop app's manifest, %LOCALAPPDATA%\\OpenAI\\Codex\\chrome-native-hosts-v2.json",
                 "an npm global install, %APPDATA%\\npm\\node_modules\\@openai\\codex",
             ]),

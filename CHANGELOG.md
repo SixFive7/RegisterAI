@@ -28,7 +28,31 @@ lines in this file.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ **`status` and `register` say when Codex has the server switched off.**
+  Every entry carries the new key `enabled`: true or false as Codex lists it, and null for
+  Claude Code, where there is no entry, and where Codex does not say. For the caller's own
+  entry that is switched off there is the new advice `entry-disabled`, which says how to
+  switch it on, or the reason Codex gives when an organisation did it. Before, such an entry
+  read as `ours` and nothing said that Codex does not start its server. RegisterAI never
+  switches an entry on, and neither the state nor the exit code changes.
+
 ### Changed
+
+- 💥 **A `claude.exe` counts only when its file says it is Claude Code, on PATH as well.**
+  The Claude desktop app has a `claude.exe` of its own, which opens a window. On PATH and in
+  `%USERPROFILE%\.local\bin` RegisterAI took the first `claude.exe` by its name; now its
+  version resource has to name the product Claude Code there too, as in the npm install and
+  the VS Code extension. A file that does not is passed over, the search goes on, and the
+  error names it when nothing else is found. Whoever replaced `claude.exe` with a program of
+  their own names it with `--client-exe`, which takes the file as it is.
+
+- 🔧 **Codex is taken from the Codex desktop app's own package before the app's list.**
+  The list the app keeps can name an older copy: measured on 2026-12-25 it named codex-cli
+  0.166 and two files that were gone, while the app itself ran 0.180. RegisterAI now asks
+  Windows where the app's package is and takes the `codex.exe` in it, after PATH and
+  `%USERPROFILE%\.local\bin` and before the list and the npm install.
 
 - 🔒 **In Claude Code, `register` approves every tool of the server with one rule in `settings.json`.**
   Claude Code has no command for it, so RegisterAI adds `mcp__<name>__*` to

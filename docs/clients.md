@@ -42,6 +42,24 @@ with `${LOCALAPPDATA}`, `$LOCALAPPDATA`, `%LOCALAPPDATA%` or `~` started nothing
 attempts. RegisterAI's ownership rule follows it: Codex commands are compared as
 written.
 
+### Where the Codex desktop app keeps it
+
+Measured 2026-12-25 with the app at 26.1218.6710.0, on Windows 11 x64. The app comes from the
+Microsoft Store as the package `OpenAI.Codex_2p2nqsd0c76g0`, and is named ChatGPT.
+
+- **In its package.** `app\resources\codex.exe` in the package's install folder is the
+  command-line tool the app runs, codex-cli 0.180.0-alpha.5.1. The folder is
+  `%ProgramFiles%\WindowsApps\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0`, so it moves
+  with every update. RegisterAI ran it from there through every step of a register, a rewrite
+  and an unregister, and each came out as with the same steps on codex-cli 0.179.0-alpha.5.1.
+- **In its list.** `%LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json` named three
+  files: a copy in the profile that is codex-cli 0.166.0-alpha.6, and the `codex.exe` of two
+  package versions that were no longer there. The list is therefore looked at after the
+  package.
+
+`EngineTests` holds the order against folders built in scratch, and asks Windows itself for a
+package every Windows 11 has.
+
 ## Codex settings
 
 Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, on Windows 11 x64.

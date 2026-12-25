@@ -103,6 +103,7 @@ internal static class Vocabulary
         ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is registered."),
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
+        ("entry-disabled", "The caller's own entry is switched off in the client, so the client does not start the server. RegisterAI leaves it off."),
         ("codex-settings-not-set", "A Codex setting that was asked for, carried over from the entry it replaced, or written by default does not read back as written, or the entry's settings could not be read, or the caller's own entry was removed and added again because the app-server did not take it in place, which drops the keys of its table this names. The entry itself is registered."),
     ];
 

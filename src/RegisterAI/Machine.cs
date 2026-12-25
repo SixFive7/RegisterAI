@@ -29,6 +29,9 @@ internal sealed class Machine
     /// </summary>
     public required Func<IReadOnlyList<string>> NewProgramPath { get; init; }
 
+    /// <summary>The folders Windows installed a Store app's packages in for this account, by package family name, the newest version first; none when the app is not installed.</summary>
+    public required Func<string, IReadOnlyList<string>> PackageFolders { get; init; }
+
     /// <summary>Runs a client.</summary>
     public required IRunner Runner { get; init; }
 
@@ -47,6 +50,7 @@ internal sealed class Machine
         LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         NewProgramPath = RegistryPath,
+        PackageFolders = StorePackages.Folders,
         Runner = new ProcessRunner(),
         Converser = new ProcessConverser(),
     };

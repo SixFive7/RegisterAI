@@ -163,6 +163,16 @@ internal static class Report
         writer.WriteStrings("args", entry.Arguments);
         writer.WriteStrings("env", entry.EnvironmentNames);
         writer.WriteNullableString("resolvesTo", entry.ResolvesTo);
+
+        if (entry.Enabled is { } enabled)
+        {
+            writer.WriteBoolean("enabled", enabled);
+        }
+        else
+        {
+            writer.WriteNull("enabled");
+        }
+
         writer.WriteNullableString("toolApproval", entry.ToolApproval);
         WriteCodex(writer, entry.Codex);
     }

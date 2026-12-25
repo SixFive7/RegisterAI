@@ -266,10 +266,11 @@ Claude Code keeps its user entries in `.config.json` in its configuration folder
 RegisterAI reads them there.
 
 RegisterAI finds `claude.exe` and `codex.exe` on PATH, then in
-`%USERPROFILE%\.local\bin`. For Codex it also looks where the Codex desktop app records
-its command-line tool, and in a global npm install. For Claude Code it also looks in a
-global npm install and in the VS Code extension, and takes a file from those two only when
-its version resource names the product Claude Code. `--client-exe` overrides the search.
+`%USERPROFILE%\.local\bin`. For Codex it also looks in the Codex desktop app's own package,
+where the app records its command-line tool, and in a global npm install. For Claude Code
+it also looks in a global npm install and in the VS Code extension. A `claude.exe` counts
+only when its version resource names the product Claude Code, wherever it is found.
+`--client-exe` overrides the search and takes the file as it is.
 `describe` lists every place, and [the contract](docs/contract.md#finding-a-client) says
 why the search is what it is.
 
@@ -372,6 +373,7 @@ This is `status` for one client, with an entry that is yours:
       "args": [],
       "env": [],
       "resolvesTo": "C:\\Apps\\Demo\\demo-mcp.exe",
+      "enabled": null,
       "toolApproval": "approve",
       "codex": null,
       "advice": [],
@@ -387,6 +389,8 @@ For `register` and `unregister`, each result carries the entry `before` and `aft
 prints the schema of every document.
 
 A `status` result, and the entry `before` and `after` in every other result, also carry
+`enabled`: whether Codex has the entry switched on. It is null for Claude Code, where there
+is no entry, and where Codex does not say. They carry
 `toolApproval`: how the server's tools are approved, in one word for every client.
 `approve` means they run without asking, `none` that the entry says nothing, and another
 word is the client's own: Codex's `prompt`, `writes` or `auto`, or Claude Code's `ask` or
@@ -407,6 +411,7 @@ Each result's `advice` lists what a person still has to do:
 | `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, your `settings.json` could not be read or written, or a rule a person wrote there wins over it. It says which. The entry stays registered and the exit code does not change. |
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
+| `entry-disabled` | Your own entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off and says how to switch it on, or the reason Codex gives. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over from your old entry or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. It also says when your own entry had to be removed and added again because the app-server did not take it in place, and names each key of the old table that this dropped. The entry stays registered and the exit code does not change. |
 
 ## Exit codes

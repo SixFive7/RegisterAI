@@ -24,6 +24,16 @@ internal static partial class VersionResources
     private const int VersionType = 16;
     private const int FirstName = 1;
 
+    private static readonly Lazy<byte[]> Placeholder = new(() =>
+    {
+        using var scratch = Scratch.Create("claudecode");
+
+        return File.ReadAllBytes(Write(scratch.In("made", "claude.exe"), "Claude Code"));
+    });
+
+    /// <summary>The bytes of an executable that names the product Claude Code, made once for the whole run.</summary>
+    public static byte[] ClaudeCode => Placeholder.Value;
+
     /// <summary>
     /// Writes a copy of the fake client's executable whose version resource names a product,
     /// or which has no resources at all.

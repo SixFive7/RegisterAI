@@ -474,8 +474,8 @@ internal sealed class EngineTests
 
     /// <summary>
     /// The search finds a named executable first, then PATH, then the profile's
-    /// .local\bin, then Codex's desktop manifest and npm layout; the refusal names every
-    /// place it looked.
+    /// .local\bin, then the Codex desktop app's own package, its manifest and the npm
+    /// layout; the refusal names every place it looked.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -495,7 +495,7 @@ internal sealed class EngineTests
         bench.Variables["PATH"] = string.Empty;
 
         var localBin = Directory.CreateDirectory(Path.Combine(bench.Profile, ".local", "bin")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(localBin, "claude.exe"), "fallback");
+        await File.WriteAllBytesAsync(Path.Combine(localBin, "claude.exe"), VersionResources.ClaudeCode);
         await Assert.That(ClientRules.Locate(ClientId.ClaudeCode, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "claude.exe"));
 
         // The desktop app names its CLI in a manifest, and puts it nowhere on PATH.
@@ -508,6 +508,21 @@ internal sealed class EngineTests
 
         await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(desktop);
 
+        // The app's own package holds the command-line tool the app runs, and the manifest
+        // can name an older copy. A package folder without the file is passed by.
+        var newest = Directory.CreateDirectory(Path.Combine(bench.Profile, "package-2")).FullName;
+        var older = Path.Combine(bench.Profile, "package-1", "app", "resources", "codex.exe");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(older)!);
+        await File.WriteAllTextAsync(older, "the app's own");
+        bench.PackageFolders["OpenAI.Codex_2p2nqsd0c76g0"] = [newest, Path.Combine(bench.Profile, "package-1")];
+
+        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(older);
+
+        await File.WriteAllTextAsync(Path.Combine(localBin, "codex.exe"), "the person's own");
+        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "codex.exe"));
+        File.Delete(Path.Combine(localBin, "codex.exe"));
+
+        bench.PackageFolders.Clear();
         File.Delete(manifest);
         var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
@@ -521,9 +536,46 @@ internal sealed class EngineTests
         await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsNull();
         await Assert.That(refusal).Contains("codex.exe was not found on PATH");
         await Assert.That(refusal).Contains(localBin);
+        await Assert.That(refusal).Contains("in the Codex desktop app's package 'OpenAI.Codex_2p2nqsd0c76g0'");
         await Assert.That(refusal).Contains(manifest);
         await Assert.That(refusal).Contains(Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex"));
         await Assert.That(refusal).Contains("--client-exe codex=<path>");
+    }
+
+    /// <summary>
+    /// Windows itself is asked where a Store package is: a package every Windows 11 has
+    /// gives folders that exist, the newest version first, and a family nobody installed
+    /// gives none and no failure.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task WindowsTellsWhereAStorePackageIs()
+    {
+        var folders = Machine.Real().PackageFolders("Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy");
+
+        await Assert.That(folders.Count).IsGreaterThanOrEqualTo(1);
+
+        foreach (var folder in folders)
+        {
+            await Assert.That(Directory.Exists(folder)).IsTrue().Because(folder);
+            await Assert.That(Path.GetFileName(folder)).StartsWith("Microsoft.Windows.ShellExperienceHost_").Or.StartsWith("ShellExperienceHost_");
+        }
+
+        await Assert.That(Machine.Real().PackageFolders("RegisterAI.NoSuchPackage_0000000000000").Count).IsEqualTo(0);
+        await Assert.That(Machine.Real().PackageFolders("not a family name").Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// A package's version is compared as numbers, so 26.1218 is above 26.99, and a name
+    /// without one comes last.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheNewestStorePackageComesFirst()
+    {
+        string[] names = ["OpenAI.Codex_26.99.1.0_x64__2p2nqsd0c76g0", "odd", "OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0"];
+
+        await Assert.That(string.Join(' ', StorePackages.NewestFirst(names))).IsEqualTo($"{names[2]} {names[0]} {names[1]}");
     }
 
     /// <summary>

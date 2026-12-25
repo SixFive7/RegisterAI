@@ -28,6 +28,7 @@
         "args": [],
         "env": [],
         "resolvesTo": null,
+        "enabled": null,
         "toolApproval": null,
         "codex": null
       },
@@ -42,6 +43,7 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "enabled": null,
         "toolApproval": "approve",
         "codex": null
       },
@@ -86,6 +88,7 @@
         "args": [],
         "env": [],
         "resolvesTo": null,
+        "enabled": null,
         "toolApproval": null,
         "codex": null
       },
@@ -100,6 +103,7 @@
           "DEMO_HOME"
         ],
         "resolvesTo": "<scratch>\\apps\\Demo\\demo-mcp.exe",
+        "enabled": true,
         "toolApproval": "approve",
         "codex": {
           "toolApproval": "approve",

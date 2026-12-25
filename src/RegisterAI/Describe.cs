@@ -56,13 +56,14 @@ internal static class Describe
           "$defs": {
             "entry": {
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "toolApproval", "codex"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "enabled", "toolApproval", "codex"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" }, "description": "Variable names only." },
                 "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the client's own expansion and a PATH search for a bare name." },
+                "enabled": { "type": ["boolean", "null"], "description": "Whether the client has the entry switched on, read from codex mcp list. null for Claude Code, where there is no entry, and where Codex does not say." },
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
                 "codex": { "$ref": "#/$defs/codexSettings" }
               }
@@ -118,13 +119,14 @@ internal static class Describe
             "statusResult": {
               "allOf": [{ "$ref": "#/$defs/place" }],
               "type": "object",
-              "required": ["state", "command", "args", "env", "resolvesTo", "toolApproval", "codex", "advice", "error"],
+              "required": ["state", "command", "args", "env", "resolvesTo", "enabled", "toolApproval", "codex", "advice", "error"],
               "properties": {
                 "state": { "enum": "@STATES@" },
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" } },
                 "resolvesTo": { "type": ["string", "null"] },
+                "enabled": { "type": ["boolean", "null"] },
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
                 "codex": { "$ref": "#/$defs/codexSettings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },

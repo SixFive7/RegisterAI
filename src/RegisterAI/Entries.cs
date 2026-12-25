@@ -12,7 +12,14 @@ namespace RegisterAI;
 /// <param name="Arguments">Its arguments.</param>
 /// <param name="EnvironmentNames">The names of its environment variables. Values are never kept.</param>
 /// <param name="IsStdio">Whether it is a local command at all: an entry with a URL or another transport is not.</param>
-internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, bool IsStdio);
+internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, bool IsStdio)
+{
+    /// <summary>Whether the client has the entry switched on, or null when it does not say.</summary>
+    public bool? Enabled { get; init; }
+
+    /// <summary>Why the client has it switched off, in its own words, or null when it gives no reason beyond a person's choice.</summary>
+    public string? DisabledReason { get; init; }
+}
 
 /// <summary>What reading a client's configuration found.</summary>
 /// <param name="Entry">The entry under the name, or null when there is none.</param>
@@ -243,7 +250,11 @@ internal static class Entries
         var stdio = (!transport.TryGetProperty("type", out var type) || type.ValueKind is not JsonValueKind.String || type.GetString() is "stdio")
             && !transport.TryGetProperty("url", out _);
 
-        return new Entry(Text(transport, "command"), Strings(transport, "args"), Names(transport, "env"), stdio);
+        return new Entry(Text(transport, "command"), Strings(transport, "args"), Names(transport, "env"), stdio)
+        {
+            Enabled = server.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False ? enabled.GetBoolean() : null,
+            DisabledReason = Text(server, "disabled_reason") is { } reason and not "unknown" ? reason : null,
+        };
     }
 
     private static string? Text(JsonElement owner, string property) =>

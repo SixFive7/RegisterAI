@@ -21,6 +21,12 @@ internal sealed record EntryView(State State, string? Command, IReadOnlyList<str
     /// version does not set it for that client or it is not known.
     /// </summary>
     public string? ToolApproval { get; init; }
+
+    /// <summary>Whether the client has the entry switched on, or null where there is no entry or the client does not say.</summary>
+    public bool? Enabled { get; init; }
+
+    /// <summary>Why the client has it switched off, in its own words, or null when it gives none.</summary>
+    public string? DisabledReason { get; init; }
 }
 
 /// <summary>One client command that ran.</summary>
@@ -254,7 +260,7 @@ internal static partial class Engine
             {
                 return Result(before, Change.None, before) with
                 {
-                    Advice = PathAdvice(before),
+                    Advice = EntryAdvice(before),
                     Error = reading.Unreadable ?? (unknown ? ClientRules.NotFound(client, request, machine, forStatus: true) : null),
                 };
             }
@@ -273,7 +279,7 @@ internal static partial class Engine
                 var kept = Result(before, change, before) with
                 {
                     Manual = manual,
-                    Advice = change is Change.None ? PathAdvice(before) : [],
+                    Advice = change is Change.None ? EntryAdvice(before) : [],
                     Error = change switch
                     {
                         Change.RefusedForeign => Foreign(before),
@@ -288,7 +294,7 @@ internal static partial class Engine
 
             if (request.DryRun)
             {
-                var predicted = change is Change.Removed ? Empty(State.Absent) : Wanted();
+                var predicted = change is Change.Removed ? Empty(State.Absent) : Wanted(before);
 
                 return await SettleAsync(Result(before, change, predicted) with { Manual = manual, Advice = ChangeAdvice(change, predicted) }).ConfigureAwait(false);
             }
@@ -1078,12 +1084,21 @@ internal static partial class Engine
                 entry?.Command,
                 entry?.Arguments ?? [],
                 entry?.EnvironmentNames ?? [],
-                resolved);
+                resolved)
+            {
+                Enabled = entry?.Enabled,
+                DisabledReason = entry?.DisabledReason,
+            };
         }
 
-        /// <summary>The entry the caller asked for, as a dry run predicts it. A Codex entry written by <c>codex mcp add</c> has none of the settings.</summary>
-        private EntryView Wanted()
+        /// <summary>
+        /// The entry the caller asked for, as a dry run predicts it. A Codex entry written by
+        /// <c>codex mcp add</c> has none of the settings and is switched on; the caller's own,
+        /// which is written again in place, stays switched off where it was.
+        /// </summary>
+        private EntryView Wanted(EntryView before)
         {
+            var kept = before.State is State.Ours or State.OursStale;
             var wanted = new Entry(request.Command, request.Arguments, [.. request.Environment.Select(pair => pair.Key)], IsStdio: true);
             var resolved = Ownership.Resolve(request.Command, client, machine);
 
@@ -1093,7 +1108,11 @@ internal static partial class Engine
                     wanted.Command,
                     wanted.Arguments,
                     wanted.EnvironmentNames,
-                    resolved),
+                    resolved)
+                {
+                    Enabled = client is ClientId.Codex ? !kept || before.Enabled is not false : null,
+                    DisabledReason = kept ? before.DisabledReason : null,
+                },
                 client is ClientId.Codex ? CodexSettings.None : null);
         }
 
@@ -1131,22 +1150,40 @@ internal static partial class Engine
 
             if (written)
             {
-                advice.AddRange(PathAdvice(after));
+                advice.AddRange(EntryAdvice(after));
             }
 
             return advice;
         }
 
         /// <summary>
-        /// For a bare command Codex finds on the PATH a new program gets: a Codex started
-        /// before that folder was on it does not find the command until it is restarted.
-        /// RegisterAI changes no PATH; a bare command found nowhere shows as a null
-        /// <c>resolvesTo</c>.
+        /// What a person should know about the entry as it stands. The caller's own entry that
+        /// Codex has switched off: Codex does not start its server, and RegisterAI leaves that
+        /// as somebody chose it. And for a bare command Codex finds on the PATH a new program
+        /// gets: a Codex started before that folder was on it does not find the command until
+        /// it is restarted. RegisterAI changes no PATH; a bare command found nowhere shows as a
+        /// null <c>resolvesTo</c>.
         /// </summary>
-        private List<AdviceItem> PathAdvice(EntryView entry) =>
-            client is ClientId.Codex && entry.Command is { } command && Ownership.IsBareName(command) && entry.ResolvesTo is not null
-                ? [new("codex-restart-for-path", $"'{command}' is found on PATH at '{entry.ResolvesTo}'. A Codex started before that folder was on PATH does not find it until Codex is restarted.", null)]
-                : [];
+        private List<AdviceItem> EntryAdvice(EntryView entry)
+        {
+            var advice = new List<AdviceItem>();
+
+            if (entry is { Enabled: false, State: State.Ours or State.OursStale })
+            {
+                var remedy = entry.DisabledReason is { } reason
+                    ? $"Codex gives as the reason: {reason}."
+                    : $"RegisterAI leaves it off; to switch it on, set enabled = true for it in '{_config}'.";
+
+                advice.Add(new("entry-disabled", $"The entry is switched off in Codex, so Codex does not start the server. {remedy}", null));
+            }
+
+            if (client is ClientId.Codex && entry.Command is { } command && Ownership.IsBareName(command) && entry.ResolvesTo is not null)
+            {
+                advice.Add(new("codex-restart-for-path", $"'{command}' is found on PATH at '{entry.ResolvesTo}'. A Codex started before that folder was on PATH does not find it until Codex is restarted.", null));
+            }
+
+            return advice;
+        }
 
         /// <summary>Removes every value given with --env from a client's words, also where a message quotes it escaped, and what the message repeats of a file it cannot read. Values shorter than three characters are left, because they would match too much.</summary>
         private string Redact(string text) =>

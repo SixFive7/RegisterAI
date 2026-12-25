@@ -274,33 +274,45 @@ internal sealed class ClaudeCodeSearchTests
     }
 
     /// <summary>
-    /// A machine that finds Claude Code on PATH or in the profile's .local\bin keeps that
-    /// file, with both new routes holding Claude Code too, and neither of those two places
-    /// nor --client-exe asks for a version resource.
+    /// PATH comes first and the profile's .local\bin next, before both other routes, and
+    /// each takes a claude.exe only when it is Claude Code: a file of another product, or one
+    /// with no product name, as an app execution alias has none that can be read, is passed
+    /// over, the search goes on, and the refusal names the file. A file --client-exe names is
+    /// taken as it is.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AMachineThatFindsClaudeCodeTodayKeepsTheSameFile()
+    public async Task PathAndLocalBinTakeOnlyClaudeCode()
     {
-        using var bench = Bench.Create("today");
-        _ = Fake(Package(DefaultPrefix(bench), "bin", "claude.exe"));
+        using var bench = Bench.Create("first");
+        var desktop = Fake(bench.Scratch.In("desktop", "claude.exe"), "Claude");
+        var script = Stub(bench.Scratch.In("script", "claude.exe"));
+        var localBin = Path.Combine(bench.Profile, ".local", "bin", "claude.exe");
+        var npm = Fake(Package(DefaultPrefix(bench), "bin", "claude.exe"));
         _ = Fake(Extension(bench, ActiveFolder));
         ExtensionsJson(bench, ("anthropic.claude-code", "2.1.347", ActiveFolder));
 
-        // The bench's claude.exe on PATH is a text file.
+        var others = Path.GetDirectoryName(desktop) + ";" + Path.GetDirectoryName(script);
+        bench.Variables["PATH"] = others + ";" + bench.Clients;
+
         await Assert.That(Locate(bench)).IsEqualTo(Path.Combine(bench.Clients, "claude.exe"));
 
-        bench.Variables["PATH"] = string.Empty;
-        var localBin = Path.Combine(Directory.CreateDirectory(Path.Combine(bench.Profile, ".local", "bin")).FullName, "claude.exe");
-        await File.WriteAllTextAsync(localBin, "the native installer's");
+        bench.Variables["PATH"] = others;
+        _ = Fake(localBin);
 
         await Assert.That(Locate(bench)).IsEqualTo(localBin);
 
-        var named = bench.Scratch.In("named", "claude.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(named)!);
-        await File.WriteAllTextAsync(named, "named");
+        File.Delete(localBin);
+        _ = Fake(localBin, "Something else");
 
-        await Assert.That(ClientRules.Locate(ClientId.ClaudeCode, Bench.Parse("status", "--name", "demo", "--client-exe", "claude-code=" + named), bench.Machine)).IsEqualTo(named);
+        await Assert.That(Locate(bench)).IsEqualTo(npm);
+
+        File.Delete(npm);
+        File.Delete(Extension(bench, ActiveFolder));
+
+        await Assert.That(Locate(bench)).IsNull();
+        await Assert.That(NotFound(bench)).Contains($" Passed over as not Claude Code: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'. ");
+        await Assert.That(ClientRules.Locate(ClientId.ClaudeCode, Bench.Parse("status", "--name", "demo", "--client-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
     }
 
     /// <summary>
@@ -345,8 +357,8 @@ internal sealed class ClaudeCodeSearchTests
 
     /// <summary>
     /// describe lists Claude Code's places in the order they are searched: PATH, the
-    /// profile's .local\bin, the npm global install, then the VS Code extension, the last
-    /// two each saying that a file there counts only with the product name Claude Code.
+    /// profile's .local\bin, the npm global install, then the VS Code extension, then a word for
+    /// all four: a file there counts only with the product name Claude Code.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -366,8 +378,8 @@ internal sealed class ClaudeCodeSearchTests
             .ToList();
 
         await Assert.That(search.Count).IsEqualTo(4);
-        await Assert.That(search[0]).IsEqualTo("PATH");
-        await Assert.That(search[1]).IsEqualTo(@"%USERPROFILE%\.local\bin");
+        await Assert.That(search[0]).IsEqualTo("PATH, a file whose product name is Claude Code");
+        await Assert.That(search[1]).IsEqualTo(@"%USERPROFILE%\.local\bin, a file whose product name is Claude Code");
         await Assert.That(search[2]).StartsWith(@"an npm global install, <prefix>\node_modules\@anthropic-ai\claude-code ");
         await Assert.That(search[2]).Contains(@"%APPDATA%\npm");
         await Assert.That(search[2]).EndsWith("a file whose product name is Claude Code");

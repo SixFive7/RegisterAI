@@ -845,6 +845,93 @@ internal sealed class CodexSettingsTests
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" enabled=false tool_timeout_sec=700");
     }
 
+    /// <summary>
+    /// An entry a person switched off reads as switched off, with advice that says so, by
+    /// status, by a register that keeps it, by a dry run and by a rewrite in place, and
+    /// RegisterAI never switches it on. Another's entry reads as switched off without the
+    /// advice, and one that is on, and Claude Code's, get none.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ASwitchedOffEntryIsShownAsSwitchedOffAndStaysSo()
+    {
+        const string Code = "entry-disabled";
+
+        using var bench = Bench.Create("off");
+
+        var added = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(added.Before.Enabled).IsNull();
+        await Assert.That(added.After.Enabled).IsTrue();
+        await Assert.That(added.Advice.Any(item => item.Code is Code)).IsFalse();
+
+        Bench.SetCodexKeys(bench.CodexHome, ("enabled", false));
+
+        var status = (await bench.RunAsync(Status(bench))).Results[0];
+
+        await Assert.That(status.Before.Enabled).IsFalse();
+        await Assert.That(status.Advice.Single(item => item.Code is Code).Text)
+            .IsEqualTo($"The entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off; to switch it on, set enabled = true for it in '{Path.Combine(bench.CodexHome, "config.toml")}'.");
+
+        var kept = (await bench.RunAsync(Register(bench))).Results[0];
+
+        await Assert.That(kept.Action).IsEqualTo(Change.None);
+        await Assert.That(kept.Advice.Count(item => item.Code is Code)).IsEqualTo(1);
+
+        var predicted = (await bench.RunAsync(["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--replace", "--", bench.Server])).Results[0];
+
+        await Assert.That(predicted.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(predicted.After.Enabled).IsFalse();
+
+        var rewritten = (await bench.RunAsync(["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server])).Results[0];
+
+        await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(rewritten.After.Enabled).IsFalse();
+        await Assert.That(rewritten.Advice.Count(item => item.Code is Code)).IsEqualTo(1);
+        await Assert.That(Keys(bench)).Contains("enabled=false");
+
+        var foreign = (await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--owned-root", bench.Scratch.In("elsewhere"))).Results[0];
+
+        await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
+        await Assert.That(foreign.Before.Enabled).IsFalse();
+        await Assert.That(foreign.Advice.Any(item => item.Code is Code)).IsFalse();
+
+        var removed = (await bench.RunAsync("unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root)).Results[0];
+
+        await Assert.That(removed.Action).IsEqualTo(Change.Removed);
+        await Assert.That(removed.After.Enabled).IsNull();
+        await Assert.That(removed.Advice.Any(item => item.Code is Code)).IsFalse();
+
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+        var claude = (await bench.RunAsync("status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root)).Results[0];
+
+        await Assert.That(claude.Before.State).IsEqualTo(State.Ours);
+        await Assert.That(claude.Before.Enabled).IsNull();
+    }
+
+    /// <summary>
+    /// What the list says of an entry being on: its word, nothing where a Codex prints none,
+    /// and the reason Codex gives when an organisation switched it off.
+    /// </summary>
+    /// <param name="fields">The fields beside the name.</param>
+    /// <param name="enabled">Whether it is on.</param>
+    /// <param name="reason">The reason.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("\"enabled\": true, \"disabled_reason\": null", true, null)]
+    [Arguments("\"enabled\": false, \"disabled_reason\": null", false, null)]
+    [Arguments("\"enabled\": false, \"disabled_reason\": \"unknown\"", false, null)]
+    [Arguments("\"enabled\": false, \"disabled_reason\": \"requirements (MDM)\"", false, "requirements (MDM)")]
+    [Arguments("\"enabled\": \"no\"", null, null)]
+    [Arguments("\"other\": 1", null, null)]
+    public async Task TheListSaysWhetherAnEntryIsOn(string fields, bool? enabled, string? reason)
+    {
+        var entry = Entries.FromCodexList("[{\"name\": \"demo\", " + fields + ", \"transport\": {\"type\": \"stdio\", \"command\": \"demo.exe\"}}]", "demo").Entry!;
+
+        await Assert.That(entry.Enabled).IsEqualTo(enabled);
+        await Assert.That(entry.DisabledReason).IsEqualTo(reason);
+    }
+
     /// <summary>A setting that a layer above the user configuration overrides is reported as such.</summary>
     /// <returns>The test.</returns>
     [Test]

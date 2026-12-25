@@ -36,6 +36,9 @@ internal static class ClientRules
     /// <summary>The product name in the version resource of Claude Code's own executable.</summary>
     private const string ClaudeCodeProduct = "Claude Code";
 
+    /// <summary>The Codex desktop app's package family name in the Microsoft Store.</summary>
+    private const string CodexPackageFamily = "OpenAI.Codex_2p2nqsd0c76g0";
+
     /// <summary>The VS Code extension that bundles Claude Code, by the identifier VS Code lists it under.</summary>
     private const string ClaudeCodeExtension = "anthropic.claude-code";
 
@@ -47,9 +50,10 @@ internal static class ClientRules
 
     /// <summary>
     /// Finds a client's executable: the one <c>--client-exe</c> names, else the first on
-    /// PATH, else the places each client's own installers use. Claude Code's npm and VS Code
-    /// extension places take a file only when its version resource names the product Claude
-    /// Code; the places before them take the file by its name, as they always did.
+    /// PATH, else the places each client's own installers use. Every place but
+    /// <c>--client-exe</c> takes a <c>claude.exe</c> only when its version resource names the
+    /// product Claude Code, because the Claude desktop app has a <c>claude.exe</c> as well.
+    /// A <c>codex.exe</c> is taken by its name.
     /// </summary>
     /// <param name="client">The client.</param>
     /// <param name="request">The request, for <c>--client-exe</c>.</param>
@@ -88,7 +92,7 @@ internal static class ClientRules
         {
             var passedOver = passed.Length is 0 ? string.Empty : $" Passed over: {passed}.";
 
-            return $"{info.Executable} was not found on PATH, in '{LocalBin(machine)}', in the Codex desktop manifest '{CodexManifest(machine)}' or under '{NpmPackage(machine)}', {consequence}.{passedOver} Install it, or name it with --client-exe {info.Word}=<path>.";
+            return $"{info.Executable} was not found on PATH, in '{LocalBin(machine)}', in the Codex desktop app's package '{CodexPackageFamily}', in the app's manifest '{CodexManifest(machine)}' or under '{NpmPackage(machine)}', {consequence}.{passedOver} Install it, or name it with --client-exe {info.Word}=<path>.";
         }
 
         var places = $"on PATH, in '{LocalBin(machine)}', in the npm package {Alternatives(looked.Packages)}, or in the VS Code extensions folder '{VsCodeExtensions(machine)}'";
@@ -201,10 +205,19 @@ internal static class ClientRules
         Path.Combine(machine.AppData, "npm", "node_modules", "@openai", "codex");
 
     /// <summary>
-    /// The CLI the Codex desktop app names in its native-host manifest, which is the only
-    /// place a desktop install records it: such an install puts the CLI nowhere on PATH.
-    /// The manifest can name any file, and a batch file it names is passed over, because
-    /// cmd.exe would read the client's arguments a second time.
+    /// The CLI inside the Codex desktop app's own package, which is the one the app itself
+    /// runs. Windows says where the package is, because its folder changes with every update.
+    /// </summary>
+    private static string? FromCodexApp(Machine machine) =>
+        machine.PackageFolders(CodexPackageFamily)
+            .Select(folder => Path.Combine(folder, "app", "resources", "codex.exe"))
+            .FirstOrDefault(File.Exists);
+
+    /// <summary>
+    /// The CLI the Codex desktop app names in its native-host manifest, which can be an
+    /// older copy than the one in its package. The manifest can name any file, and a batch
+    /// file it names is passed over, because cmd.exe would read the client's arguments a
+    /// second time.
     /// </summary>
     private static string? FromCodexManifest(Machine machine, Looked looked)
     {
@@ -291,9 +304,10 @@ internal static class ClientRules
             {
                 var candidate = Path.Combine(folder, executable);
 
-                if (Path.IsPathFullyQualified(candidate) && File.Exists(candidate))
+                if (Path.IsPathFullyQualified(candidate)
+                    && (client is ClientId.ClaudeCode ? looked.Take(candidate) : File.Exists(candidate) ? Path.GetFullPath(candidate) : null) is { } found)
                 {
-                    return Path.GetFullPath(candidate);
+                    return found;
                 }
             }
             catch (ArgumentException)
@@ -303,7 +317,7 @@ internal static class ClientRules
         }
 
         return client is ClientId.Codex
-            ? FromCodexManifest(machine, looked) ?? FromNpm(machine)
+            ? FromCodexApp(machine) ?? FromCodexManifest(machine, looked) ?? FromNpm(machine)
             : FromClaudeCodeNpm(machine, looked) ?? FromVsCodeExtension(machine, looked);
     }
 
@@ -587,7 +601,7 @@ internal static class ClientRules
             : string.Join(", ", paths.Take(paths.Count - 1).Select(path => $"'{path}'")) + $" or '{paths[^1]}'";
 
     /// <summary>
-    /// Where the routes that check what they find have looked: the npm packages, in order,
+    /// Where the places that check what they find have looked: the npm packages, in order,
     /// and each file that was there and was not taken, with why: a file that was not Claude
     /// Code, with the product name it gave, and a batch file the Codex desktop manifest
     /// named.

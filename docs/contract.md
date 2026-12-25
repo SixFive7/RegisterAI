@@ -57,21 +57,28 @@ settings was written and reads back; see [Codex settings](#codex-settings).
 
 RegisterAI runs the client's own executable and finds it in this order: the file
 `--client-exe` names; `claude.exe` or `codex.exe` in each PATH folder, then in
-`%USERPROFILE%\.local\bin`; then, for Codex, where the Codex desktop app records its
-command-line tool and in a global npm install, and for Claude Code, in a global npm
-install and in the VS Code extension. `describe` lists every place. When a client is not
-found, the error names every place looked and, for Claude Code, each file passed over
-with its product name.
+`%USERPROFILE%\.local\bin`; then, for Codex, in the Codex desktop app's own package, where
+the app records its command-line tool and in a global npm install, and for Claude Code, in
+a global npm install and in the VS Code extension. `describe` lists every place. When a
+client is not found, the error names every place looked and, for Claude Code, each file
+passed over with its product name.
 
-- **A machine that found Claude Code before finds the same file.** `--client-exe`, PATH
-  and `%USERPROFILE%\.local\bin` take a `claude.exe` by its name, as they always did, and
-  the new places come after them.
-- **A file in the new places has to say it is Claude Code.** Its version resource must
+- **A `claude.exe` has to say it is Claude Code.** Its version resource must
   name the product `Claude Code`, compared exactly, or the file is passed over and the
-  search goes on. Not every `claude.exe` is the client: the Claude desktop app ships one
+  search goes on, on PATH and in `%USERPROFILE%\.local\bin` as in the later places. Not
+  every `claude.exe` is the client: the Claude desktop app ships one
   whose product is `Claude` and which opens a window, and npm leaves a shell script as the
   package's `bin\claude.exe` until the package's install script replaces it. The resource
-  is read out of the file, so the check starts no process.
+  is read out of the file, so the check starts no process. An app execution alias has no
+  product name that can be read, so it is passed over too.
+- **`--client-exe` takes the file as it is.** It is the way to a `claude.exe` that somebody
+  replaced on purpose, by a program of their own that names another product.
+- **The Codex desktop app's own `codex.exe` comes before the app's list.** The app's
+  package from the Microsoft Store, `OpenAI.Codex`, holds the command-line tool the app
+  runs, in `app\resources`, and Windows tells where the package is, with
+  `GetPackagesByPackageFamily` and `GetPackagePathByFullName`. The folder changes with
+  every update of the app. Of several versions the highest that has the file is taken. The
+  app's list, `chrome-native-hosts-v2.json`, can name an older copy.
 - **Never `claude.cmd`.** npm's shim for the command is a batch file. Running it would
   make the process cmd.exe and not the client, and cmd.exe reads the arguments a second
   time, expanding `%NAME%` even inside double quotes, so an argument would not always
@@ -249,6 +256,24 @@ Every write is followed by the same read that preceded it. A register counts onl
 when the entry reads back with the command, arguments and environment names asked
 for; an unregister only when the entry reads back absent. Otherwise the action is
 `failed` and the exit code is 1, whatever the client's own exit code was.
+
+## An entry that is switched off
+
+Codex starts no server whose entry says `enabled = false`, and an organisation's
+requirements can switch an entry off as well. `enabled` in an entry says which it is, as
+`codex mcp list --json` printed it: true, false, or null where there is no entry and where
+Codex does not say. A foreign entry carries it too. For Claude Code it is null: its switch is
+kept per project, and RegisterAI does not read it.
+
+- **Told, and left as it is.** For the caller's own entry, `status`, and a `register` that
+  leaves the entry switched off, give the advice `entry-disabled`: how to switch it on, or the
+  reason where Codex gives one. RegisterAI never switches an entry on, because somebody chose
+  to switch it off, and neither the state nor the exit code changes.
+- **A rewrite in place keeps it off.** Where the app-server does not take the rewrite, the
+  entry is removed and added again, which switches it on, and `codex-settings-not-set` names
+  `enabled = false` among the keys that were dropped.
+
+`CodexSettingsTests` holds these rules.
 
 ## Codex settings
 
@@ -455,6 +480,7 @@ runs the real Codex through them.
 | `claude-restart-session` | After any change to a Claude Code entry. |
 | `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` could not be read or written, or a rule a person wrote there wins over it; it says which. Also when unregister could not take the rule out. |
 | `codex-new-thread` | After any change to a Codex entry. |
+| `entry-disabled` | The caller's own entry is switched off in Codex: `enabled` is false. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
 | `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written; it names each one, what it reads and why. Also when a rewrite of the caller's own entry removed it and added it again because the app-server did not take it in place: it names the file and each key of the old table that this dropped. |
 
