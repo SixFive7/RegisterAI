@@ -183,6 +183,7 @@ internal sealed class ClaudeCodeSearchTests
             "[{\"identifier\": {\"id\": \"someone.else\"}, \"version\": \"2.1.9\", \"relativeLocation\": \"anthropic.claude-code-2.1.9-win32-x64\"}]",
             "[{\"identifier\": {\"id\": \"anthropic.claude-code\"}, \"version\": \"2.1.9\"}]",
             "[{\"identifier\": {\"id\": \"anthropic.claude-code\"}, \"version\": \"2.1.9\", \"relativeLocation\": 7}]",
+            "[{\"identifier\": {\"id\": \"\\ud800\"}}]",
         ];
 
         foreach (var text in unusable)
@@ -191,6 +192,10 @@ internal sealed class ClaudeCodeSearchTests
 
             await Assert.That(Locate(bench)).IsEqualTo(highest).Because(text);
         }
+
+        await File.WriteAllTextAsync(Path.Combine(Extensions(bench), ".obsolete"), "{\"\\ud800\": true}");
+
+        await Assert.That(Locate(bench)).IsNotNull();
     }
 
     /// <summary>

@@ -134,7 +134,7 @@ internal static class ClaudeCodePlaces
                 .OrderByDescending(entry => entry.Version)
                 .Select(entry => entry.Folder!)];
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             return [];
         }
@@ -203,7 +203,7 @@ internal static class ClaudeCodePlaces
                 }
             }
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             names.Clear();
         }

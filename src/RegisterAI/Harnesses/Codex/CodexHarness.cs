@@ -156,7 +156,7 @@ internal sealed class CodexHarness : Harness
 
             return Reading.Nothing;
         }
-        catch (JsonException failure)
+        catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
             return new Reading(null, $"'codex mcp list --json' did not print readable JSON ({failure.Message}), so what Codex has registered is not known.");
         }

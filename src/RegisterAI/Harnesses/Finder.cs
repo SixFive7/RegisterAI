@@ -99,9 +99,9 @@ internal static class Finder
                 }
             }
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
         {
-            // A place that cannot be read holds nothing.
+            // A place that cannot be read, or holds something else than its program writes, holds nothing.
         }
 
         return null;

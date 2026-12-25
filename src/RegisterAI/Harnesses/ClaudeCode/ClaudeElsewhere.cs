@@ -237,7 +237,7 @@ internal sealed class ClaudeElsewhere
                 _alone ??= last.Where;
             }
 
-            merge |= parts.Any(part => part.Key(MergeKey) is { ValueKind: JsonValueKind.String } behaviour && behaviour.GetString() is "merge");
+            merge |= parts.Any(part => part.Key(MergeKey)?.GetRawText() is "\"merge\"");
             first = false;
         }
     }
@@ -260,17 +260,13 @@ internal sealed class ClaudeElsewhere
         {
             try
             {
-                if (bytes is null)
-                {
-                    return null;
-                }
-
                 // Claude Code reads an empty managed file as one that sets nothing.
-                using var document = JsonDocument.Parse(bytes.Length is 0 ? "{}"u8.ToArray() : SettingsJson.WithoutMark(bytes));
+                JsonElement? top = bytes is null ? null : SettingsJson.Read(bytes.Length is 0 ? null : bytes);
 
-                return document.RootElement.ValueKind is JsonValueKind.Object ? document.RootElement.Clone() : null;
+                // A name no text can be made of throws here, and nowhere later.
+                return top?.EnumerateObject().All(member => member.Name is not null) is true ? top : null;
             }
-            catch (JsonException)
+            catch (Exception failure) when (failure is JsonException or InvalidOperationException)
             {
                 return null;
             }

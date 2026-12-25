@@ -30,6 +30,7 @@ internal sealed class CodexHarnessTests
         await Assert.That(CodexHarness.FromList(listed, "other").Entry).IsNull();
         await Assert.That(CodexHarness.FromList("not json", "demo").Unreadable).IsNotNull();
         await Assert.That(CodexHarness.FromList("{\"something\": 1}", "demo").Unreadable).IsNotNull();
+        await Assert.That(CodexHarness.FromList("[{\"name\":\"\\ud800\"}]", "demo").Unreadable).IsNotNull();
     }
 
     /// <summary>Codex's own commands: no scope, and the separator.</summary>
@@ -140,6 +141,30 @@ internal sealed class CodexHarnessTests
 
         await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsNull();
         await Assert.That(Finder.NotFound(Bench.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
+    }
+
+    /// <summary>A desktop manifest of another shape than the app writes holds nothing, and the search goes on to npm.</summary>
+    /// <param name="text">The manifest.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("{}")]
+    [Arguments("[]")]
+    [Arguments("null")]
+    [Arguments("{\"entries\":{}}")]
+    [Arguments("{\"entries\":[1,{\"paths\":{\"codexCliPath\":\"\\ud800\"}}]}")]
+    public async Task ADesktopManifestOfAnotherShapeIsPassedOver(string text)
+    {
+        using var bench = Bench.Create("searchshape");
+        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
+        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
+
+        bench.Variables["PATH"] = string.Empty;
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
+        await File.WriteAllTextAsync(manifest, text);
+        await File.WriteAllTextAsync(npm, "npm");
+
+        await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo"), bench.Machine)).IsEqualTo(npm);
     }
 
     /// <summary>

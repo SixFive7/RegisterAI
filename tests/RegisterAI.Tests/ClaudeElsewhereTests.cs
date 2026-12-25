@@ -134,8 +134,8 @@ internal sealed class ClaudeElsewhereTests
     /// <summary>
     /// Which of an organisation's places counts: the machine's registry policy before the
     /// file, the first that holds a policy alone unless it says merge, the file with its
-    /// folder of parts, and the user's registry policy only where no other is present, one
-    /// that cannot be read included.
+    /// folder of parts, of which the last that has a key gives its value, and the user's
+    /// registry policy only where no other is present, one that cannot be read included.
     /// </summary>
     /// <param name="machine">The machine's registry policy, or null.</param>
     /// <param name="file">managed-settings.json, or null.</param>
@@ -153,6 +153,9 @@ internal sealed class ClaudeElsewhereTests
     [Arguments(null, "{}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "ask")]
     [Arguments(null, "{\"model\":\"any\"}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
     [Arguments(null, "not json", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments(null, "{\"\\ud800\":1}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments("{\"model\":\"any\",\"managedSourcesBehavior\":\"\\ud800\"}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "approve")]
+    [Arguments(null, "{\"allowManagedPermissionRulesOnly\":true}", "{\"allowManagedPermissionRulesOnly\":false}", null, "approve")]
     [Arguments(null, null, null, null, "approve")]
     public async Task OfAnOrganisationsPlacesTheHighestCounts(string? machine, string? file, string? part, string? user, string word)
     {
