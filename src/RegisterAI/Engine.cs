@@ -620,6 +620,7 @@ internal static partial class Engine
             var hadLocal = _local is not null && ClaudeSettings.Load(_local) is { Bytes: not null } or { Problem: not null };
             ClaudeView read;
             bool written;
+            var ruleWritten = false;
             string? failed;
 
             if (request.DryRun)
@@ -638,6 +639,7 @@ internal static partial class Engine
 
                 read = ClaudeNow();
                 written = user.Written || local.Written;
+                ruleWritten = user.Written;
                 failed = user.Problem ?? local.Problem;
             }
 
@@ -651,7 +653,7 @@ internal static partial class Engine
 
             if (!taken || failed is not null)
             {
-                advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed), null));
+                advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed, ruleWritten), null));
             }
 
             if (_local is not null)
@@ -669,9 +671,10 @@ internal static partial class Engine
                 }
             }
 
+            // What was written counts, also beside a rule that wins over it: the advice says so.
             return result with
             {
-                Action = result.Action is Change.None && written && taken ? Change.Updated : result.Action,
+                Action = result.Action is Change.None && written ? Change.Updated : result.Action,
                 After = result.After with { ToolApproval = read.Word.Word },
                 Advice = advice,
             };
@@ -780,7 +783,10 @@ internal static partial class Engine
         private sealed record Prediction(Loaded After, bool Written, string? Failed);
 
         /// <summary>Why Claude Code's approval does not read as asked, as a sentence.</summary>
-        private string ClaudeNotTaken(ClaudeView read, string? failed)
+        /// <param name="read">How the files approve the server now.</param>
+        /// <param name="failed">Why a write failed, or null.</param>
+        /// <param name="ruleWritten">Whether the rule was written into the user's settings.json in this run.</param>
+        private string ClaudeNotTaken(ClaudeView read, string? failed, bool ruleWritten)
         {
             if (failed is not null)
             {
@@ -799,8 +805,12 @@ internal static partial class Engine
                 return $"'{where}' names this server in disabledMcpjsonServers, which is what the answer no in Claude Code's dialog writes, so Claude Code does not start it from the project's .mcp.json. That answer is a person's, and RegisterAI leaves it.";
             }
 
+            var wrote = $"RegisterAI wrote the rule {ClaudeSettings.Rule(request.Name)} into '{_settings}'";
+
             return read.Tools.Word switch
             {
+                ClaudeSettings.Deny when ruleWritten => $"{wrote}, and a deny rule there that covers this server wins over it, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
+                ClaudeSettings.Ask when ruleWritten => $"{wrote}, and an ask rule there that covers other servers as well covers this one and wins over it, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, {"mcp__" + request.Name} and {ClaudeSettings.Rule(request.Name)}.",
                 ClaudeSettings.Deny => $"A deny rule in '{_settings}' covers this server, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
                 ClaudeSettings.Ask => $"An ask rule in '{_settings}' that covers other servers as well covers this one, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, {"mcp__" + request.Name} and {ClaudeSettings.Rule(request.Name)}.",
                 ApprovalWords.Approve when read.Word.Word is ApprovalWords.Approve => $"'{_settings}' still approves this server's tools: the rule did not go.",

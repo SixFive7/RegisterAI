@@ -42,7 +42,9 @@ lines in this file.
   Code still holds an entry of that name at user scope or in a project's local scope. A
   Claude Code entry's `toolApproval` is read from that file: `approve`, `ask`, `deny` or
   `none`. A kept entry whose rule was written is `updated`, without the advice to restart
-  a session, because a running session picks the rule up on its next turn. A file Claude
+  a session, because a running session picks the rule up on its next turn; it is
+  `updated` also where an `ask` or `deny` rule wins over the rule written, and the advice
+  says the rule was written and which rule wins. A file Claude
   Code would not read or that is not UTF-8, and a rule that wins over the approval, get
   the new advice `claude-settings-not-set`; nothing is written into such a file, and the
   entry stays registered. The file is written only while the time a write needs is left,

@@ -176,6 +176,41 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
+    /// <c>--tool-approval approve</c> writes the rule for a kept entry beside a rule that
+    /// wins over it, and the result says what was written: the entry is updated, its word is
+    /// still the rule that wins, and the advice says that rule wins over the one written. A
+    /// second run writes nothing and says only that the rule wins.
+    /// </summary>
+    /// <param name="list">The list the rule is in.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="word">What the approval then reads.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("deny", "mcp__demo__*", "deny")]
+    [Arguments("ask", "mcp__*", "ask")]
+    public async Task AnApprovalWrittenBesideARuleThatWinsIsReportedAsWritten(string list, string rule, string word)
+    {
+        using var bench = Bench.Create("claude-beside");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+        await File.WriteAllTextAsync(settings, $"{{\n  \"permissions\": {{\n    \"{list}\": [\n      \"{rule}\"\n    ]\n  }}\n}}\n");
+
+        var written = (await bench.RunAsync(Register(bench, "user", "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(written.Action).IsEqualTo(Change.Updated);
+        await Assert.That(written.After.ToolApproval).IsEqualTo(word);
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains("\"allow\": [\n      \"mcp__demo__*\"\n    ]");
+        await Assert.That(await File.ReadAllTextAsync(settings)).Contains($"\"{rule}\"");
+        await Assert.That(written.Advice.Single(item => item.Code == NotSet).Text).StartsWith($"RegisterAI wrote the rule mcp__demo__* into '{settings}', and a{(word is "ask" ? "n" : string.Empty)} {word} rule there");
+
+        var again = (await bench.RunAsync(Register(bench, "user", "--tool-approval", "approve"))).Results[0];
+
+        await Assert.That(again.Action).IsEqualTo(Change.None);
+        await Assert.That(again.After.ToolApproval).IsEqualTo(word);
+        await Assert.That(again.Advice.Single(item => item.Code == NotSet).Text).StartsWith(word is "ask" ? "An ask rule" : "A deny rule");
+    }
+
+    /// <summary>
     /// A settings file Claude Code would not read is left byte for byte, its approval is
     /// not known, and register says so beside an entry that is registered.
     /// </summary>

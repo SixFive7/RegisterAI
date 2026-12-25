@@ -415,7 +415,9 @@ hold the edit and the write.
   stay; the advice says when one of them wins.
 - **Picked up by a running session.** An open Claude Code session reads the change on its
   next turn, so a kept entry whose rule was written is `updated`, and gets no advice to
-  restart a session.
+  restart a session. It is `updated` also where a deny rule, or an ask rule that covers
+  other servers as well, wins over the rule written: `toolApproval` is then `deny` or
+  `ask`, and `claude-settings-not-set` says the rule was written and which rule wins.
 - **Taken out by unregister.** Unregister takes `mcp__<name>__*` out, also when it found
   no entry to remove, so that no later server of that name is approved in advance. The rule
   stays while Claude Code's user file still holds an entry of the name, at user scope or at
