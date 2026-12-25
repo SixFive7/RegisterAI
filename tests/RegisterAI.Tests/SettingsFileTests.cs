@@ -153,8 +153,8 @@ internal sealed class SettingsFileTests
     /// A program that holds the file without letting it be deleted, and saves into it in
     /// place while the rename waits for it, keeps its save: the file is read again before
     /// each try of the rename, and planned again from what it then holds. A save that lands
-    /// and is let go between one read and the rename after it is not seen; the holder here
-    /// lets go 30 ms after its save.
+    /// and is let go between one read and the rename after it is not seen, so the holder here
+    /// lets go once the plan was made from its save.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -163,11 +163,22 @@ internal sealed class SettingsFileTests
         using var scratch = Scratch.Create("rename-waits");
         var file = Seeded(scratch);
         var holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, 4096, FileOptions.Asynchronous);
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<Wrote> writing;
+
+        Planned plan(byte[]? current)
+        {
+            if (current.AsSpan().SequenceEqual("a saved"u8))
+            {
+                _ = seen.TrySetResult();
+            }
+
+            return Plus("b")(current);
+        }
 
         await using (holder.ConfigureAwait(false))
         {
-            writing = SettingsFile.WriteAsync(file, Plus("b"), Budget);
+            writing = SettingsFile.WriteAsync(file, plan, Budget);
 
             while (!writing.IsCompleted && !Directory.EnumerateFiles(scratch.Folder, "settings.json.registerai-*.tmp").Any())
             {
@@ -179,10 +190,7 @@ internal sealed class SettingsFileTests
             holder.SetLength(0);
             await holder.WriteAsync("a saved"u8.ToArray());
             await holder.FlushAsync();
-
-            // The save is on the disk a while before the file is let go, longer than the time
-            // from one read of the file to the rename after it, which no read can guard.
-            await Task.Delay(TimeSpan.FromMilliseconds(30));
+            await seen.Task.WaitAsync(Budget);
         }
 
         var wrote = await writing;
