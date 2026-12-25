@@ -125,6 +125,40 @@ internal sealed class CodexOutputTests
     }
 
     /// <summary>
+    /// A value is found in what a command printed also where that lost the line feed the value
+    /// ends with, and in the words RegisterAI's own reader has for a list that is not JSON,
+    /// which repeat it, after an entry was written in place.
+    /// </summary>
+    /// <param name="verb">The command that prints the value.</param>
+    /// <param name="from">From which call on.</param>
+    /// <param name="exitCode">How it exits.</param>
+    /// <param name="printed">What it prints.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("add", 1, 1, "cannot set Wq7-Zx9")]
+    [Arguments("list", 2, 0, "[{\"name\":\"demo\",\"enabled\": tru,\"env\":{\"DEMO_TOKEN\":\"Wq7-Zx9\"}}]")]
+    public async Task AValueIsFoundInWhatACommandPrinted(string verb, int from, int exitCode, string printed)
+    {
+        using var bench = Bench.Create("codexprinted");
+        var calls = 0;
+
+        if (verb is "list")
+        {
+            bench.WriteCodexEntry(bench.CodexHome, bench.Server);
+        }
+
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, var called, ..] && called == verb && ++calls >= from
+            ? new RunOutcome(exitCode, printed, false, null) { Printed = printed }
+            : null;
+
+        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7-Zx9\n", "--replace", "--", bench.Server])).Results[0];
+        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
+
+        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(texts.Any(text => text?.Contains("<redacted>", StringComparison.Ordinal) is true)).IsTrue();
+    }
+
+    /// <summary>
     /// A rewrite that gives a variable a new value does not repeat the old one, which this
     /// run was not given, when the app-server stops with an error that quotes its line or
     /// refuses the write with one.

@@ -55,7 +55,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
         return run.Result(before, Change.Failed, after) with
         {
-            Error = $"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone.",
+            Error = run.Redact($"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone."),
         };
     }
 
