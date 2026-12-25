@@ -400,6 +400,26 @@ folders. These are not held by a test:
 - Not measured: what the dialog itself writes, because it needs an interactive session;
   the program text above is what RegisterAI writes by.
 
+Measured 2026-12-25 at Claude Code 2.1.358, on Windows 11 x64, the same way. These are not
+held by a test:
+
+- **A project's files.** An ask or deny rule in `.claude\settings.json` or
+  `.claude\settings.local.json` of the folder a session started in won over the allow rule in
+  the user's file, also in a folder nobody had trusted. The files of a parent folder, of a
+  subfolder and of the main checkout of a `git worktree` did not count. A file with a trailing
+  comma, a value of a wrong kind elsewhere, or a `deny` that is a string had no effect at all.
+- **`projects` in the user file.** Its keys use forward slashes and keep the drive letter and
+  the case as they were typed, so one folder can have several. Inside a repository the key
+  is the root of the main checkout, also for a subfolder and a worktree; outside one it is the
+  start folder. `claude -p` alone writes no key.
+- **What a rule matches.** `*`, `*demo*`, `mcp__de*` and `mcp__demo*` hit every tool of `demo`;
+  `mcp__*__ping` and `mcp__demo__p*` its tool `ping`; `mcp__demo(*)`, `mcp__demo__*(*)`,
+  `mcp__d?mo__*`, `MCP__demo__*`, `mcp__demo__` and `mcp__dem` none.
+- **Read, not measured: an organisation's settings.** Their places and order are in
+  `https://code.claude.com/docs/en/managed-settings`, and agree with the program text of
+  2.1.281. They could not be measured on a PC that has managed settings of its own, because
+  Claude Code then ignores those given for a test.
+
 ## Where Claude Code is found
 
 Measured 2026-12-15 at Claude Code 2.1.347, npm 11.20.0, Node.js 26.12.1 and VS Code

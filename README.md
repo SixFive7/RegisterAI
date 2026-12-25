@@ -157,10 +157,15 @@ other servers as well, such as `mcp__*`, stay whatever the option says; when one
 wins over the approval, the advice `claude-settings-not-set` says so. `unregister` takes
 out the rule `register` writes, unless Claude Code's user file still holds an entry the
 rule covers, at user scope or at a project's local scope, which uses it; an entry in a
-project's `.mcp.json` cannot be seen from there. A rule in a project's settings is not read
-either, so one there that asks or denies is not reported. A `settings.json` Claude Code
+project's `.mcp.json` cannot be seen from there. A `settings.json` Claude Code
 would not read, such as one with a comment, is left as it is, and so is one that is not
 UTF-8; the advice says so.
+
+A rule elsewhere can win over that approval, and `status` and `register` name it with its
+file in the advice `approval-overridden`: an organisation's, in Claude Code's managed
+settings on this PC, and an `ask` or `deny` rule of a project Claude Code has listed. RegisterAI
+only reads those files. Settings an organisation sends from Anthropic's server are not read,
+nor are the rules of a folder Claude Code does not list.
 
 With neither timeout set, Codex gives a server 30 seconds to start and a tool 300 seconds
 to answer. When a tool's time is up, Codex cancels the call at the server and hands the
@@ -394,8 +399,8 @@ is no entry, and where Codex does not say. They carry
 `toolApproval`: how the server's tools are approved, in one word for every client.
 `approve` means they run without asking, `none` that the entry says nothing, and another
 word is the client's own: Codex's `prompt`, `writes` or `auto`, or Claude Code's `ask` or
-`deny` when a rule of that kind in your `settings.json` covers the server. For Claude Code
-it is read from that file. It is null for an
+`deny` when a rule of that kind in your `settings.json` or in an organisation's settings
+covers the server. It is null for an
 entry that is not yours, where there is no entry, for `unregister`, after a write that
 failed, and where it could not be read. They carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
 `toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
@@ -407,6 +412,7 @@ Each result's `advice` lists what a person still has to do:
 
 | Code | When |
 |---|---|
+| `approval-overridden` | A rule outside your `settings.json` wins over the approval in Claude Code: an organisation's, or one of a project. It names each rule and its file. RegisterAI leaves them. |
 | `claude-restart-session` | After any change to a Claude Code entry: open sessions do not see it until restarted. |
 | `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, your `settings.json` could not be read or written, or a rule a person wrote there wins over it. It says which. The entry stays registered and the exit code does not change. |
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
@@ -449,10 +455,12 @@ It never:
 
 - edits a client's configuration file itself, apart from that rule in Claude Code's
   `settings.json`, which no Claude Code command writes;
-- reads or writes a project's files;
+- writes a project's files; of a project it reads the two Claude Code settings files, for
+  rules that win over the approval;
 - changes an entry that is not yours, unless you pass `register --take-over`;
 - writes anything in the registry: it reads the PATH a new program gets, the machine's
-  and yours, to find the file a bare command names, and nothing else;
+  and yours, to find the file a bare command names, an organisation's settings for Claude
+  Code, and nothing else;
 - prompts or reads stdin (a client it runs gets end of input at once, and
   `codex app-server` gets RegisterAI's requests and then end of input);
 - makes a network call of its own;

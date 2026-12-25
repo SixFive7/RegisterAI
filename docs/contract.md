@@ -426,12 +426,13 @@ runs the real Codex through them.
 - **One word for the approval.** `toolApproval` for Claude Code is read from that file:
   `deny` when a deny rule covers the whole server, else `ask` when an ask rule does, else
   `approve` when an allow rule approves the whole server, else `none`. That is the order in
-  which Claude Code weighs them. A deny or ask rule covers the server as `*`, `mcp__*`,
-  `mcp__<name>` or `mcp__<name>__*`, and as `mcp__<part>` or `mcp__<part>__*` for a part
-  of the name that ends at `__`, which Claude Code's documentation says such a rule also
-  covers. An allow rule approves it as `mcp__<name>__*`, and as `mcp__<name>` for a name
-  without `__` that does not end in `_`. Rules in other files, a project's or a managed
-  one, are not read, so `toolApproval` says what the user's file says.
+  which Claude Code weighs them. A deny or ask rule covers the server when it ends in `*`
+  and matches what the names of the server's tools begin with, as `*`, `mcp__*`,
+  `mcp__<name>__*` and `mcp__de*` do for `demo`, and as `mcp__<name>`, or `mcp__<part>` for a
+  part of the name that ends at `__`, which Claude Code's documentation says such a rule also
+  covers. `*` stands for any text and is the only sign that does. An allow rule approves the
+  server as `mcp__<name>__*`, and as `mcp__<name>` for a name without `__` that does not end
+  in `_`. An organisation's rules count in the word as well, below.
 - **Approved where the file says nothing.** Without `--tool-approval`, register adds the
   rule only where the word is `none`, because any other word is somebody's choice.
   `approve` adds it whatever the word is and takes out the server's own ask rules,
@@ -468,15 +469,33 @@ runs the real Codex through them.
   tools' names, so the rule for `demo_x` covers an entry named `demo.x` as well. An entry
   in a project's `.mcp.json` cannot be seen from here: its tools ask again once the rule is
   gone. A rule a person wrote as `mcp__<name>` stays.
-- **What still asks.** An ask or deny rule wins over the approval in every file Claude
-  Code reads, a project's included. A tool its server marks
-  `anthropic/requiresUserInteraction` always asks, and `allowManagedPermissionRulesOnly`
-  in managed settings makes the rule void. RegisterAI reads none of these.
+- **A rule elsewhere that wins is named.** An ask or deny rule wins over the approval in
+  every file Claude Code reads. For the caller's own entry, `status` and `register` read the
+  files below, never write them, and name each rule that wins, with its file, in the advice
+  `approval-overridden`. What register writes follows the user's `settings.json` alone.
+- **An organisation's rules are part of the word.** They hold in every project, so
+  `toolApproval` is what they and the user's file say together. Of the machine's registry policy
+  (`HKLM\SOFTWARE\Policies\ClaudeCode`, the value `Settings`) and
+  `%ProgramFiles%\ClaudeCode\managed-settings.json` with the parts in `managed-settings.d`, the
+  first that sets anything counts alone, unless it says `"managedSourcesBehavior": "merge"`;
+  the user's registry policy counts where neither is present. With
+  `allowManagedPermissionRulesOnly` only those rules count, and the approval in the user's file
+  has no effect. This order is read in Claude Code's documentation, not measured.
+- **A project's rule leaves the word as it is.** It holds in that project alone. Read are
+  `.claude\settings.json` and `.claude\settings.local.json` in each folder that `projects` in
+  Claude Code's user file names, on a fixed drive of this PC, up to 1 MB each and only when
+  reading fetches nothing from a cloud, while the run's `--timeout` lasts.
+- **What still asks unseen.** Claude Code does not list every folder: it names a repository
+  by its root, so the rules of a subfolder or a worktree are not found. Settings an
+  organisation sends from Anthropic's server, lists of allowed and denied servers, hooks, a
+  mode set in a project, and a tool its server marks `anthropic/requiresUserInteraction` are
+  not read either.
 
 ## Advice
 
 | Code | When |
 |---|---|
+| `approval-overridden` | A rule outside the user's `settings.json` wins over Claude Code's approval of the server's tools: an organisation's, or a project's in that project. |
 | `claude-restart-session` | After any change to a Claude Code entry. |
 | `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, the user's `settings.json` could not be read or written, or a rule a person wrote there wins over it; it says which. Also when unregister could not take the rule out. |
 | `codex-new-thread` | After any change to a Codex entry. |

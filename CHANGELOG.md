@@ -38,6 +38,16 @@ lines in this file.
   read as `ours` and nothing said that Codex does not start its server. RegisterAI never
   switches an entry on, and neither the state nor the exit code changes.
 
+- ✨ **A rule elsewhere that wins over Claude Code's approval is named, with its file.**
+  `status` and `register` read an organisation's Claude Code settings on this PC, in the
+  registry and in `managed-settings.json`, and the settings files of each project Claude Code
+  lists. An `ask` or `deny` rule there that covers the server wins over the approval in the
+  user's `settings.json`, and the new advice `approval-overridden` names it. An organisation's
+  rule holds in every project, so `toolApproval` says what it says; a project's holds there
+  alone and leaves the word as it is. RegisterAI writes none of these files, and what
+  `register` writes still follows the user's file alone. Not read are settings an organisation
+  sends from Anthropic's server and folders Claude Code does not list.
+
 ### Changed
 
 - 💥 **A `claude.exe` counts only when its file says it is Claude Code, on PATH as well.**
@@ -236,6 +246,11 @@ lines in this file.
   no `path`, `userPath` or `deadEntry`, and a verb has no `argument`.
 
 ### Fixed
+
+- 🐛 **An `ask` or `deny` rule with `*` anywhere in it is seen, such as `mcp__de*` for `demo`.**
+  RegisterAI knew `*`, `mcp__*` and `mcp__<name>__*` and took any other rule with a `*` for one
+  that leaves the server alone, so it reported tools as approved that Claude Code asks about.
+  Measured at Claude Code 2.1.358 with 12 rules, each as an ask and as a deny.
 
 - 🐛 **Output from a client that is not UTF-8 no longer stops RegisterAI.**
   RegisterAI read both of a client's streams as strict UTF-8, so one byte that was not

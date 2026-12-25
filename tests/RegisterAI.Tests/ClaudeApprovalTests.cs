@@ -402,10 +402,20 @@ internal sealed class ClaudeApprovalTests
     [Arguments("mcp__demo__*", "", "mcp__demo__*", "demo__x", "deny")]
     [Arguments("mcp__demo__*", "*", "", "demo", "ask")]
     [Arguments("mcp__demo__*", "mcp__demo", "mcp__*", "demo", "deny")]
+    [Arguments("mcp__demo__*", "mcp__de*", "", "demo", "ask")]
+    [Arguments("mcp__demo__*", "", "mcp__demo*", "demo", "deny")]
+    [Arguments("mcp__demo__*", "*demo*", "", "demo", "ask")]
+    [Arguments("mcp__demo__*", "mcp__*__ping", "", "demo", "approve")]
+    [Arguments("mcp__demo__*", "mcp__demo__p*", "", "demo", "approve")]
+    [Arguments("mcp__demo__*", "", "mcp__demo(*)", "demo", "approve")]
+    [Arguments("mcp__demo__*", "", "mcp__demo__*(*)", "demo", "approve")]
+    [Arguments("mcp__demo__*", "", "mcp__d?mo__*", "demo", "approve")]
+    [Arguments("mcp__demo__*", "", "MCP__demo__*", "demo", "approve")]
+    [Arguments("mcp__demo__*", "", "mcp__demo__", "demo", "approve")]
     [Arguments("", "", "", "demo", "none")]
     public async Task TheWordFollowsClaudeCodesOrderOfRules(string allow, string ask, string deny, string name, string word)
     {
-        await Assert.That(ClaudeSettings.Word(List(allow), List(ask), List(deny), name)).IsEqualTo(word);
+        await Assert.That(ClaudeSettings.Winner(List(allow), List(ask), List(deny), name).Word).IsEqualTo(word);
     }
 
     private static string[] List(string rules) => rules.Split(',', StringSplitOptions.RemoveEmptyEntries);

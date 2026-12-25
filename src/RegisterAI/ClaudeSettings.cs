@@ -9,7 +9,8 @@ namespace RegisterAI;
 /// <see cref="ClaudeSettings.Deny"/> or <see cref="ApprovalWords.None"/>; null when it is not known.
 /// </param>
 /// <param name="Problem">Why it is not known, or null.</param>
-internal sealed record ClaudeApproval(string? Word, string? Problem);
+/// <param name="Rule">The rule the word comes from, or null when no rule covers the server.</param>
+internal sealed record ClaudeApproval(string? Word, string? Problem, string? Rule = null);
 
 /// <summary>A settings file as read: its bytes, null when it does not exist, or why it could not be read.</summary>
 /// <param name="Bytes">The bytes, or null.</param>
@@ -36,8 +37,8 @@ internal sealed record Loaded(byte[]? Bytes, string? Problem);
 /// <c>demo</c> does not approve <c>demo__x</c>, and a rule spelled in another case does not
 /// match. An <c>ask</c> or <c>deny</c> rule for the server or for its tool wins over the
 /// rule, in the user's file and in a project's settings alike, and a tool that its server
-/// marks <c>anthropic/requiresUserInteraction</c> is refused all the same. RegisterAI reads
-/// the user's file only, so a rule in a project's settings is not seen here.
+/// marks <c>anthropic/requiresUserInteraction</c> is refused all the same. This class reads
+/// the user's file; <see cref="ClaudeElsewhere"/> reads an organisation's and a project's.
 /// A session that is running picks up the rule, and its removal, on its next turn.
 /// </para>
 /// <para>
@@ -167,25 +168,25 @@ internal static class ClaudeSettings
 
         return allow is null || ask is null || deny is null
             ? new ClaudeApproval(null, $"in '{file}', {problem}, so Claude Code's rules there are not read")
-            : new ClaudeApproval(Word(allow, ask, deny, name), null);
+            : Winner(allow, ask, deny, name);
     }
 
-    /// <summary>The word for a server from the three lists: a <c>deny</c> rule wins, then an <c>ask</c> rule, then an <c>allow</c> rule, as Claude Code weighs them.</summary>
+    /// <summary>The word for a server from the three lists, and its rule: a <c>deny</c> rule wins, then an <c>ask</c> rule, then an <c>allow</c> rule, as Claude Code weighs them.</summary>
     /// <param name="allow">The allow rules.</param>
     /// <param name="ask">The ask rules.</param>
     /// <param name="deny">The deny rules.</param>
     /// <param name="name">The server's name.</param>
-    /// <returns>The word.</returns>
-    public static string Word(IReadOnlyList<string> allow, IReadOnlyList<string> ask, IReadOnlyList<string> deny, string name)
+    /// <returns>The word and the rule.</returns>
+    public static ClaudeApproval Winner(IReadOnlyList<string> allow, IReadOnlyList<string> ask, IReadOnlyList<string> deny, string name)
     {
         ArgumentNullException.ThrowIfNull(allow);
         ArgumentNullException.ThrowIfNull(ask);
         ArgumentNullException.ThrowIfNull(deny);
 
-        return deny.Any(rule => Covers(rule, name)) ? Deny
-            : ask.Any(rule => Covers(rule, name)) ? Ask
-            : allow.Any(rule => Approves(rule, name)) ? ApprovalWords.Approve
-            : ApprovalWords.None;
+        return deny.FirstOrDefault(rule => Covers(rule, name)) is { } denied ? new ClaudeApproval(Deny, null, denied)
+            : ask.FirstOrDefault(rule => Covers(rule, name)) is { } asked ? new ClaudeApproval(Ask, null, asked)
+            : allow.FirstOrDefault(rule => Approves(rule, name)) is { } approved ? new ClaudeApproval(ApprovalWords.Approve, null, approved)
+            : new ClaudeApproval(ApprovalWords.None, null);
     }
 
     /// <summary>
@@ -200,32 +201,45 @@ internal static class ClaudeSettings
         rule == Rule(name) || (rule == "mcp__" + name && !name.Contains("__", StringComparison.Ordinal) && !name.EndsWith('_'));
 
     /// <summary>
-    /// Whether a <c>deny</c> or <c>ask</c> rule covers every tool of the server: <c>*</c>,
-    /// <c>mcp__*</c>, and <c>mcp__&lt;server&gt;</c> or <c>mcp__&lt;server&gt;__*</c> for the
-    /// name or for any part of it that ends at a <c>__</c>, which Claude Code's documentation
-    /// says such a rule also covers.
+    /// Whether a <c>deny</c> or <c>ask</c> rule covers every tool of the server: one that ends
+    /// in <c>*</c> and matches what the names of its tools begin with, such as <c>*</c>,
+    /// <c>mcp__*</c>, <c>mcp__&lt;name&gt;__*</c> or <c>mcp__de*</c>, and
+    /// <c>mcp__&lt;server&gt;</c> for the name or for any part of it that ends at a <c>__</c>,
+    /// which Claude Code's documentation says such a rule also covers.
     /// </summary>
     /// <param name="rule">The rule.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>Whether it does.</returns>
+    /// <remarks>
+    /// <c>*</c> stands for any text, anywhere in a rule, and nothing else does; the case
+    /// counts. Measured 2026-12-25 at Claude Code 2.1.358 with 12 rules, each as an ask and
+    /// as a deny: <c>mcp__*__ping</c> and <c>mcp__demo__p*</c> hold for some tools of the
+    /// server, and <c>mcp__demo(*)</c>, <c>mcp__d?mo__*</c> and <c>mcp__demo__</c> for none.
+    /// </remarks>
     public static bool Covers(string rule, string name)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(name);
 
-        if (rule is "*" or "mcp__*")
+        if (rule.EndsWith('*'))
         {
-            return true;
+            var tools = "mcp__" + name + "__";
+            var parts = rule.Split('*');
+            var at = tools.StartsWith(parts[0], StringComparison.Ordinal) ? parts[0].Length : -1;
+
+            for (var index = 1; at >= 0 && index < parts.Length; index++)
+            {
+                var next = tools.IndexOf(parts[index], at, StringComparison.Ordinal);
+
+                at = next < 0 ? -1 : next + parts[index].Length;
+            }
+
+            return at >= 0;
         }
 
-        if (!rule.StartsWith("mcp__", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var server = rule.EndsWith("__*", StringComparison.Ordinal) ? rule[5..^3] : rule[5..];
-
-        return server.Length > 0 && (name == server || name.StartsWith(server + "__", StringComparison.Ordinal));
+        return rule.StartsWith("mcp__", StringComparison.Ordinal)
+            && rule[5..] is { Length: > 0 } server
+            && (name == server || name.StartsWith(server + "__", StringComparison.Ordinal));
     }
 
     /// <summary>

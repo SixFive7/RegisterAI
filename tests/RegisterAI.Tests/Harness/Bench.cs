@@ -230,6 +230,12 @@ internal sealed class Bench : IDisposable
     /// <summary>The PATH a new program would get.</summary>
     public List<string> NewProgramPath { get; } = [];
 
+    /// <summary>What an organisation set for Claude Code in the machine's registry: nothing unless a test sets it.</summary>
+    public string? MachinePolicy { get; set; }
+
+    /// <summary>The same in the user's registry.</summary>
+    public string? UserPolicy { get; set; }
+
     /// <summary>The Store app's install folders by package family name: none unless a test adds them.</summary>
     public Dictionary<string, List<string>> PackageFolders { get; } = [];
 
@@ -248,6 +254,8 @@ internal sealed class Bench : IDisposable
         AppData = Path.Combine(Profile, "AppData", "Roaming"),
         NewProgramPath = () => NewProgramPath,
         PackageFolders = family => PackageFolders.GetValueOrDefault(family) ?? [],
+        ProgramFiles = Scratch.In("programs"),
+        ClaudePolicy = machine => machine ? MachinePolicy : UserPolicy,
         Runner = Runner,
         Converser = Runner,
         Clock = Clock,

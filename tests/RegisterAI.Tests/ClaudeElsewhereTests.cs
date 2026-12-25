@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+
+using System.Text.Json.Nodes;
+using RegisterAI.Tests.Harness;
+
+namespace RegisterAI.Tests;
+
+/// <summary>
+/// Claude Code's permission rules outside the user's settings.json, an organisation's and a
+/// project's: which of them wins over the approval, and how status and register say so.
+/// </summary>
+internal sealed class ClaudeElsewhereTests
+{
+    private const string Overridden = "approval-overridden";
+    private const string Approved = "{\"permissions\":{\"allow\":[\"mcp__demo__*\"]}}";
+
+    /// <summary>
+    /// A project's rule wins in that project alone: the approval is written and reads
+    /// <c>approve</c>, and the advice names the rule and its file, for status and register.
+    /// Both of a project's files count, and of two rules the deny is named.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AProjectsRuleIsNamedAndLeavesTheApprovalAsItIs()
+    {
+        using var bench = Bench.Create("elsewhere-project");
+        var asks = Project(bench, "asks", "settings.json", Rules("ask", "mcp__demo__*"));
+        var denies = Project(bench, "denies", "settings.local.json", Rules("deny", "mcp__de*"));
+        _ = Project(bench, "denies", "settings.json", Rules("ask", "mcp__demo"));
+        _ = Project(bench, "one-tool", "settings.json", Rules("deny", "mcp__demo__ping"));
+        _ = Project(bench, "broken", "settings.json", "{\"permissions\":{\"deny\":\"mcp__demo\"}}");
+        List(bench, "asks", "denies", "one-tool", "broken", "gone");
+
+        var register = (await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+
+        await Assert.That(register.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
+
+        var status = await StatusAsync(bench);
+
+        await Assert.That(status.Before.ToolApproval).IsEqualTo("approve");
+
+        foreach (var result in new[] { register, status })
+        {
+            await Assert.That(result.Advice.Single(item => item.Code is Overridden).Text).IsEqualTo(
+                $"In 2 projects a rule of the project wins over the user's settings: the ask rule mcp__demo__* in '{asks}'; the deny rule mcp__de* in '{denies}'. "
+                + "Where an ask rule wins, Claude Code asks before each of the server's tools; where a deny rule wins, it does not offer them. RegisterAI leaves these rules.");
+        }
+    }
+
+    /// <summary>
+    /// The user's own settings.json is not a project's file, also when the profile folder is
+    /// one of the projects; a folder on a network path is not looked at; one folder listed in
+    /// two spellings counts once; and nothing is read once the time is up.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task OnlyAProjectsOwnFilesOnALocalDriveAreRead()
+    {
+        using var bench = Bench.Create("elsewhere-folders");
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Rules("ask", "mcp__demo__*"));
+        var folder = Path.GetDirectoryName(Path.GetDirectoryName(Project(bench, "twice", "settings.json", Rules("deny", "mcp__demo"))))!;
+        WriteProjects(bench, Key(bench.Profile), Key(folder), Key(folder).ToUpperInvariant(), "//server/share/project", "relative", string.Empty);
+
+        var read = ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => true);
+
+        await Assert.That(read.Projects.Count).IsEqualTo(1);
+        await Assert.That(read.Projects[0].Word).IsEqualTo("deny");
+        await Assert.That(ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => false).Projects.Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// An organisation's rule holds in every project, so it is the word: a deny wins over an
+    /// ask and an ask over the user's approval, whichever file each is in, and its approval
+    /// counts where the user's file says nothing. The advice names the rule and the place.
+    /// </summary>
+    /// <param name="managed">What the organisation's file holds.</param>
+    /// <param name="user">What the user's settings.json holds.</param>
+    /// <param name="word">The word.</param>
+    /// <param name="advice">How the advice begins, with <c>@</c> for the file, or null for none.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", Approved, "ask", "An organisation's ask rule mcp__* in '@' wins over the user's settings, so Claude Code asks before each of the server's tools.")]
+    [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", Approved, "deny", "An organisation's deny rule mcp__demo in '@' wins over the user's settings, so Claude Code does not offer the server's tools.")]
+    [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
+    [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{}", "approve", null)]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the approval in the user's settings has no effect and Claude Code asks before each of the server's tools.")]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", null)]
+    [Arguments("{\"permissions\":{\"deny\":[\"mcp__other\"]}}", Approved, "approve", null)]
+    [Arguments("not json", Approved, "approve", null)]
+    public async Task AnOrganisationsRuleIsTheWord(string managed, string user, string word, string? advice)
+    {
+        using var bench = Bench.Create("elsewhere-managed");
+        var file = Managed(bench, "managed-settings.json", managed);
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, user);
+        List(bench);
+
+        var status = await StatusAsync(bench);
+
+        await Assert.That(status.Before.ToolApproval).IsEqualTo(word);
+
+        if (advice is null)
+        {
+            await Assert.That(status.Advice.Any(item => item.Code is Overridden)).IsFalse();
+        }
+        else
+        {
+            await Assert.That(status.Advice.Single(item => item.Code is Overridden).Text).StartsWith(advice.Replace("@", file, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Which of an organisation's places counts: the machine's registry policy before the
+    /// file, the first that holds a policy alone unless it says merge, the file with its
+    /// folder of parts, and the user's registry policy only where no other is present, one
+    /// that cannot be read included.
+    /// </summary>
+    /// <param name="machine">The machine's registry policy, or null.</param>
+    /// <param name="file">managed-settings.json, or null.</param>
+    /// <param name="part">A part in managed-settings.d, or null.</param>
+    /// <param name="user">The user's registry policy, or null.</param>
+    /// <param name="word">The word, over an approval in the user's settings.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "ask")]
+    [Arguments("{\"managedSourcesBehavior\":\"merge\",\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "deny")]
+    [Arguments("{\"managedSourcesBehavior\":\"first-wins\"}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "deny")]
+    [Arguments(null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, "deny")]
+    [Arguments(null, null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", null, "ask")]
+    [Arguments(null, null, null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "ask")]
+    [Arguments(null, "{}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "ask")]
+    [Arguments(null, "{\"model\":\"any\"}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments(null, "not json", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments(null, null, null, null, "approve")]
+    public async Task OfAnOrganisationsPlacesTheHighestCounts(string? machine, string? file, string? part, string? user, string word)
+    {
+        using var bench = Bench.Create("elsewhere-rank");
+        bench.MachinePolicy = machine;
+        bench.UserPolicy = user;
+
+        if (file is not null)
+        {
+            _ = Managed(bench, "managed-settings.json", file);
+        }
+
+        if (part is not null)
+        {
+            _ = Managed(bench, Path.Combine("managed-settings.d", "10-rules.json"), part);
+            _ = Managed(bench, Path.Combine("managed-settings.d", ".hidden.json"), "{\"permissions\":{\"deny\":[\"*\"]}}");
+        }
+
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
+        List(bench);
+
+        await Assert.That((await StatusAsync(bench)).Before.ToolApproval).IsEqualTo(word);
+    }
+
+    /// <summary>
+    /// The write follows the user's own file alone: an organisation's ask rule does not keep
+    /// register from writing the approval, and an entry that is not the caller's gets no
+    /// advice about rules.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheWriteFollowsTheUsersFileAlone()
+    {
+        using var bench = Bench.Create("elsewhere-write");
+        _ = Managed(bench, "managed-settings.json", Rules("ask", "mcp__demo"));
+
+        var register = (await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+
+        await Assert.That(register.Action).IsEqualTo(Change.Added);
+        await Assert.That(register.After.ToolApproval).IsEqualTo("ask");
+        await Assert.That(register.Advice.Count(item => item.Code is Overridden)).IsEqualTo(1);
+        await Assert.That(register.Advice.Any(item => item.Code is "claude-settings-not-set")).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
+
+        var foreign = (await bench.RunAsync("status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Scratch.In("elsewhere"))).Results[0];
+
+        await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
+        await Assert.That(foreign.Before.ToolApproval).IsNull();
+        await Assert.That(foreign.Advice.Any(item => item.Code is Overridden)).IsFalse();
+    }
+
+    private static async Task<ClientResult> StatusAsync(Bench bench) =>
+        (await bench.RunAsync("status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root)).Results[0];
+
+    private static string Rules(string list, string rule) => $"{{\"permissions\":{{\"{list}\":[\"{rule}\"]}}}}";
+
+    /// <summary>A settings file of a project folder in scratch.</summary>
+    private static string Project(Bench bench, string name, string file, string text) => Write(Path.Combine(bench.Scratch.In("projects"), name, ".claude", file), text);
+
+    /// <summary>A file in the folder of an organisation's settings.</summary>
+    private static string Managed(Bench bench, string file, string text) => Write(Path.Combine(bench.Machine.ProgramFiles, "ClaudeCode", file), text);
+
+    private static string Write(string file, string text)
+    {
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, text);
+
+        return file;
+    }
+
+    /// <summary>Claude Code's user file with the caller's entry and these project folders of the scratch.</summary>
+    private static void List(Bench bench, params string[] names) =>
+        WriteProjects(bench, [.. names.Select(name => Key(Path.Combine(bench.Scratch.In("projects"), name)))]);
+
+    private static void WriteProjects(Bench bench, params string[] keys)
+    {
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+        var root = JsonNode.Parse(File.ReadAllText(bench.ClaudeUserFile))!.AsObject();
+        root["projects"] = new JsonObject(keys.Select(key => KeyValuePair.Create(key, (JsonNode?)new JsonObject())));
+        File.WriteAllText(bench.ClaudeUserFile, root.ToJsonString());
+    }
+
+    /// <summary>A folder as Claude Code writes it as a key.</summary>
+    private static string Key(string folder) => folder.Replace('\\', '/');
+}

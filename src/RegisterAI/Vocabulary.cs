@@ -99,6 +99,7 @@ internal static class Vocabulary
     /// <summary>Each advice code and the condition it reports.</summary>
     public static IReadOnlyList<(string Code, string Meaning)> Advice { get; } =
     [
+        ("approval-overridden", "A rule outside the user's settings wins over Claude Code's approval of the server's tools: an organisation's, which holds in every project, or one of a project, which holds there. RegisterAI leaves it."),
         ("claude-restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
         ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is registered."),
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),

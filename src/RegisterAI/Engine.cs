@@ -260,7 +260,7 @@ internal static partial class Engine
             {
                 return Result(before, Change.None, before) with
                 {
-                    Advice = EntryAdvice(before),
+                    Advice = [.. EntryAdvice(before), .. Overridden(before, ClaudeNow)],
                     Error = reading.Unreadable ?? (unknown ? ClientRules.NotFound(client, request, machine, forStatus: true) : null),
                 };
             }
@@ -530,14 +530,24 @@ internal static partial class Engine
         };
 
         /// <summary>
-        /// The caller's own Claude Code entry with how its tools are approved, by the rule in
-        /// the user's settings.json. A foreign entry's approval is not the caller's to report,
+        /// The caller's own Claude Code entry with how its tools are approved, by the rules in
+        /// the user's settings.json and in an organisation's settings. A foreign entry's approval is not the caller's to report,
         /// and unregister reports none.
         /// </summary>
         private EntryView Approved(EntryView view) =>
             client is ClientId.ClaudeCode && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
-                ? view with { ToolApproval = ClaudeNow().Word }
+                ? view with { ToolApproval = Elsewhere.Word(ClaudeNow()) }
                 : view;
+
+        /// <summary>Claude Code's rules outside the user's settings.json, read once in a run: RegisterAI changes none of them.</summary>
+        private ClaudeElsewhere Elsewhere =>
+            field ??= ClaudeElsewhere.Read(machine, _config, _settings, request.Name, () => Left > TimeSpan.Zero);
+
+        /// <summary>The advice that names each rule outside the user's settings.json that wins over it, for the caller's own Claude Code entry.</summary>
+        private List<AdviceItem> Overridden(EntryView entry, Func<ClaudeApproval> user) =>
+            client is ClientId.ClaudeCode && entry.State is State.Ours or State.OursStale && Elsewhere.Advice(user()) is { } text
+                ? [new("approval-overridden", text, null)]
+                : [];
 
         /// <summary>How the user's settings.json approves the caller's server's tools now.</summary>
         private ClaudeApproval ClaudeNow() =>
@@ -607,11 +617,13 @@ internal static partial class Engine
                 advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed, written && !request.DryRun), null));
             }
 
+            advice.AddRange(Overridden(result.After, () => read));
+
             // What was written counts, also beside a rule that wins over it: the advice says so.
             return result with
             {
                 Action = result.Action is Change.None && written ? Change.Updated : result.Action,
-                After = result.After with { ToolApproval = read.Word },
+                After = result.After with { ToolApproval = Elsewhere.Word(read) },
                 Advice = advice,
             };
         }

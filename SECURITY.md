@@ -41,7 +41,11 @@ Fixes ship in a new release. Only the newest release receives them.
   Code's documentation says and as measured on 2026-12-21 at Claude Code 2.1.353, so
   there the rule alone decides whether a tool asks.
 
-It writes nothing in the registry; it reads the PATH a new program gets, and nothing else
-there. It makes no network call of its own and needs no administrator rights. The
+For rules that win over that approval it reads, and never writes, an organisation's Claude
+Code settings on this PC and the two Claude Code settings files of each project Claude Code
+lists. A result names the project folders where such a rule covers the server.
+
+It writes nothing in the registry; it reads the PATH a new program gets and an
+organisation's Claude Code settings, and nothing else there. It makes no network call of its own and needs no administrator rights. The
 executable is not signed, so check it against the release's `SHA256SUMS` before running
 it, as the [README](README.md#install) shows.

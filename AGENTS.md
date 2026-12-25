@@ -35,7 +35,8 @@ product project, one test project, one fake client.
   there.
 - Tests never write a real client configuration, and one check alone reads it: at its end,
   a real-client test looks for its own scratch folder's name in the person's files
-  (`RealClients.RealFilesHoldingAsync`), and answers with file names only. Every test that
+  (`RealClients.RealFilesHoldingAsync`), and answers with file names only. The published
+  executable also reads an organisation's Claude Code settings on the machine it runs on. Every test that
   starts `claude` or `codex` sets `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE` and
   `HOME` to scratch folders first.
 - Publish before testing: `pwsh build/Publish.ps1`, then `dotnet test`.

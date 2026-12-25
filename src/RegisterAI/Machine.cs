@@ -23,6 +23,12 @@ internal sealed class Machine
     /// <summary>The roaming application data folder.</summary>
     public required string AppData { get; init; }
 
+    /// <summary>The folder programs are installed in for every user, where an organisation puts its settings for Claude Code.</summary>
+    public required string ProgramFiles { get; init; }
+
+    /// <summary>What an organisation set for Claude Code in the registry, as JSON text: for the machine with true, for the user with false; null where it set nothing.</summary>
+    public required Func<bool, string?> ClaudePolicy { get; init; }
+
     /// <summary>
     /// The folders a program started now would search for a bare command: the machine
     /// PATH, then the user PATH, read from the registry and expanded.
@@ -49,11 +55,28 @@ internal sealed class Machine
         Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify),
         LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        ProgramFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolderOption.DoNotVerify),
+        ClaudePolicy = RegistryPolicy,
         NewProgramPath = RegistryPath,
         PackageFolders = StorePackages.Folders,
         Runner = new ProcessRunner(),
         Converser = new ProcessConverser(),
     };
+
+    /// <summary>The value <c>Settings</c> of Claude Code's policy key, whose key is opened read-only.</summary>
+    private static string? RegistryPolicy(bool machine)
+    {
+        try
+        {
+            using var opened = (machine ? Registry.LocalMachine : Registry.CurrentUser).OpenSubKey(@"SOFTWARE\Policies\ClaudeCode");
+
+            return opened?.GetValue("Settings") as string;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// The PATH a newly started program gets, from the registry and not from this
