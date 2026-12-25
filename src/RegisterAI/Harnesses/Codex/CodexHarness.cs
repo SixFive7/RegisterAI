@@ -21,6 +21,12 @@ namespace RegisterAI.Harnesses.Codex;
 /// app-server less than 3 s in 49 of 51 and 3.75 s and 10.36 s in the other two
 /// (docs/harnesses/codex.md).
 /// </para>
+/// <para>
+/// Its errors quote a string with each backslash and each double quote escaped, and repeat
+/// what they stopped at in a config.toml they cannot read, which <see cref="Redaction"/>
+/// takes out: measured 2026-12-25 at 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 with
+/// <c>mcp list --json</c>, <c>mcp get</c> and the app-server, for 11 kinds of damage.
+/// </para>
 /// </remarks>
 internal sealed class CodexHarness : Harness
 {

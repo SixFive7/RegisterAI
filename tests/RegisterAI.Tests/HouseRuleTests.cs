@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using RegisterAI.Harnesses;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -19,6 +20,9 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>The one file in the product that starts a process.</summary>
     private const string OnePlace = "src/RegisterAI/HarnessProcess.cs";
+
+    /// <summary>Where each harness has a folder of its own.</summary>
+    private const string HarnessFolders = "src/RegisterAI/Harnesses/";
 
     /// <summary>Extensions that carry the header.</summary>
     private static readonly string[] HeaderedExtensions = [".cs", ".ps1", ".csproj", ".props", ".targets", ".slnx"];
@@ -298,6 +302,74 @@ internal sealed partial class HouseRuleTests
         {
             await Assert.That(NativeRegistryWriter().IsMatch(line)).IsFalse();
         }
+    }
+
+    /// <summary>
+    /// The product names a harness in its own folder and in the list, and nowhere else: not in
+    /// code, a text or a comment. A fact about one stands in its folder.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task GeneralCodeNamesNoHarness()
+    {
+        var offenders = new List<string>();
+        var files = 0;
+
+        foreach (var file in (await RepositoryTree.FilesAsync()).Where(file => file.StartsWith("src/", StringComparison.Ordinal) && file is not HarnessFolders + "HarnessList.cs"))
+        {
+            files++;
+
+            var others = HarnessList.All.Where(harness => !file.StartsWith($"{HarnessFolders}{FolderOf(harness)}/", StringComparison.Ordinal));
+
+            offenders.AddRange(Naming(await RepositoryTree.ReadTextAsync(file) ?? string.Empty, others).Select(where => $"{file}:{where}"));
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+        await Assert.That(files).IsGreaterThan(10);
+
+        // The controls: a comment, a text, an identifier and a variable, and words that only look alike.
+        await Assert.That(Naming("/// one\n/// Claude Code keeps a lock.\n", HarnessList.All)).IsEquivalentTo(["2: Claude Code"]);
+        await Assert.That(Naming("var text = \"in codex.exe\";", HarnessList.All)).IsEquivalentTo(["1: codex"]);
+        await Assert.That(Naming("var asked = _readCodexSettings;", HarnessList.All)).IsEquivalentTo(["1: Codex"]);
+        await Assert.That(Naming("machine.Variable(\"CLAUDE_CONFIG_DIR\")", HarnessList.All)).IsEquivalentTo(["1: CLAUDE"]);
+        await Assert.That(Naming("Codex reads it.", [Bench.Claude])).IsEmpty();
+        await Assert.That(Naming("A harness's codexes, a handshake and an excluded code.", HarnessList.All)).IsEmpty();
+    }
+
+    /// <summary>A harness is a folder, a line in the list and a page: no folder is left out of the list, and no harness in it lacks its page.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task EveryHarnessHasItsFolderItsLineAndItsPage()
+    {
+        const string Pages = "docs/harnesses/";
+        var files = await RepositoryTree.FilesAsync();
+        var folders = files.Where(file => file.StartsWith(HarnessFolders, StringComparison.Ordinal)).Select(file => file[HarnessFolders.Length..].Split('/')).Where(parts => parts.Length > 1).Select(parts => parts[0]);
+
+        await Assert.That(string.Join(' ', folders.Distinct())).IsEqualTo(string.Join(' ', HarnessList.All.Select(FolderOf).Order(StringComparer.Ordinal)));
+
+        // docs/clients.md is the one page of before; the pages of each harness take its place.
+        if (!files.Contains("docs/clients.md"))
+        {
+            var titles = await Task.WhenAll(files.Where(file => file.StartsWith(Pages, StringComparison.Ordinal)).Select(async file => (await RepositoryTree.ReadTextAsync(file))?.Split('\n')[0].TrimEnd()));
+
+            await Assert.That(string.Join(Environment.NewLine, HarnessList.All.Select(harness => "# " + harness.Info.Name).Except(titles))).IsEmpty();
+        }
+    }
+
+    /// <summary>The folder a harness's class is in, which the build holds its namespace to.</summary>
+    private static string FolderOf(Harness harness) => harness.GetType().Namespace!.Split('.')[^1];
+
+    /// <summary>Each line that has a harness's folder, id, name or program as a word or as a part of an identifier.</summary>
+    private static List<string> Naming(string text, IEnumerable<Harness> harnesses)
+    {
+        var words = harnesses
+            .SelectMany(harness => new[] { FolderOf(harness), harness.Info.Id, harness.Info.Name, Path.GetFileNameWithoutExtension(harness.Info.Executable) })
+            .Select(Regex.Escape)
+            .ToList();
+        var parts = words.Select(word => char.ToUpperInvariant(word[0]) + word[1..]);
+        var named = new Regex($"(?<![A-Za-z])(?i:{string.Join('|', words)})(?![a-z])|(?<=[a-z0-9])(?:{string.Join('|', parts)})(?![a-z])", RegexOptions.CultureInvariant);
+
+        return [.. text.Split('\n').Select((line, index) => (Number: index + 1, Found: named.Match(line))).Where(each => each.Found.Success).Select(each => $"{each.Number}: {each.Found.Value}")];
     }
 
     private static bool HasHeader(string text)

@@ -36,22 +36,11 @@ internal readonly record struct Wrote(bool Written, string? Problem);
 /// file is one, and the result read back.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Claude Code's own writes of <c>settings.json</c>, measured 2026-12-21 at 2.1.353 in a
-/// scratch configuration folder: it creates a folder <c>settings.json.lock</c> beside the
-/// file, writes <c>settings.json.tmp.&lt;pid&gt;.&lt;12 hex&gt;</c>, renames it over the file
-/// and removes the folder, the lock taken about 7 ms before the temporary file appears.
-/// With the folder already there and its time kept fresh, it waited about half a second
-/// and then wrote without the lock; a folder 3 or 8 seconds old was left in place and
-/// written past, and one 12, 20 or 40 seconds old was removed and taken over. This writer
-/// does the same: it takes the folder when it can, waits a little longer than Claude Code
-/// does for one that is held, takes over one older than ten seconds, and writes without it
-/// once the wait is over, because the harness itself does.
-/// </para>
-/// <para>
-/// A rename over the file breaks a hard link to it, as Claude Code's own write does,
-/// measured the same day: the other name keeps the old text.
-/// </para>
+/// The lock is a folder beside the file, <c>&lt;file&gt;.lock</c>. This writer takes it when it
+/// can, waits for one that is held, takes over one older than ten seconds, and writes without
+/// it once the wait is over, because a harness with this lock does so itself; what was measured
+/// of one is in its folder. A rename over the file breaks a hard link to it: the other name
+/// keeps the old text.
 /// </remarks>
 internal static partial class SettingsFile
 {

@@ -1,8 +1,8 @@
 # RegisterAI: working instructions
 
 RegisterAI is one NativeAOT executable for Windows x64 that registers a local MCP
-server with coding harnesses by running each harness's own command. Keep it small: one
-product project, one test project, one fake harness.
+server with coding harnesses, by running each harness's own command where it has one.
+Keep it small: one product project, one test project, one fake harness.
 
 ## Rules a mechanism enforces
 
@@ -14,6 +14,8 @@ product project, one test project, one fake harness.
 | Only `Terminal` writes to stdout or stderr in the product | `src/RegisterAI/BannedSymbols.txt` bans `System.Console` there |
 | The product starts a harness in `HarnessProcess` and nowhere else | `src/RegisterAI/BannedSymbols.txt` bans `ProcessStartInfo` there; `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
 | Every process start hides its window with `CreateNoWindow`, and reads output as UTF-8 | `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
+| General code names no harness: in `src/` a harness's folder, name, id and program stand in its own folder in `Harnesses/` and in `HarnessList.cs` alone, comments included | `HouseRuleTests.GeneralCodeNamesNoHarness` |
+| Every folder in `Harnesses/` is a harness in `HarnessList.All`, and every harness there has a page in `docs/harnesses` with its name as the title | `HouseRuleTests.EveryHarnessHasItsFolderItsLineAndItsPage` |
 | No skipped test | `HouseRuleTests.NoTestIsSkipped` |
 | No en or em dash, ellipsis character, curly quote, no-break space, zero-width space or byte order mark in any text file | `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
 | No user name, machine name, profile path, account SID, foreign e-mail address or drive path outside `C:\Apps\`, `C:\Tools\`, `C:\src\`, `D:\Other\`, `C:\Users\<you>\` and `X:\` in any tracked file, commit or published executable | `build/Find-MachineDetails.ps1`, run by `MachineDetailsTests` and by `build/hooks/pre-commit` |
@@ -28,6 +30,13 @@ product project, one test project, one fake harness.
 - RegisterAI stands on its own. No file, test or example names a program that calls
   it, and no new commit message does either; examples use the fictional `demo` server
   in `C:\Apps\Demo`.
+- General pages, general code and general comments say "harness". A product's name is only on that
+  harness's own page, in its own folder, in the lists of harnesses, in `docs/upgrading.md` and the
+  changelog, and where a value holds it.
+- Every page in `docs/harnesses` has the ten headings of `docs/harnesses/README.md`, in that order.
+  A fact about a harness goes in its table "What RegisterAI relies on", with the version and the day.
+- `docs/reference` is the contract. A change to an option, a key, a word or an exit code changes it in
+  the same commit.
 - Changelog entries go under `[Unreleased]` as the work lands. The release commit moves
   them under `## [x.y.z] - <date>`, dated the day of that commit, and leaves
   `[Unreleased]` empty; `build/New-Release.ps1` refuses a release with entries left
@@ -35,9 +44,10 @@ product project, one test project, one fake harness.
 - Tests never write a real harness configuration, and one check alone reads it: at its end,
   a real-harness test looks for its own scratch folder's name in the person's files
   (`RealHarnesses.RealFilesHoldingAsync`), and answers with file names only. The published
-  executable also reads an organisation's Claude Code settings on the machine it runs on. Every test that
-  starts `claude` or `codex` sets `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE` and
-  `HOME` to scratch folders first.
+  executable also reads what an organisation set for a harness on the machine it runs on.
+- Every test that starts a harness or the published executable takes its variables from
+  `Tool.Sandbox`, which points `USERPROFILE`, `HOME` and each harness's own variable
+  (`HarnessInfo.Home`) into scratch folders.
 - Publish before testing: `pwsh build/Publish.ps1`, then `dotnet test`.
 - Release with `pwsh build/New-Release.ps1 -Version x.y.z` from a clean tree whose HEAD
   is pushed. It tags, publishes, runs the suite with `REGISTERAI_RELEASE_RUN=1`, scans the

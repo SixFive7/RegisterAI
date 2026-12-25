@@ -55,8 +55,8 @@ internal sealed class HarnessProcess : IDisposable
         // Windows is never handed a batch file, whose arguments cmd.exe would read a second
         // time, or a file that is not a Windows program, for which Windows may put up its
         // dialog for a 16-bit application and wait for a person: seen on 2026-12-21 for a
-        // text file named with .exe. npm keeps a shell script where Claude Code's program
-        // goes until the package's install script has run.
+        // text file named with .exe. An npm package can keep a shell script where its program
+        // goes until its install script has run.
         failure = Refusal(executable);
 
         if (failure is not null)
