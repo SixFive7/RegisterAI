@@ -110,7 +110,6 @@ internal static class Report
                     writer.WriteStartObject();
                     writer.WriteString("code", advice.Code);
                     writer.WriteString("text", advice.Text);
-                    writer.WriteNullableString("command", advice.Command);
                     writer.WriteEndObject();
                 }
 

@@ -24,11 +24,10 @@ internal sealed record EntryView(State State, Entry? Entry = null, string? Resol
 /// <param name="TimedOut">Whether it was stopped for running too long.</param>
 internal sealed record Ran(IReadOnlyList<string> Argv, int? ExitCode, bool TimedOut);
 
-/// <summary>A condition worth telling the caller, with a command that addresses it when there is one.</summary>
+/// <summary>A condition worth telling the caller.</summary>
 /// <param name="Code">The published code.</param>
 /// <param name="Text">The sentence.</param>
-/// <param name="Command">A command a person can run, or null.</param>
-internal sealed record AdviceItem(string Code, string Text, string? Command = null);
+internal sealed record AdviceItem(string Code, string Text);
 
 /// <summary>What one verb found and did for one harness.</summary>
 internal sealed record HarnessResult

@@ -90,11 +90,10 @@ internal static class Describe
             },
             "advice": {
               "type": "object",
-              "required": ["code", "text", "command"],
+              "required": ["code", "text"],
               "properties": {
                 "code": { "enum": "@ADVICE@" },
-                "text": { "type": "string" },
-                "command": { "type": ["string", "null"], "description": "A command a person can run about it, or null." }
+                "text": { "type": "string" }
               }
             },
             "ran": {

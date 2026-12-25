@@ -60,8 +60,7 @@
       "advice": [
         {
           "code": "restart-session",
-          "text": "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
-          "command": null
+          "text": "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted."
         }
       ],
       "manual": "claude mcp remove demo --scope user",
@@ -132,8 +131,7 @@
       "advice": [
         {
           "code": "restart-session",
-          "text": "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.",
-          "command": null
+          "text": "Codex does not pick up this change in a thread that is already open. Start a new thread to use it."
         }
       ],
       "manual": "codex mcp remove demo",
