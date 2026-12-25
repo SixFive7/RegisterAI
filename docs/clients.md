@@ -171,138 +171,36 @@ test's own process:
 
 | Fact | Test |
 |---|---|
-| Every client RegisterAI starts, for a read, a write and the conversation with `codex app-server`, is in a job from its first look, with exactly `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`; no other process shares its console; and of its handles only its standard input, output and error can be inherited, although RegisterAI held one more that could | `EveryClientStartsInAJobWithTwoLimitsAndHoldsOnlyItsThreeHandles` |
-| RegisterAI ended from outside during a command that hangs, or during a conversation with an app-server that does not read its input, takes the client along, and a process the client started lives on | `AClientDiesWithRegisterAIAndWhatItStartedLivesOn` |
+| Every client RegisterAI starts, for a read, a write and the conversation with `codex app-server`, is in RegisterAI's job from its first look, with exactly `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and `JOB_OBJECT_LIMIT_BREAKAWAY_OK`, and no other process shares its console | `EveryClientStartsInTheJobAndWithoutAWindow` |
+| RegisterAI ended from outside during a command that hangs, or during a conversation with an app-server that does not read its input, takes along the client and a process the client started | `AClientAndWhatItStartedEndWithARegisterAIThatIsEnded` |
 | After RegisterAI has run to its end, a process a client started lives on, and the run is the same as without it | `WhatAClientStartedLivesOnWhenRegisterAIIsDone` |
 | A process a client left behind with the client's output in hand holds up neither the run nor the end of RegisterAI's own output | `AProcessThatHoldsAClientsOutputHoldsNothingUp` |
-| 33 arguments with blanks of every kind, quotes, backslashes, percent signs, shell characters and non-ASCII letters arrive unchanged, and the client's command line is the one an ordinary start makes, to the character | `EveryArgumentReachesTheClientUnchanged` |
+| 33 arguments with blanks of every kind, quotes, backslashes, percent signs, shell characters and non-ASCII letters arrive unchanged | `EveryArgumentReachesTheClientUnchanged` |
 | A batch file named with `--client-exe`, `.cmd` or `.bat`, in capitals and with the dot after it that Windows drops, is a usage error with exit code 2 for `status` and for `register`, for either client, and nothing is started | `ABatchFileNamedWithClientExeIsAUsageErrorAndNothingIsStarted` |
 | The client's environment is RegisterAI's own, with nothing changed, and every client, the app-server included, runs in the profile folder | `TheClientGetsRegisterAIsEnvironmentUnchanged` |
-| An app execution alias starts and the program behind it answers, and a file this account may not run or read is not started a second time. Counted in the test's own process as asks of Windows: one with the job for a file denied execute, one denied read, a missing file and the fake client, and for the alias one with the job and one without | `AnAppExecutionAliasIsStartedAndTheProgramBehindItAnswers`, `OnlyAFileThisAccountMayRunIsTriedAgainWithoutTheJob` |
-| A client started through an app execution alias is, from its own look, in a job with exactly the two limits, and it ends when that job closes. The client is PowerShell through its alias, started by `ClientProcess` in the test's own process, because the published executable gives a client only the arguments of a client command | `AClientStartedThroughAnAliasJoinsTheJobAndEndsWithIt` |
-| Standard output that is not UTF-8 fails the command that printed it, where a failure of that command is reported: the entries' read, a write of each client, the settings' read and the conversation with `codex app-server`, which stops at that line. Output of 150 KB in Latin-1 is read to its end, with U+FFFD for each byte that is not UTF-8 | `OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt` |
-| A UTF-8 byte order mark at the very start of a client's standard output is skipped, and a mark for UTF-16, at the start or in a later read, fails the command as output that is not UTF-8. On standard error a mark at the start is skipped, any other byte that is not UTF-8 is U+FFFD in what the command said, and the command does not fail. Run in the test's own process | `AMarkMakesNoOutputAnotherEncodingAndStandardErrorDecidesNothing` |
-| A conversation's output ends at its first line that is not UTF-8, also when that line came in the same read as the lines before it, and stays ended; a U+FFFD the client wrote is read as it is. Run in the test's own process | `AConversationEndsAtItsFirstLineThatIsNotUtf8AndNotBefore` |
-| What a client writes to its standard error fails none of its commands and answers none of RegisterAI's questions: a list with a warning there, in UTF-8 or in Latin-1, reads as the list it printed, a get with a line there that looks like a setting is read from its standard output, and an app-server that warns there in Latin-1 and then says nothing did not answer in time | `WhatAClientWritesToItsStandardErrorFailsNothingAndAnswersNothing` |
-| A start that fails says what `Process.Start` says, for a missing file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhatAnOrdinaryStartSays` |
-| A batch file and a file that is not a Windows program are refused before Windows is asked for them, for a command and for a conversation: npm's shell script as `claude.exe`, a text file, an empty file, a DOS header that points at a 16-bit header, one that points past the end, a batch file by its main stream's name and by a name that keeps its dot, and a batch file by name in three spellings. A program and an app execution alias get as far as the ask. Every ask is counted in the test's own process and not made | `AFileThatIsNotAWindowsProgramIsNeverHandedToWindows` |
-| A job that cannot be made starts no client and says so with Windows' reason, access denied included, before the first start of a program and of an alias and before the second start of an alias. The refusal is planted in place of the job in the test's own process, where Windows refused no job | `AJobThatCannotBeMadeStartsNoClientAndSaysSo` |
+| Standard output that is not UTF-8 fails the command that printed it, where a failure of that command is reported. Output of 150 KB in Latin-1 is read to its end, with U+FFFD for each byte that is not UTF-8 | `OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt` |
+| A UTF-8 byte order mark at the very start of a client's standard output is skipped, and a mark for UTF-16 fails the command. Standard error fails nothing | `AMarkMakesNoOutputAnotherEncodingAndStandardErrorDecidesNothing` |
+| A conversation's output ends at its first line that is not UTF-8, also when that line came in the same read as the lines before it, and stays ended | `AConversationEndsAtItsFirstLineThatIsNotUtf8AndNotBefore` |
+| What a client writes to its standard error fails none of its commands and answers none of RegisterAI's questions | `WhatAClientWritesToItsStandardErrorFailsNothingAndAnswersNothing` |
+| A start that fails gives Windows' own reason, for a missing file, a file this account may not run or may not read, a file held open by another, a missing folder to run in and a command line longer than Windows takes | `AStartThatFailsSaysWhy` |
+| A batch file and a file that is not a Windows program are refused before Windows is asked for them | `AFileThatIsNotAWindowsProgramIsRefused` |
 
-These are not held by a test:
+Measured by hand:
 
-- **What Windows answers when a job comes with the start.** A probe started copies of
-  `whoami.exe` in scratch, and the alias `pwsh.exe` with `-Version`, each with
-  `PROC_THREAD_ATTRIBUTE_JOB_LIST` and without it, beside `Process.Start` of the same
-  file. An app execution alias was refused with error 5 with the job and started without
-  it, both the installed alias and a copy of its reparse data in scratch, and opening it
-  for reading and running failed with 1920. The alias of a package that is not installed
-  failed with 1920 either way. A file whose rules deny this account execute, or read
-  data, failed with 5 either way, although the second could be opened for execute alone,
-  which is why RegisterAI opens it for both. Every other file answered the same either
-  way: a missing file 2, a folder 5, an empty file 193, a text file and an ARM64 program
-  216, a PowerPC program 193, a file held without sharing 32. The probe was a .NET program
-  started from a shell, and whether Windows put up a dialog for the text file or the empty
-  one was not seen. RegisterAI no longer asks Windows for either: for a text file named
-  with `.exe`, Windows' dialog for a 16-bit application was seen on 2026-12-21 waiting for
-  a person for 4 minutes, owned by the process that asked. A client started through
-  the alias without the job list was in a job already, from a starter in none, and could
-  be put in a job afterwards, while it ran. Then it saw that job's two limits, in 1 of 1
-  try from a starter in no job and in 3 of 3 from a starter in a job of its own. The job
-  of the refused start refused that join with error 5 in 1 of 1 try, and the client then
-  saw the limits of the job it was started in, `JOB_OBJECT_LIMIT_BREAKAWAY_OK` alone. A
-  new job made after the refusal took it in 4 of 4 tries, one of them from a starter in a
-  job.
-- **A batch file.** RegisterAI refuses one; these are the measurements behind that.
-  Started with its full path as the application name, a `.cmd` file lost the quotes
-  around every argument that had them; started from the command line alone, as
-  `Process.Start` starts one, each argument in quotes arrived as given. Then a rig
-  started a `.cmd` file through `ClientProcess`, once per case. `%OS%` arrived as
-  `Windows_NT` and `a^b` as `ab`; `100% sure` and `%` arrived as given. `^&|<>()!` kept the
-  program behind the file from starting, and cmd.exe said `> was unexpected at this time.`
-  `a"&echo injected>injected.txt&"b` gave the program `a"` and made cmd.exe write
-  `injected.txt` in its working folder. The program the file started was in no job: the
-  budget's stop ended cmd.exe and left the program running, and so did closing the job.
-- **The application name.** A missing folder in a client's path gives error 3 with the
-  name apart and 2 from the command line alone, and a full path without its extension,
-  `%SystemRoot%\System32\whoami`, starts from the command line alone and gives 2 with the
-  name apart. RegisterAI starts a file only after finding it as named.
-- **The .NET runtime's own handle.** Seen from outside, a .NET program started with its
-  three standard handles held those three and no other while suspended, and once its
-  runtime ran it also held an unnamed event with the inherit flag, also with
-  `DOTNET_EnableDiagnostics=0`. The fake client's look leaves out a handle that is no
-  file and that no other process holds.
-- **Ended inside its own start of a client.** A rig made a job with kill-on-close and a
-  completion port, started the published executable into it for `status` with the fake
-  client as Codex, and ended it by its own handle when the port reported the creation of
-  the client, 0.15 to 0.39 ms after the report. With this start the client was gone in 25
-  of 25 tries, 0.25 to 0.63 ms after RegisterAI was ended, with the exit code 0xC000004B
-  and no CPU time used. With the start of the commit before this change, which is
-  0.3.0's, ended 0.15 to 0.28 ms after the report, the client was still there in 25 of 25
-  tries, its threads suspended and no CPU time used, until the rig ended it. A run of
-  each to its end, with nothing ended, exited 0 and wrote its document.
-- **Ended before an alias's client is in the job.** A rig started PowerShell 7.7.1
-  through its alias, hidden and without the job list, from a starter that held the only
-  handle to a job with the two limits, and the starter ended itself with
-  `TerminateProcess` at one point of the join, 10 tries for each. The client was told to
-  wait 1.5 s, write a file and exit 7. Started running and ended before the join, the
-  client ran to its own end in 10 of 10, wrote its file and exited 7, 1.9 to 2.8 s after
-  the starter in the 8 whose exit time was readable. Started running and joined, it ended
-  with the starter in 10 of 10, 1.4 to 4.2 ms after it, with the exit code 0. Created
-  suspended and ended before the join, it was still there 10 s later in 10 of 10, its
-  only thread suspended and no CPU time used, until the rig ended it. Created suspended
-  and joined, it ended with the starter in 10 of 10, before the resume and after it
-  alike. So RegisterAI joins the running client: the gap after its start leaves a client
-  that ends by itself, where the gap of a suspended one leaves a client that never ends.
-  Ended inside the start itself, which has no job list for an alias, a client would be
-  left suspended either way, as the 0.3.0 start left the fake client above; that was not
-  measured for an alias.
-- **A join Windows refuses.** RegisterAI does not report it, and the client then runs
-  outside the job. The budget's stop still ends it, because that stop ends the client by
-  its own handle. RegisterAI's own end does not, and neither does its letting go of the
-  client after a failure, because both end a client through its job. Such a client runs
-  to its own end, like the one in the rig above whose starter was ended before the join.
-  Windows refused the join of a running client only with the job of the refused start, in
-  1 of 1 try, as the first item says. A probe started PowerShell 7.7.1 through its alias
-  without the job list, from a starter in no job, waited for the client's end and then
-  joined it to a new job with the two limits: Windows refused that join with error 5 in 5
-  of 5 tries, and a running client of the same alias, joined the same way, was taken in 1
-  of 1. The stop by the client's handle is read in `ClientProcess.StopAsync`, and was not
-  run for a client outside the job.
-- **Not covered.** Creating a symbolic link needs a privilege this account does not
-  hold, so a client reached through a link was not started. The published executable
-  was not ended during its start of a client through an alias, only the rig's starter.
-  No job was refused by Windows itself, only in place of the job in a test. No test
-  plants a refused join, so RegisterAI's own path for one was not run.
-
-To measure again: a program that makes a job with kill-on-close and a completion port,
-starts the published `registerai status --client codex --client-exe codex=<fake>` into it
-suspended, below normal and without a window, resumes it, and ends it by the handle its
-start returned when the port reports the creation of the fake client, which it tells by
-its image path. It then reads the client through the handle it opened at that report:
-whether it has ended, its exit code, its CPU time and whether its threads are suspended.
-TerminateJobObject on its own job ends whatever is left. The control is the executable
-published from the commit before this change. For the alias: a starter that makes the job,
-starts `%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe -NoProfile -NonInteractive -Command
-<script>` with the handle list and without the job list, suspended or not, joins and
-resumes it as far as the case goes, hands the observer a handle to the client and ends
-itself with `TerminateProcess`. The observer waits up to 10 s for the client's end, then
-reads its threads and ends it by that handle. For the job of a refused start: a starter
-that starts the alias with the job list, which is refused, then without it, and joins
-it to that job or to a new one, with the client writing down its own immediate job's
-limits from `QueryInformationJobObject`. For a client that has ended: a starter that
-starts the alias without the job list, with `-Command "exit 3"`, waits on its handle for
-its end, joins it to a new job with the two limits and reads what the join returns, and
-joins a running client of the same alias the same way as the control. For a batch file,
-which RegisterAI no longer starts: a starter that makes the job, starts a `.cmd` file
-that runs a program writing down its arguments, from the command line alone with the
-handle list and the job list, and reads what the program received, whether it is in a
-job, and whether it is still there after the starter has ended cmd.exe and after it has
-closed the job.
+- **Ended inside its own start of a client**, 2026-12-25. A rig ended the published
+  executable when Windows reported the creation of its client, 0.13 to 0.33 ms after the
+  report. The client was gone in 25 of 25 tries, 1.3 to 2.0 ms later. The start of 0.3.0,
+  measured the same way on 2026-12-21, left it suspended for good in 25 of 25.
+- **Inside a caller's job**, 2026-12-25. RegisterAI made its own job and ran as usual in a
+  job with kill-on-close, and in one that also had every restriction on the user interface.
+- **A batch file**, 2026-12-21, which is why RegisterAI refuses one. Started through a
+  `.cmd` file, `%OS%` arrived as `Windows_NT` and `a^b` as `ab`, `^&|<>()!` kept the
+  program from starting, and `a"&echo injected>injected.txt&"b` made cmd.exe write a file.
 
 ## What a write ended in the middle leaves
 
-A client still running when the budget is spent, or when RegisterAI is ended, is ended
-with its job, also in the middle of a write.
+A client still running when the budget is spent, or when RegisterAI is ended, is ended,
+also in the middle of a write.
 
 - **Claude Code**, measured 2026-12-15: an `mcp add` ended in the middle left
   `.claude.json.lock` in 3 of 13 tries, and the next add took 10 to 13 s.

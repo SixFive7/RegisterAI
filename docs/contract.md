@@ -99,23 +99,17 @@ What each place holds, measured, is in [the client notes](clients.md#where-claud
 ## Starting a client
 
 A client is started in one place, `ClientProcess`, directly and never through a shell.
-`ClientStartTests` holds each rule here, through the published executable against the
-fake client, which writes down what it was given before it does anything else. The
-alias's job, a job that cannot be made, the starts Windows is asked for, byte order
-marks and where a conversation's output ends are held in the test's own process.
+`ClientStartTests` holds each rule here, most of them through the published executable
+against the fake client, which writes down what it was given before it does anything else.
 
-- **No window, and the arguments as given.** The client is started with
-  `CREATE_NO_WINDOW`. Each argument is quoted by the rules `ProcessStartInfo.ArgumentList`
-  follows, so the command line Windows holds for the client is the one an ordinary start
-  makes, to the character.
+- **No window, and the arguments as given.** The client is started by .NET's
+  `Process.Start` with `CreateNoWindow` and an argument list, which quotes each argument.
 - **No batch file.** `--client-exe` naming a `.cmd` or `.bat` file, in capitals or not,
   is a usage error with exit code 2, and nothing runs. cmd.exe would read the arguments a
   second time. Measured once per case, it expanded `%OS%`, dropped the `^` of `a^b`, did
   not start the program for `^&|<>()!`, and for `a"&echo injected>injected.txt&"b` ran a
   command of its own that wrote a file, so a server path such as
-  `C:\Apps\R&D\demo.exe` would not arrive as asked. And the program the file starts is
-  not the client: it leaves the client's job, so RegisterAI's end does not end it. The
-  error names the file and asks for the program it runs. The search passes over a batch
+  `C:\Apps\R&D\demo.exe` would not arrive as asked. The error names the file and asks for the program it runs. The search passes over a batch
   file, also one the Codex desktop app's manifest names, and names it when it finds no
   client. The start refuses one from any source, so no path reaches cmd.exe.
 - **A Windows program and nothing else.** Before Windows is asked for a client, RegisterAI
@@ -125,9 +119,8 @@ marks and where a conversation's output ends are held in the test's own process.
   close it, which was seen on 2026-12-21 for a text file named with `.exe`. npm keeps a
   shell script where Claude Code's program goes until the package's install script has
   run, so `--client-exe` or a broken install can name one. A file that cannot be opened to
-  be read is left to Windows: an app execution alias opens for nobody and is started by
-  its own path, and a file that is not there, a folder, one this account may not read and
-  one held by another get an error of Windows' own.
+  be read is left to Windows, which has an error of its own for one that is not there, a
+  folder, one this account may not read and one held by another.
 - **RegisterAI's own environment**, with nothing changed, and the profile folder to run in.
 - **Its input ends at once**, or after the last request to the app-server. Its output
   and error are read at the same time, as UTF-8, to their end. A process the client left
@@ -147,58 +140,32 @@ marks and where a conversation's output ends are held in the test's own process.
   `codex app-server` stops at the first line of output that is not UTF-8, so a setting it
   did not answer gets `codex-settings-not-set`. Each message names the client and says
   that its output was not UTF-8. The lines before that line are read as they came, also
-  those that came in the same read, but a U+FFFD the client wrote itself counts as a
-  byte that is not UTF-8 when one follows in the same read. A setting the app-server
+  those that came in the same read. A setting the app-server
   took before that line and that reads back counts, because only what reads back counts.
-- **Three handles and no other.** The client gets its standard input, output and error
-  through `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, and none of the other handles RegisterAI
-  could pass on. A client given RegisterAI's own output would hand it on to whatever it
-  starts, and a process left running would hold that output open after RegisterAI
-  exits, for whoever reads it to its end.
-- **A job of its own, which ends it with RegisterAI.** For each client RegisterAI makes a
-  job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and holds the only handle to it. Windows
-  ends what is in a job when its last handle closes, however the holder ended, and
-  RegisterAI closes it only after the client has gone. The creation itself puts the
-  client in the job, through `PROC_THREAD_ATTRIBUTE_JOB_LIST`: a client created suspended
-  and assigned afterwards stays suspended for good when RegisterAI is ended between the
-  two. When the budget is spent, RegisterAI ends the client itself, as before.
-- **The job holds the client alone.** With `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`, what
-  the client starts is not in the job, so it lives on when RegisterAI is ended, and after
-  a normal end nothing is ended at all, because the client has gone before the job
-  closes. A client may start a process that is meant to outlive it, and ending that is
-  not RegisterAI's to decide. `ProcessStartInfo.KillOnParentExit` of .NET 11 sets
-  `JOB_OBJECT_LIMIT_BREAKAWAY_OK` in its place, under which everything the client starts
-  stays in the job and dies with it, after a normal end as well.
-- **An app execution alias joins a job right after its start.** Windows refuses to
-  start an alias, one of the zero-byte files in `%LOCALAPPDATA%\Microsoft\WindowsApps`,
-  when a job comes with the start, and answers access denied, as it does for a file this
-  account may not run. RegisterAI then opens the file itself for reading and running.
-  Windows opens no alias that way and says so with another error, and refuses a file that
-  is denied with access denied again. Only a file that is not denied is started a second
-  time, without the job list, so a denied file keeps its own failure. That client is put
-  in a new job with the same two limits as soon as the start returns, while it runs, and
-  from then on it ends with RegisterAI like any other. The job of the refused start
-  would not take it: Windows refuses that join with access denied. RegisterAI ended
-  inside the start, which has no job list for an alias, leaves the client suspended for
-  good, as a start without the job list left the fake client in
-  [the client notes](clients.md); that was not measured for an alias. RegisterAI ended
-  between the start and the join leaves the client running outside the job to its own
-  end. A client created suspended to be joined before it runs would be left suspended
-  for good instead, so the join comes after the start.
-- **A start that fails says what an ordinary start says:** the file, the folder to run in
-  and Windows' own reason, in the words `Process.Start` uses.
-- **A job that cannot be made starts no client.** When Windows refuses the job or its two
-  limits, RegisterAI starts nothing and says that it could not make the job that ends the
-  client with it, with Windows' own reason. That is a client command that could not be
-  started, and it is reported where any start that fails is: the entries' read is
-  `unreadable` with exit code 4, a write is `failed` with exit code 1, a `codex mcp get`
-  leaves the settings unread, and the conversation with `codex app-server` says so in
-  `codex-settings-not-set`. Access denied from the job is never taken for an alias's
-  refusal.
+- **RegisterAI's own output stays with RegisterAI.** A client is not given RegisterAI's
+  standard handles. One that was would hand them on to whatever it starts, and a process
+  left running would hold that output open after RegisterAI exits, for whoever reads it to
+  its end. Any other handle that RegisterAI was given and may pass on, it does.
+- **One job, which ends the client with RegisterAI.** RegisterAI puts itself in a job with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` before it does anything else, and holds the only
+  handle to it. Whatever a process in a job starts is in that job from its creation, and
+  Windows ends what is in a job when its last handle closes, however the holder ended. So
+  a client goes when RegisterAI is ended, also in the middle of its start, and so does
+  what the client started. A program that starts one with `CREATE_BREAKAWAY_FROM_JOB`
+  keeps it out: `JOB_OBJECT_LIMIT_BREAKAWAY_OK` allows that. When the budget is spent,
+  RegisterAI ends the client itself, and nothing the client started.
+- **A normal end ends nothing.** RegisterAI takes the limit off the job before it exits. A
+  client may start a process that is meant to outlive it, and ending that is not
+  RegisterAI's to decide.
+- **A job Windows refuses** is said on standard error, and the run goes on: only a
+  RegisterAI that is then ended from outside leaves its client running. Windows was not
+  seen to refuse one, also not inside a caller's job with every restriction on its user
+  interface.
+- **A start that fails says why:** the file, the folder to run in and Windows' own reason,
+  in the words of `Process.Start`. It is reported where any client command that fails is.
 
-What Windows answers for each kind of file, and what happened to a client when the
-published RegisterAI was ended in the middle of starting it, is in
-[the client notes](clients.md#starting-a-client).
+What happened to a client when the published RegisterAI was ended in the middle of
+starting it is in [the client notes](clients.md#starting-a-client).
 
 ## Time left for a write
 

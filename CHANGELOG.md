@@ -106,22 +106,14 @@ lines in this file.
   it is quoted with escapes, before the refusal is cut short. Held against the real Codex
   at codex-cli 0.179.0-alpha.5.1.
 
-- 🔧 **Ending RegisterAI now ends a client it is starting or running, an alias's once it is in its job.**
-  A client is started in a job of its own, which only RegisterAI holds and which the
-  creation itself puts the client in, so ending RegisterAI from outside ends the client,
-  also in the middle of its start. Before, a client stayed suspended for good when
+- 🔧 **Ending RegisterAI from outside now ends the client it is starting or running.**
+  RegisterAI puts itself in a Windows job that ends everything in it when RegisterAI is
+  ended, and whatever it starts is in that job from its creation. What a client started
+  itself goes with it. After a normal end RegisterAI lets go of the job first, so what a
+  client left running lives on as before. Before, a client stayed suspended for good when
   RegisterAI was ended inside its start, and ran on unsupervised when it was ended later.
-  What a client starts itself is left out of the job and keeps running, after a normal end
-  as well. An app execution alias, which Windows will not start into a job, is started
-  without one and put in a new job as soon as its start returns, while it runs. RegisterAI
-  ended inside that start leaves its client suspended for good, which was not measured for
-  an alias, and RegisterAI ended between the start and the join leaves it running to its
-  own end, where one created suspended to be joined first would stay suspended for good.
-  When the job cannot be made, no client is started, and the command fails with Windows'
-  reason; access denied from the job is never taken for an alias's refusal. Measured on
-  2026-12-21 with the published executable ended inside its start of a client: the client
-  was gone in 25 of 25 tries, at most 0.63 ms later, where the start before this change
-  left it suspended in 25 of 25.
+  Measured on 2026-12-25 with the published executable ended inside its start of a client:
+  the client was gone in 25 of 25 tries, at most 2 ms later.
 
 - 🔧 **A client command that writes is started only while 3 seconds of `--timeout` are left.**
   Or half of `--timeout` when that is less, and a rewrite that removes an entry and adds
@@ -146,19 +138,15 @@ lines in this file.
   2026-12-21, it expanded `%OS%`, dropped the `^` of `a^b`, did not start the program for
   `^&|<>()!`, and for `a"&echo injected>injected.txt&"b` ran a command of its own that
   wrote a file, so a server path such as `C:\Apps\R&D\demo.exe` would not arrive as asked.
-  The program the file starts is also outside the client's job and outlives RegisterAI.
   `--client-exe` naming a `.cmd` or `.bat` file, in capitals or not, exits with code 2 and
   an error that names the file and asks for the program it runs. The search passes over a
   batch file, also one the Codex desktop app's manifest names, and names it when it finds
   no client, and the start refuses one from any source.
 
 - 📝 **The contract and the client notes say how a client is started, and why.**
-  `docs/contract.md` gives the job, why it holds the client alone, the three handles, the
-  alias, why a batch file is refused, a job that cannot be made, output that is not
-  UTF-8 and the time rule. `docs/clients.md` gives what Windows answers for each kind of
-  file when a job comes with the start, what cmd.exe made of a batch file's arguments,
-  what became of the client when the published executable was ended inside its start,
-  what is left of an alias's client when its starter is ended before the join, what a
+  `docs/contract.md` gives the job, why a batch file is refused, output that is not UTF-8
+  and the time rule. `docs/clients.md` gives what became of the client when the published
+  executable was ended inside its start, what a
   write ended in the middle leaves, measured for Claude Code and read in Codex's source,
   and how long each client's commands took on 2026-12-21 with Claude Code 2.1.353 and
   codex-cli 0.179.0-alpha.5.1. The README gives the time rule under `--timeout`, the
@@ -180,18 +168,13 @@ lines in this file.
   it is not, and `docs/clients.md` records what the app-server's `config/batchWrite` and
   `config/read` did with an entry's table.
 
-- ✅ **The tests read each client's job, handles, command line and environment from inside it.**
+- ✅ **The tests read each client's job, arguments and environment from inside it.**
   The fake client writes down what it finds before it does anything else, and
   `ClientStartTests` holds RegisterAI's start against it through the published executable:
-  the job's two limits, the three handles, 33 awkward arguments, the environment, the
-  alias, the refusal of a batch file, the failures in `Process.Start`'s words, output that
-  is not UTF-8, and who lives on when RegisterAI is ended or done. PowerShell started
-  through its alias reads its own job from inside. In the test's own process a watch
-  counts each ask of Windows for a client and plants a refused job in place of the real
-  one. `TimeLeftTests` holds the time rule on both sides of each limit with a clock that
-  stands still. The product's ban list refuses `Process` and `ProcessStartInfo`, and a
-  house rule finds the one `CreateProcessW` call and reads its flag, its job list and its
-  handle list.
+  the job's two limits, 33 awkward arguments, the environment, the refusal of a batch
+  file, the failures in Windows' own words, output that is not UTF-8, and who lives on
+  when RegisterAI is ended or done. `TimeLeftTests` holds the time rule on both sides of
+  each limit with a clock that stands still.
 
 - 💥 **Every JSON document carries `"schema": 2`, because keys and words were removed.**
   The `project` and `path` keys, the advice codes `claude-approve-project`,
@@ -299,8 +282,7 @@ lines in this file.
   the package's install script has run, so `--client-exe` or a broken install could hand
   RegisterAI one. RegisterAI reads the file's first bytes now, `MZ` and then `PE\0\0`
   where the header points, and a file that is anything else fails its client command
-  with an error that says it is not a Windows program. An app execution alias, which
-  cannot be opened to be read, is started as before.
+  with an error that says it is not a Windows program.
 
 - 🐛 **A `--name`, or an `--env` key, that ends in a line feed is a usage error now.**
   Both checks let one line feed through at the end, because the end of their pattern also

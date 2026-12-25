@@ -339,10 +339,7 @@ internal sealed class SettingsFileTests
             StandardErrorEncoding = Child.Utf8,
         };
 
-        lock (ClientProcess.InheritableEnds)
-        {
-            return Process.Start(start)!;
-        }
+        return Process.Start(start)!;
     }
 
     private static string Seeded(Scratch scratch)

@@ -5,4 +5,16 @@ using RegisterAI;
 
 using var terminal = new Terminal();
 
-return await Cli.RunAsync(args, terminal, Machine.Real()).ConfigureAwait(false);
+if (OwnJob.Enter() is { } refused)
+{
+    terminal.WriteDiagnostic($"RegisterAI is in no job of its own, so what it starts would outlive it if it were ended now. {refused}\n");
+}
+
+try
+{
+    return await Cli.RunAsync(args, terminal, Machine.Real()).ConfigureAwait(false);
+}
+finally
+{
+    OwnJob.Leave();
+}

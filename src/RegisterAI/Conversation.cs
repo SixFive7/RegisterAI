@@ -65,7 +65,7 @@ internal sealed class ProcessConverser : IConverser
             return RunOutcome.NotStarted(failure);
         }
 
-        var error = client.Error.ReadToEndAsync();
+        var error = client.ReadErrorAsync();
         var conversation = new PipeConversation(client);
         int? exitCode = null;
         Task? talking = null;
@@ -126,8 +126,6 @@ internal sealed class ProcessConverser : IConverser
     /// </summary>
     private sealed class PipeConversation(ClientProcess client) : IConversation
     {
-        private bool _ended;
-
         public async Task<bool> SendAsync(string line, CancellationToken cancellationToken)
         {
             try
@@ -145,27 +143,9 @@ internal sealed class ProcessConverser : IConverser
 
         public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
         {
-            if (_ended)
-            {
-                return null;
-            }
-
             try
             {
-                var line = await client.Output.ReadLineAsync(cancellationToken).ConfigureAwait(false);
-
-                // The reader decodes ahead of the line it hands on, so a byte that is not
-                // UTF-8 may have been read behind this line. The line itself is not UTF-8
-                // when it holds the U+FFFD that stands for such a byte; a U+FFFD the client
-                // wrote itself cannot be told from it then.
-                if (line is not null && (client.OutputIsUtf8 || !line.Contains('\uFFFD', StringComparison.Ordinal)))
-                {
-                    return line;
-                }
-
-                _ended = true;
-
-                return null;
+                return await client.ReadLineAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {
@@ -190,7 +170,7 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                _ = await client.Output.ReadToEndAsync().ConfigureAwait(false);
+                await client.DrainAsync().ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {

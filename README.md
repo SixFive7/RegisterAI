@@ -467,13 +467,10 @@ It never:
 - needs administrator rights;
 - keeps files or settings of its own.
 
-A client it runs gets no window and only its own input, output and error. A client
-that is still starting or running when RegisterAI is ended, from outside or by the
-budget, ends with it; whatever the client started itself keeps running. A client
-started through an app execution alias joins the job only once its start has returned.
-RegisterAI ended inside that start leaves it suspended for good, which was not measured
-for an alias, and RegisterAI ended between the start and the join leaves it running to
-its own end.
+A client it runs gets no window. A client that is still starting or running when
+RegisterAI is ended, from outside or by the budget, ends with it. What the client started
+itself goes too when RegisterAI is ended from outside, and keeps running after a normal
+end.
 
 The clients it runs may write files of their own while they run, as they would if you
 ran them yourself.

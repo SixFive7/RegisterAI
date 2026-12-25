@@ -80,8 +80,8 @@ internal sealed class ProcessRunner : IRunner
         // A client that asks a question gets end of input at once.
         client.Input.Close();
 
-        var output = client.Output.ReadToEndAsync();
-        var error = client.Error.ReadToEndAsync();
+        var output = client.ReadOutputAsync();
+        var error = client.ReadErrorAsync();
         int? exitCode = null;
 
         using (var limit = new CancellationTokenSource(budget))

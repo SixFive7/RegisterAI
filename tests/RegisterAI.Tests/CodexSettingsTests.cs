@@ -577,9 +577,7 @@ internal sealed class CodexSettingsTests
     /// </summary>
     /// <remarks>
     /// The talk lasts a minute, longer than the 5 s the converser gives the client's streams
-    /// to end. A program another test starts takes none of this client's ends of the pipes,
-    /// because its start waits for <see cref="ClientProcess.InheritableEnds"/>. RegisterAI
-    /// starts one process at a time, and gives each no more than its own three handles.
+    /// to end.
     /// </remarks>
     /// <returns>The test.</returns>
     [Test]
