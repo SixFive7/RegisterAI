@@ -1090,7 +1090,7 @@ internal static partial class Engine
 
             return got.Succeeded
                 ? CodexSettings.FromGet(got.Printed, request.Name)
-                : CodexSettings.Unread($"'codex mcp get {request.Name}' {got.Ending}{(got.Output.Length > 0 ? ", saying: " + Clip(got.Output) : string.Empty)}.");
+                : CodexSettings.Unread($"'codex mcp get {request.Name}' {got.Ending}{(got.Output.Length > 0 ? ", saying: " + Clip(Redact(got.Output)) : string.Empty)}.");
         }
 
         private string Spent() =>
@@ -1238,7 +1238,7 @@ internal static partial class Engine
 
             return listed.Succeeded
                 ? (Entries.FromCodexList(listed.Printed, request.Name), false)
-                : (new Reading(null, $"'codex mcp list --json' {listed.Ending}{(listed.Output.Length > 0 ? ", saying: " + Clip(listed.Output) : string.Empty)}, so what Codex has registered is not known."), false);
+                : (new Reading(null, $"'codex mcp list --json' {listed.Ending}{(listed.Output.Length > 0 ? ", saying: " + Clip(Redact(listed.Output)) : string.Empty)}, so what Codex has registered is not known."), false);
         }
 
         /// <summary>The client and its arguments as a result shows them: the value after each --env by its name alone.</summary>

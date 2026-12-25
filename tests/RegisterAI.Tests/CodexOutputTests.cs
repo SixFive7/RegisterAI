@@ -7,10 +7,10 @@ using RegisterAI.Tests.Harness;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// What Codex's app-server printed when it stopped, as it reaches the result: an error that
-/// quotes the config.toml it stopped in shows the values of the entry's variables.
+/// What Codex printed when a call failed, as it reaches the result: an error that quotes
+/// the config.toml it stopped in shows the values of the entry's variables.
 /// </summary>
-internal sealed class AppServerOutputTests
+internal sealed class CodexOutputTests
 {
     /// <summary>
     /// An app-server that stops at its first write with a panic that quotes its whole
@@ -41,6 +41,32 @@ internal sealed class AppServerOutputTests
         string[] options = replace ? ["--replace"] : ["--codex-tool-timeout", "700"];
         var result = (await bench.RunAsync([.. register, .. options, "--", bench.Server])).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
+
+        await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
+        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A <c>codex mcp get</c> or <c>codex mcp list</c> that fails with an error that quotes a
+    /// line of config.toml is quoted without the value of the entry's variable: in the
+    /// entry's settings and in the advice about the settings that could not be read back,
+    /// or in the error of a run that could not read what Codex has registered.
+    /// </summary>
+    /// <param name="verb">The command that fails.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("get")]
+    [Arguments("list")]
+    public async Task AFailedReadThatQuotesAVariablesValueIsQuotedWithoutIt(string verb)
+    {
+        using var bench = Bench.Create("codexread");
+
+        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, var called, ..] && called == verb
+            ? new RunOutcome(1, "TOML parse error at line 4, column 1\n  |\n4 | DEMO_TOKEN = 'Wq7\"Zx\\Yk'\n  | ^", false, null) { Printed = string.Empty }
+            : null;
+
+        var result = (await bench.RunAsync(["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--codex-tool-timeout", "700", "--", bench.Server])).Results[0];
+        string?[] texts = [result.Said, result.Error, result.Manual, result.Before.Codex?.Error, result.After.Codex?.Error, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
         await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
