@@ -647,7 +647,7 @@ internal sealed class HarnessStartTests
         var (talked, talk) = await run(["register", .. codex, "--tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
 
         seen.Add(Quoted(["app-server", ResultText.Advice(talk, "settings-not-set") ?? "no advice", $"exit {talked}"]));
-        meant.Add(Quoted(["app-server", "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 6"]));
+        meant.Add(Quoted(["app-server", "RegisterAI could not confirm this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 6"]));
 
         await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
     }

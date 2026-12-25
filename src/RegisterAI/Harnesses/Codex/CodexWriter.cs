@@ -257,7 +257,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
         return new(
             Vocabulary.SettingsNotSet,
-            $"Codex did not take {(missing.Count is 1 ? "this setting" : "these settings")} for the entry, which is registered as it reads: {string.Join("; ", items)}.");
+            $"{(missing[0].Reads is "not known" ? "RegisterAI could not confirm" : "Codex did not take")} {(missing.Count is 1 ? "this setting" : "these settings")} for the entry, which is registered as it reads: {string.Join("; ", items)}.");
     }
 
     /// <summary>One conversation with <c>codex app-server</c>, in the user's Codex home: it writes the settings, or with an entry that entry again.</summary>

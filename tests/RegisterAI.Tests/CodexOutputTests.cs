@@ -96,6 +96,35 @@ internal sealed class CodexOutputTests
     }
 
     /// <summary>
+    /// A read whose output a process Codex left behind holds gives that as the reason, and
+    /// not that Codex printed something else: of the entry's settings, and of the entry once
+    /// it is written.
+    /// </summary>
+    /// <param name="verb">The command that is held.</param>
+    /// <param name="from">From which call on.</param>
+    /// <param name="exitCode">How the run ends.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("get", 1, 6)]
+    [Arguments("list", 2, 1)]
+    public async Task AReadThatIsHeldGivesThatAsTheReason(string verb, int from, int exitCode)
+    {
+        const string Held = "(its output could not be read to its end, because a process it started still holds it)";
+        using var bench = Bench.Create("codexheld");
+        var calls = 0;
+
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, var called, ..] && called == verb && ++calls >= from
+            ? new RunOutcome(0, Held, false, null) { Printed = string.Empty, Held = true }
+            : null;
+
+        var run = await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server]);
+
+        await Assert.That(run.ExitCode).IsEqualTo(exitCode);
+        await Assert.That(run.Results[0].Error!).Contains("exited 0, saying: " + Held);
+        await Assert.That(run.Results[0].Error!).DoesNotContain("did not take");
+    }
+
+    /// <summary>
     /// A rewrite that gives a variable a new value does not repeat the old one, which this
     /// run was not given, when the app-server stops with an error that quotes its line or
     /// refuses the write with one.

@@ -236,6 +236,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(result.Error).IsEqualTo("codex.exe was not started: writing the entry again needs 3 s, and 2.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
+        await Assert.That(result.Said).IsNull();
         await Assert.That(result.Ran[^1].Argv[^1]).IsEqualTo("app-server");
         await Assert.That(result.Ran[^1].ExitCode).IsNull();
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
@@ -272,6 +273,7 @@ internal sealed class CodexRewriteTests
 
         await Assert.That(run.ExitCode).IsEqualTo(6);
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(result.Said!).DoesNotContain("config/value/write");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get get");
         await Assert.That(Kept(entry)).IsEqualTo(Kept(Table([.. PersonsKeys(), ("tool_timeout_sec", 700)])));
         await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).Contains(
