@@ -24,6 +24,9 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <summary>An answer that replaces the model's for the calls it returns one for.</summary>
     public Func<IReadOnlyList<string>, RunOutcome?>? Answer { get; set; }
 
+    /// <summary>What every conversation comes to in place of the model's.</summary>
+    public RunOutcome? Talked { get; set; }
+
     /// <summary>Whether every call throws, the way a runner fails when a harness cannot be started.</summary>
     public bool Throws { get; set; }
 
@@ -82,6 +85,11 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         if (Throws)
         {
             throw new InvalidOperationException("The fake runner was asked to fail the way a harness that cannot be started does.");
+        }
+
+        if (Talked is { } scripted)
+        {
+            return scripted;
         }
 
         var server = AppServerModel.Start(

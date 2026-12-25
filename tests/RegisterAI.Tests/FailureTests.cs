@@ -32,6 +32,7 @@ internal sealed class FailureTests
         ("is not JSON", (_, file) => File.WriteAllText(file, "{ // mine\n}")),
         ("is not UTF-8", (_, file) => File.WriteAllBytes(file, [.. "{\"model\": \""u8, 0xFF, .. "\"}"u8])),
         ("is a list", (_, file) => File.WriteAllText(file, "[]")),
+        ("is empty", (_, file) => File.WriteAllText(file, string.Empty)),
         ("is a folder", (bench, file) =>
         {
             File.Delete(file);
@@ -82,8 +83,11 @@ internal sealed class FailureTests
             yield return new($"codex mcp get {how}, a new entry", 6, codex, Answers("get", outcome));
             yield return new($"codex mcp get {how}, a new entry and unset", 6, [.. codex, "--tool-approval", "unset"], Answers("get", outcome));
             yield return new($"codex mcp get {how}, a kept entry", 6, codex, OwnCodex + Answers("get", outcome));
+            yield return new($"codex mcp get {how}, a kept entry and unset", 6, [.. codex, "--tool-approval", "unset"], OwnCodex + Answers("get", outcome));
             yield return new($"codex mcp get {how}, a dry run", 6, [.. codex, "--dry-run"], OwnCodex + Answers("get", outcome));
             yield return new($"codex mcp get {how}, status", 6, ["status", "codex"], OwnCodex + Answers("get", outcome));
+            yield return new($"codex app-server {how}", 6, codex, bench => bench.Runner.Talked = outcome);
+            yield return new($"codex app-server of a rewrite {how}", 1, [.. codex, "--replace"], OldCodex + (bench => bench.Runner.Talked = outcome));
         }
 
         foreach (var (how, plant) in Unreadable)
@@ -133,7 +137,6 @@ internal sealed class FailureTests
             yield return new($"settings.json {how}, status", 0, ["status", "claude-code"], OwnClaude + with);
         }
 
-        yield return new(".claude.json is empty", 4, claude, bench => File.WriteAllText(bench.ClaudeUserFile, string.Empty));
         yield return new(".claude.json holds half a character in the entry", 4, claude, bench => File.WriteAllText(bench.ClaudeUserFile, "{\"mcpServers\": {\"demo\": {\"command\": \"\\ud800\"}}}"));
         yield return new(".claude.json holds half a character in a name", 4, claude, bench => File.WriteAllText(bench.ClaudeUserFile, "{\"mcpServers\": {\"\\ud800\": {}}}"));
         yield return new(".claude.json holds half a character in a project's name", 6, withoutClaude, bench => File.WriteAllText(bench.ClaudeUserFile, "{\"projects\": {\"C:/src\": {\"mcpServers\": {\"\\ud800\": {}}}}}"));
@@ -156,6 +159,7 @@ internal sealed class FailureTests
 
         yield return new("a name that gets no approval", 6, [.. claude, "--name", "demo__x"]);
         yield return new("a name that gets no approval, approve", 6, [.. claude, "--name", "demo__x", "--tool-approval", "approve"]);
+        yield return new("a name that gets no approval, unset over a rule of its form", 6, [.. claude, "--name", "demo__x", "--tool-approval", "unset"], bench => File.WriteAllText(bench.ClaudeSettingsFile, "{\"permissions\": {\"allow\": [\"mcp__demo__x__*\"]}}"));
         yield return new("another's entry, register", 3, codex, ForeignCodex);
         yield return new("another's entry, unregister", 3, withoutClaude, bench => Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe"));
         yield return new("a command line that is not understood", 2, ["register"]);
