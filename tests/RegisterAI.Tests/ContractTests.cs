@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using RegisterAI.Harnesses;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -15,6 +16,9 @@ internal sealed partial class ContractTests
 {
     /// <summary>Stands in a row for the row's own scratch folder, which the test puts in its place.</summary>
     private const string RowScratch = "<row scratch>";
+
+    /// <summary>For every harness in the list, an executable no machine has.</summary>
+    private static string[] Nowhere => [.. HarnessList.All.SelectMany(harness => new[] { "--harness-exe", $@"{harness.Info.Id}=X:\none\{harness.Info.Executable}" })];
 
     /// <summary>Command lines that are not understood, and the verb each error names.</summary>
     /// <returns>The rows.</returns>
@@ -53,14 +57,14 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "60s", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600", "--tool-timeout", "700", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--harness-exe", @"claude-code=X:\none\claude.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "all", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "all", .. Nowhere, "--tool-timeout", "600", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
-        yield return () => (["status", "--name", "demo", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve"], "status");
+        yield return () => (["status", "--name", "demo", .. Nowhere, "--tool-approval", "approve"], "status");
         yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
 
-        yield return () => (["status", "--name", "demo", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600"], "status");
+        yield return () => (["status", "--name", "demo", .. Nowhere, "--tool-timeout", "600"], "status");
         yield return () => (["unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600"], "unregister");
         yield return () => (["describe", "--name", "demo"], "describe");
         yield return () => (["license", "--", "x"], "license");
