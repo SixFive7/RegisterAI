@@ -26,6 +26,21 @@ internal sealed record Look(
     public static async Task<List<Look>> ReadAsync(string file) =>
         [.. (await File.ReadAllLinesAsync(file)).Select(Parse)];
 
+    /// <summary>The one look in a file that a process left behind is still to write.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The look.</returns>
+    public static async Task<Look> WaitAsync(string file)
+    {
+        using var limit = new CancellationTokenSource(Tool.Budget);
+
+        while (!File.Exists(file))
+        {
+            await Task.Delay(50, limit.Token);
+        }
+
+        return (await ReadAsync(file)).Single();
+    }
+
     private static Look Parse(string line)
     {
         using var document = JsonDocument.Parse(line);

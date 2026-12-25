@@ -22,6 +22,12 @@ internal sealed record StandIn(string File, bool HoldsThePipes)
     /// <summary>The argument the fake harness's process starts it with, before the file.</summary>
     public const string Argument = "--fake-left-behind";
 
+    /// <summary>What follows the file's name in the file that asks it to look again.</summary>
+    public const string Ask = ".ask";
+
+    /// <summary>What follows the file's name in the file that gets that second look.</summary>
+    public const string Later = ".later";
+
     /// <summary>
     /// How long it runs when nothing ends it: longer than the suite gives any run of the
     /// tool, so that a run it holds up fails on that budget. A test ends it by its handle.

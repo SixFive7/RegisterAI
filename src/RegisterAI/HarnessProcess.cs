@@ -73,6 +73,10 @@ internal sealed class HarnessProcess : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardInputEncoding = Terminal.Utf8,
+
+            // Beside its three pipes it gets none of the handles RegisterAI's caller handed on:
+            // a process it left running would hold open a pipe that caller reads to the end.
+            InheritedHandles = [],
         };
 
         foreach (var (name, value) in environment)

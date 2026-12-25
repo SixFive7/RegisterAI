@@ -23,23 +23,13 @@ internal static partial class OwnJob
     private const uint KillOnJobClose = 0x2000;
     private const uint BreakawayOk = 0x800;
     private const int ExtendedLimitInformation = 9;
-    private const uint HandleFlagInherit = 1;
 
     private static SafeWaitHandle? _job;
 
-    /// <summary>
-    /// Puts this process in its job, and keeps its three standard handles from what it
-    /// starts: a process a harness left running would hold them open for whoever reads this
-    /// process's output to its end.
-    /// </summary>
+    /// <summary>Puts this process in its job.</summary>
     /// <returns>Why Windows made no job of it, in its own words, or null when it did. What is started then outlives a RegisterAI that is ended from outside, and nothing else changes.</returns>
     public static string? Enter()
     {
-        foreach (var standard in (ReadOnlySpan<int>)[-10, -11, -12])
-        {
-            _ = SetHandleInformation(GetStdHandle(standard), HandleFlagInherit, 0);
-        }
-
         _job = CreateJobObjectW(0, null);
 
         return !_job.IsInvalid && Limit(KillOnJobClose | BreakawayOk) && AssignProcessToJobObject(_job, GetCurrentProcess())
@@ -47,8 +37,8 @@ internal static partial class OwnJob
             : Marshal.GetLastPInvokeErrorMessage();
     }
 
-    /// <summary>Lets go of everything in the job, before this process ends by itself.</summary>
-    public static void Leave() => _ = Limit(0);
+    /// <summary>Lets go of everything in the job, before this process ends by itself. What lives on may still start a process outside it.</summary>
+    public static void Leave() => _ = Limit(BreakawayOk);
 
     private static unsafe bool Limit(uint flags)
     {
@@ -74,15 +64,6 @@ internal static partial class OwnJob
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll")]
     private static partial nint GetCurrentProcess();
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GetStdHandle(int which);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetHandleInformation(nint handle, uint mask, uint flags);
 
     /// <summary><c>JOBOBJECT_EXTENDED_LIMIT_INFORMATION</c> on a 64-bit Windows, of which only the flags are set.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 144)]

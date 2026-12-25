@@ -39,17 +39,8 @@ internal sealed class OtherProcess : IDisposable
     /// <param name="file">The file <c>FAKEHARNESS_STARTS</c> named.</param>
     /// <param name="executable">The fake harness it runs as.</param>
     /// <returns>The process.</returns>
-    public static async Task<OtherProcess> LeftBehindAsync(string file, string executable)
-    {
-        using var limit = new CancellationTokenSource(Tool.Budget);
-
-        while (!File.Exists(file))
-        {
-            await Task.Delay(50, limit.Token);
-        }
-
-        return Open((await Look.ReadAsync(file)).Single().Pid, executable);
-    }
+    public static async Task<OtherProcess> LeftBehindAsync(string file, string executable) =>
+        Open((await Look.WaitAsync(file)).Pid, executable);
 
     /// <summary>Waits for it to end by itself or by somebody else's hand.</summary>
     /// <returns>Whether it ended before the suite's budget for one run was over, which is there to catch a process that never ends.</returns>

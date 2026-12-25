@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Buffers.Binary;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -26,7 +27,9 @@ namespace RegisterAI.Tests;
 internal sealed class HarnessStartTests
 {
     /// <summary>Kill on job close, and a breakaway for who asks for one, and nothing else.</summary>
-    private const uint JobLimits = 0x2000 | 0x800;
+    private const uint JobLimits = 0x2000 | BreakawayOk;
+
+    private const uint BreakawayOk = 0x800;
 
     /// <summary>The folder a user-scope call runs in: the profile Windows names, which no variable moves.</summary>
     private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -126,8 +129,9 @@ internal sealed class HarnessStartTests
     /// <summary>
     /// RegisterAI that runs to its own end leaves alone what a harness started, after a
     /// command and after the conversation with app-server alike, and the run is the same
-    /// as without it. RegisterAI's output ends with RegisterAI: what lives on was given none
-    /// of its streams.
+    /// as without it. RegisterAI's output ends with RegisterAI, and so does every other
+    /// pipe its caller handed on to it: what lives on was given none of them. It may still
+    /// start a process outside the job it is left in.
     /// </summary>
     /// <param name="call">The call that leaves a process behind.</param>
     /// <returns>The test.</returns>
@@ -143,7 +147,11 @@ internal sealed class HarnessStartTests
 
         sandbox[StandIn.Variable] = call + "|" + left;
 
+        using var beside = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
         using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+
+        beside.DisposeLocalCopyOfClientHandle();
+
         using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
         var run = await tool.EndAsync(Tool.Budget);
 
@@ -153,6 +161,11 @@ internal sealed class HarnessStartTests
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
         await Assert.That(ResultText.Settings(result.GetProperty("after"))).IsEqualTo("approve - 700");
+        await Assert.That(await beside.ReadAsync(new byte[1]).AsTask().WaitAsync(Tool.Budget)).IsEqualTo(0);
+
+        await File.WriteAllTextAsync(left + StandIn.Ask, string.Empty);
+
+        await Assert.That((await Look.WaitAsync(left + StandIn.Later)).JobLimits).IsEqualTo(BreakawayOk);
         await Assert.That(standIn.Running).IsTrue();
     }
 

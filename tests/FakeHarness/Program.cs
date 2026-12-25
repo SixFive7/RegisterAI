@@ -16,13 +16,21 @@ if (args is [AppServerModel.StandInArgument])
     return 0;
 }
 
-// A process the harness leaves behind. Its file appears whole, so whoever waits for it
-// never reads half a line.
+// A process the harness leaves behind. It looks once, and again when a test asks for it.
 if (args is [StandIn.Argument, var file])
 {
-    await File.WriteAllTextAsync(file + ".partial", FirstLook.Take(args)).ConfigureAwait(false);
-    File.Move(file + ".partial", file);
-    await Task.Delay(StandIn.Hold).ConfigureAwait(false);
+    await lookAsync(file).ConfigureAwait(false);
+
+    for (var left = StandIn.Hold; left > TimeSpan.Zero; left -= TimeSpan.FromMilliseconds(50))
+    {
+        if (File.Exists(file + StandIn.Ask) && !File.Exists(file + StandIn.Later))
+        {
+            await lookAsync(file + StandIn.Later).ConfigureAwait(false);
+        }
+
+        await Task.Delay(50).ConfigureAwait(false);
+    }
+
     return 0;
 }
 
@@ -89,6 +97,13 @@ if (outcome.SleepMilliseconds > 0)
 }
 
 return outcome.ExitCode;
+
+// Its file appears whole, so whoever waits for it never reads half a line.
+async Task lookAsync(string into)
+{
+    await File.WriteAllTextAsync(into + ".partial", FirstLook.Take(args)).ConfigureAwait(false);
+    File.Move(into + ".partial", into);
+}
 
 // A stream's text, or the bytes a rule gives in hex in its place, sent in the parts its
 // '|' marks with a pause between them.
