@@ -136,6 +136,71 @@ internal sealed class EngineTests
     }
 
     /// <summary>
+    /// The caller's own entry that is kept though the call asks for something else is said, in a
+    /// dry run too: its arguments, and each variable by its name and never by its value. The
+    /// exit code stays 0. An entry that is as asked, or is written again, says nothing of it.
+    /// </summary>
+    /// <param name="harness">The harness.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("claude-code")]
+    [Arguments("codex")]
+    public async Task AKeptEntryThatIsNotAsAskedSaysWhatDiffers(string harness)
+    {
+        using var bench = Bench.Create("differs");
+        string[] register = ["register", "--name", "demo", "--harness", harness];
+        string[] first = ["--env", "SAME=1", "--env", "TOKEN=old-secret", "--env", "DEBUG=1", "--", bench.Server, "--verbose"];
+        string[] second = ["--env", "same=1", "--env", "Token=new-secret", "--env", "LEVEL=2", "--", bench.Server];
+
+        async Task<(HarnessResult Result, string? Told)> run(params string[] arguments)
+        {
+            var ran = await bench.RunAsync(arguments);
+
+            await Assert.That(ran.ExitCode).IsEqualTo(0);
+
+            return (ran.Results[0], ran.Results[0].Advice.SingleOrDefault(advice => advice.Code is "entry-differs")?.Text);
+        }
+
+        await Assert.That((await run([.. register, .. first])).Told).IsNull();
+        await Assert.That((await run([.. register, .. first])).Told).IsNull();
+
+        foreach (var dry in new string[][] { ["--dry-run"], [] })
+        {
+            var (result, told) = await run([.. register, .. dry, .. second]);
+
+            await Assert.That(result.Action).IsEqualTo(Change.None);
+            await Assert.That(result.After.Entry!.Arguments).IsEquivalentTo(["--verbose"]);
+            await Assert.That(told).IsEqualTo(
+                "The caller's own entry is kept, and it differs from what was asked: other arguments; variables with another value: Token; variables not in it: LEVEL; variables not asked for: DEBUG. --replace writes what was asked.");
+        }
+
+        // A kept entry whose approval is written says both, and one difference is said alone.
+        File.Delete(bench.ClaudeSettingsFile);
+
+        var (settled, both) = await run([.. register, "--tool-approval", harness is "codex" ? "auto" : "approve", "--env", "SAME=1", "--env", "TOKEN=old-secret", "--env", "DEBUG=1", "--", bench.Server]);
+
+        await Assert.That(settled.Action).IsEqualTo(Change.Updated);
+        await Assert.That(string.Join(' ', settled.Advice.Select(advice => advice.Code))).IsEqualTo(harness is "codex" ? "restart-session entry-differs" : "entry-differs");
+        await Assert.That(both).IsEqualTo("The caller's own entry is kept, and it differs from what was asked: other arguments. --replace writes what was asked.");
+
+        await Assert.That((await run(["status", "--name", "demo", "--harness", harness, "--", bench.Server])).Told).IsNull();
+        await Assert.That((await run([.. register, "--replace", "--dry-run", .. second])).Told).IsNull();
+        await Assert.That((await run([.. register, "--replace", .. second])).Told).IsNull();
+        await Assert.That((await run([.. register, .. second])).Told).IsNull();
+    }
+
+    /// <summary>A harness that shows a variable's name and not its value has the name compared, and nothing said of the value.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AValueAHarnessDoesNotShowIsNotCompared()
+    {
+        var request = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--env", "TOKEN=a", "--env", "LEVEL=2", "--", "demo.exe");
+
+        await Assert.That(Engine.Differs(new Entry("demo.exe", [], ["TOKEN", "LEVEL"], IsStdio: true), request)).IsNull();
+        await Assert.That(Engine.Differs(new Entry("demo.exe", [], ["TOKEN"], IsStdio: true), request)).IsEqualTo("variables not in it: LEVEL");
+    }
+
+    /// <summary>
     /// A configuration that cannot be read is never taken to hold nothing: every verb
     /// refuses with exit code 4 and runs nothing.
     /// </summary>
@@ -252,6 +317,14 @@ internal sealed class EngineTests
 
         Bench.WriteClaudeEntry(file, @"D:\Other\demo-mcp.exe");
         await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Foreign);
+
+        // A value is only compared, so one that is no text leaves the entry read.
+        await File.WriteAllTextAsync(file, "{\"mcpServers\": {\"demo\": {\"command\": \"x.exe\", \"env\": {\"HALF\": \"\\ud800\", \"NUMBER\": 5}}}}");
+        var odd = Entries.FromJsonFile(file, "mcpServers", "demo").Entry;
+
+        await Assert.That(odd?.EnvironmentNames).IsEquivalentTo(["HALF", "NUMBER"]);
+        await Assert.That(odd!.HasValue!("HALF", "\ud800")).IsFalse();
+        await Assert.That(odd.HasValue!("NUMBER", "5")).IsTrue();
     }
 
     /// <summary>

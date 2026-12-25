@@ -105,6 +105,7 @@ internal static class Vocabulary
         ("restart-session", "What is open in the harness does not see the change yet. The text says what to restart or to start anew."),
         ("restart-for-path", "The harness finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("entry-disabled", "The caller's own entry is switched off in the harness, so the harness does not start the server. RegisterAI leaves it off."),
+        ("entry-differs", "The caller's own entry names the command and was kept, and its arguments or variables are not those asked for. The text names what differs, a variable by its name and never its value; --replace writes what was asked."),
         (SettingsNotSet, "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6 unless a choice of the person or of their organisation is why."),
         ("approval-overridden", "A rule outside the user's own settings wins over the approval of the server's tools: an organisation's, which holds in every project, or a project's, which holds there. RegisterAI leaves it."),
     ];

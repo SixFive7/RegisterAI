@@ -9,7 +9,7 @@ namespace RegisterAI;
 /// <summary>One server entry, as a harness holds it.</summary>
 /// <param name="Command">The command, or null when the entry names none.</param>
 /// <param name="Arguments">Its arguments.</param>
-/// <param name="EnvironmentNames">The names of its environment variables. Values are never kept.</param>
+/// <param name="EnvironmentNames">The names of its environment variables. Their values can be asked about (<see cref="HasValue"/>) and not read.</param>
 /// <param name="IsStdio">Whether it is a local command at all: an entry with a URL or another transport is not.</param>
 internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, bool IsStdio)
 {
@@ -18,6 +18,9 @@ internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, I
 
     /// <summary>Why the harness has it switched off, in its own words, or null when it gives no reason beyond a person's choice.</summary>
     public string? DisabledReason { get; init; }
+
+    /// <summary>Whether a variable of it is set to a value, where the harness shows values; null where it does not. Nothing gives the value itself.</summary>
+    public Func<string, string, bool>? HasValue { get; init; }
 
     /// <summary>What goes with it, where the read that found it gives that as well.</summary>
     public Held Held { get; init; } = Held.Nothing;
@@ -174,7 +177,14 @@ internal static class Entries
         var stdio = (!entry.TryGetProperty("type", out var type) || type.ValueKind is not JsonValueKind.String || type.GetString() is "stdio")
             && !entry.TryGetProperty("url", out _);
 
-        return new Entry(Text(entry, "command"), Strings(entry, "args"), Names(entry, "env"), stdio);
+        var variables = entry.TryGetProperty("env", out var env) && env.ValueKind is JsonValueKind.Object
+            ? env.EnumerateObject().Select(variable => (variable.Name, Value: Plain(variable.Value))).ToList()
+            : [];
+
+        return new Entry(Text(entry, "command"), Strings(entry, "args"), variables.ConvertAll(variable => variable.Name), stdio)
+        {
+            HasValue = (name, value) => variables.Exists(variable => variable.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && variable.Value == value),
+        };
     }
 
     /// <summary>A JSON file, read while the program it belongs to may hold it open.</summary>
@@ -194,13 +204,21 @@ internal static class Entries
     public static string? Text(JsonElement owner, string property) =>
         owner.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
+    /// <summary>A variable's value as text, or null when no text can be made of it: it is compared and never given, so that leaves the entry read.</summary>
+    private static string? Plain(JsonElement value)
+    {
+        try
+        {
+            return value.ToString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static List<string> Strings(JsonElement owner, string property) =>
         owner.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.Array
             ? [.. value.EnumerateArray().Select(item => item.ValueKind is JsonValueKind.String ? item.GetString()! : item.GetRawText())]
-            : [];
-
-    private static List<string> Names(JsonElement owner, string property) =>
-        owner.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.Object
-            ? [.. value.EnumerateObject().Select(variable => variable.Name)]
             : [];
 }

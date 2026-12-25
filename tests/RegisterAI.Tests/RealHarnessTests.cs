@@ -339,6 +339,13 @@ internal sealed class RealHarnessTests
         var again = await RunAsync(sandbox, register);
 
         await Assert.That(Words(again, "action")).IsEqualTo("none none");
+        await Assert.That(again.Output).DoesNotContain("entry-differs");
+
+        var other = await RunAsync(sandbox, [.. register.Select(argument => argument is "DEMO_HOME=secret-value" ? "DEMO_HOME=another-secret" : argument)]);
+
+        // Both harnesses show a variable's value, so another one is told apart, by name.
+        await Assert.That(other.Output.Split("variables with another value: DEMO_HOME.").Length).IsEqualTo(3);
+        await Assert.That(other.Output).DoesNotContain("another-secret").And.DoesNotContain("secret-value");
 
         var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", .. where, "--owned-root", root, .. real.Arguments]);
 

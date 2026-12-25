@@ -222,6 +222,34 @@ internal static class Engine
         };
     }
 
+    /// <summary>What an entry that names the command has otherwise than asked, as clauses without a value, or null when nothing. A variable's value is compared where the harness shows it.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="request">What was asked.</param>
+    /// <returns>The clauses, or null.</returns>
+    public static string? Differs(Entry entry, Request request)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var asked = request.Environment;
+        var names = asked.Select(pair => pair.Key).ToList();
+        var others = asked.Where(pair => entry.EnvironmentNames.Contains(pair.Key, StringComparer.OrdinalIgnoreCase) && entry.HasValue?.Invoke(pair.Key, pair.Value) is false).Select(pair => pair.Key);
+        (string What, string Names)[] variables =
+        [
+            ("variables with another value", string.Join(", ", others)),
+            ("variables not in it", string.Join(", ", names.Except(entry.EnvironmentNames, StringComparer.OrdinalIgnoreCase))),
+            ("variables not asked for", string.Join(", ", entry.EnvironmentNames.Except(names, StringComparer.OrdinalIgnoreCase))),
+        ];
+        var differs = variables.Where(each => each.Names.Length > 0).Select(each => $"{each.What}: {each.Names}").ToList();
+
+        if (!entry.Arguments.SequenceEqual(request.Arguments, StringComparer.Ordinal))
+        {
+            differs.Insert(0, "other arguments");
+        }
+
+        return differs.Count is 0 ? null : string.Join("; ", differs);
+    }
+
     private static async Task<HarnessResult> ExecuteAsync(Harness harness, HarnessRun run)
     {
         var request = run.Request;
@@ -247,7 +275,7 @@ internal static class Engine
         var result = !Writes(change)
             ? run.Result(before, change, before) with
             {
-                Advice = change is Change.None ? Standing(harness, run, before) : [],
+                Advice = change is Change.None ? [.. Kept(before, request), .. Standing(harness, run, before)] : [],
                 Error = change switch
                 {
                     Change.RefusedForeign => Foreign(before, request),
@@ -374,6 +402,16 @@ internal static class Engine
     /// <summary>The advice after a change of the entry.</summary>
     private static List<AdviceItem> Changed(Harness harness, HarnessRun run, Change change, EntryView after) =>
         [new("restart-session", harness.Info.AfterChange), .. change is Change.Removed ? [] : Standing(harness, run, after)];
+
+    /// <summary>
+    /// That register keeps the caller's own entry though the call asks for something else: a
+    /// person may have added to it, so only <c>--replace</c> writes over that. Unregister keeps
+    /// none.
+    /// </summary>
+    private static AdviceItem[] Kept(EntryView before, Request request) =>
+        before.Entry is { } entry && Differs(entry, request) is { } differs
+            ? [new("entry-differs", $"The caller's own entry is kept, and it differs from what was asked: {differs}. --replace writes what was asked.")]
+            : [];
 
     /// <summary>
     /// What a person should know about the entry as it stands: that the harness has it

@@ -82,7 +82,7 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(' ', Vocabulary.Actions.Select(action => action.Word)))
             .IsEqualTo("none added replaced updated removed refused-foreign refused-unreadable harness-not-found failed");
         await Assert.That(string.Join(' ', Vocabulary.Advice.Select(advice => advice.Code)))
-            .IsEqualTo("restart-session restart-for-path entry-disabled settings-not-set approval-overridden");
+            .IsEqualTo("restart-session restart-for-path entry-disabled entry-differs settings-not-set approval-overridden");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodes.Select(code => code.Code + "=" + code.Name)))
             .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=harness-not-found 6=settings-not-set");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodeOrder)).IsEqualTo("1 4 3 5 6 0");
