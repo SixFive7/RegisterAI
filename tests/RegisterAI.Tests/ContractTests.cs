@@ -65,7 +65,7 @@ internal sealed partial class ContractTests
         yield return () => (["describe", "--name", "demo"], "describe");
         yield return () => (["license", "--", "x"], "license");
 
-        // The path verbs and --path-folder are gone since 0.5.0. Every folder below is one
+        // The path verbs and --path-folder are gone since 1.0.0. Every folder below is one
         // no machine has, and each path row is a dry run, so not even a RegisterAI that
         // still had them could change the person's PATH with a row.
         yield return () => (["path"], null);

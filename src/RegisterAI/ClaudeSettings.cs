@@ -117,22 +117,6 @@ internal static class ClaudeSettings
         return end == name.Length ? null : $"Claude Code reads the rule {Rule(name)} as one for the tools of the server '{tail[..end]}' whose names match '{tail[(end + 2)..]}' as well";
     }
 
-    /// <summary>How a settings file says the server's tools are approved.</summary>
-    /// <param name="file">The file.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>The word, or why it is not known.</returns>
-    public static ClaudeApproval Read(string file, string name)
-    {
-        try
-        {
-            return Of(SettingsFile.Read(file), file, name);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            return new ClaudeApproval(null, $"'{file}' could not be read ({failure.Message})");
-        }
-    }
-
     /// <summary>A settings file's bytes, or why they could not be read.</summary>
     /// <param name="file">The file.</param>
     /// <returns>What was read.</returns>

@@ -165,7 +165,7 @@ lines in this file.
   are gone, as the entries under Removed say, and the README's rule for a removed key or
   word is a new schema number. Every other key and word reads as it did under schema 1.
   A caller that refuses a schema other than the one it knows refuses every document of
-  0.5.0 until it reads schema 2.
+  1.0.0 until it reads schema 2.
 
 ### Removed
 
@@ -178,11 +178,12 @@ lines in this file.
   `--scope user` is still taken, and `--scope` may be left out. RegisterAI neither reads
   nor removes such an entry any more. A person takes one out with the client's own
   command, in PowerShell, here for `demo` in `C:\src\repo`:
-  `Set-Location -LiteralPath 'C:\src\repo'; claude mcp remove demo --scope project` for
-  Claude Code, and
-  `$env:CODEX_HOME = 'C:\src\repo\.codex'; codex mcp remove demo; Remove-Item Env:CODEX_HOME`
-  for Codex. 0.4.0 gave the same lines as `manual`, the Codex one with a part that first
-  made the folder, and the README gives them too.
+  `Push-Location -LiteralPath 'C:\src\repo'; claude mcp remove demo --scope project; Pop-Location`
+  for Claude Code, and
+  `$before = $env:CODEX_HOME; $env:CODEX_HOME = 'C:\src\repo\.codex'; codex mcp remove demo; $env:CODEX_HOME = $before`
+  for Codex. Until then Claude Code uses the project's entry in that folder, ahead of the
+  one for all projects, as its documentation says. The README says what to look at first
+  and what stays in the folder.
 
 - 💥 **The advice codes for a project entry and the result key `project` are gone.**
   `claude-approve-project` and `codex-trust-project` were written only after a project

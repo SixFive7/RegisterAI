@@ -223,7 +223,7 @@ registerai describe            # the verbs, options, clients, words, exit codes 
 registerai help                # the same contract as text
 registerai help register       # one command's part of it
 registerai license             # the licence terms, compiled into the executable
-registerai --version           # the version alone, for example 0.3.0
+registerai --version           # the version alone, for example 1.0.0
 ```
 
 Run with no arguments at all, RegisterAI prints the help text and exits with code 2.
@@ -234,7 +234,7 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 |---|---|---|
 | `--name <server>` | status, register, unregister | The server's name in the client: letters, digits, `-` and `_`. Required. |
 | `--client <id>` | status, register, unregister | `claude-code`, `codex` or `all`. Repeatable. Required for register and unregister; status asks all by default. |
-| `--scope user` | status, register, unregister | Every project of this Windows user, the one scope there is. It may be left out. `--scope project` and `--project` are refused with exit code 2 since 0.5.0; see [an entry an older version wrote into a project](#an-entry-an-older-version-wrote-into-a-project). |
+| `--scope user` | status, register, unregister | Every project of this Windows user, the one scope there is. It may be left out. `--scope project` and `--project` are refused with exit code 2 since 1.0.0; see [an entry an older version wrote into a project](#an-entry-an-older-version-wrote-into-a-project). |
 | `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
 | `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
 | `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client: for Codex as the entry's `default_tools_approval_mode`, and for Claude Code as the rule `mcp__<name>__*` in your `settings.json`. |
@@ -279,25 +279,31 @@ the version it was last measured at.
 ### An entry an older version wrote into a project
 
 RegisterAI 0.4.0 and older also wrote an entry into one project, with `--scope project`.
-RegisterAI 0.5.0 neither reads nor removes such an entry. Take one out with the client's
-own command, here for the server `demo` in the project `C:\src\repo`:
+RegisterAI 1.0.0 neither reads nor removes such an entry. Until it is taken out, Claude
+Code uses it in that project, ahead of the entry RegisterAI writes for all projects, as
+Claude Code's documentation says. `status` does not show that.
+
+Look in the project's `.mcp.json` and `.codex\config.toml` first: the commands below remove
+whatever entry has that name, and a project's `.mcp.json` is often shared with other people
+through its repository. Then take the entry out with the client's own command, here for the
+server `demo` in the project `C:\src\repo`:
 
 ```powershell
 # Claude Code: the entry in the project's .mcp.json
-Set-Location -LiteralPath 'C:\src\repo'; claude mcp remove demo --scope project
+Push-Location -LiteralPath 'C:\src\repo'; claude mcp remove demo --scope project; Pop-Location
 
 # Codex: the entry in the project's .codex\config.toml
-$env:CODEX_HOME = 'C:\src\repo\.codex'; codex mcp remove demo; Remove-Item Env:CODEX_HOME
+$before = $env:CODEX_HOME; $env:CODEX_HOME = 'C:\src\repo\.codex'; codex mcp remove demo; $env:CODEX_HOME = $before
 ```
 
-The older version gave the same lines as `manual`, the Codex one with a part that first
-made the project's `.codex` folder, which it made where it was missing; the folder can go
-once it is empty.
+Codex leaves `config.toml` in the project's `.codex` folder, and a `tmp` folder of its own
+beside it. The older version made that folder where it was missing, so delete it when
+`config.toml` holds nothing you want to keep.
 
 ### A folder an older version put on the PATH
 
 RegisterAI 0.2.0 to 0.4.0 had `path add` and `path remove`, which changed your user PATH,
-and `--path-folder`. Since 0.5.0 they are refused with exit code 2, and RegisterAI writes
+and `--path-folder`. Since 1.0.0 they are refused with exit code 2, and RegisterAI writes
 nothing in the registry. A folder `path add` put on your PATH stays there. Take it off in
 the Windows dialog for your account's environment variables, which
 `rundll32.exe sysdm.cpl,EditEnvironmentVariables` opens.
@@ -341,7 +347,7 @@ This is `status` for one client, with an entry that is yours:
 ```json
 {
   "tool": "registerai",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "schema": 2,
   "verb": "status",
   "dryRun": false,
@@ -364,7 +370,7 @@ This is `status` for one client, with an entry that is yours:
       "args": [],
       "env": [],
       "resolvesTo": "C:\\Apps\\Demo\\demo-mcp.exe",
-      "toolApproval": null,
+      "toolApproval": "approve",
       "codex": null,
       "advice": [],
       "error": null
@@ -513,7 +519,7 @@ creates the GitHub release with notes built from [CHANGELOG.md](CHANGELOG.md).
 
 Every JSON document carries a schema number. A change that renames or removes a key or
 a published word comes with a new schema number. New keys and words can arrive within a
-schema number, so read the documents tolerantly. The number is 2 since 0.5.0, which
+schema number, so read the documents tolerantly. The number is 2 since 1.0.0, which
 removed the `project` and `path` keys and the words for project entries and the PATH
 commands; it was 1 before.
 

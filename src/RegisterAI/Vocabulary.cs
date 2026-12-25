@@ -63,7 +63,7 @@ internal enum Change
 internal static class Vocabulary
 {
     /// <summary>
-    /// The schema number every JSON document carries. 2 since 0.5.0, which removed the
+    /// The schema number every JSON document carries. 2 since 1.0.0, which removed the
     /// <c>project</c> and <c>path</c> keys and their words.
     /// </summary>
     public const int Schema = 2;

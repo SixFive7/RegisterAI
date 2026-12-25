@@ -293,6 +293,23 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
+    /// Two entries share a rule when Claude Code makes the same tool names of their names: a
+    /// character it does not allow in a name reads as '_', '-' stays itself, and case counts.
+    /// </summary>
+    /// <param name="entry">The name in Claude Code's file.</param>
+    /// <param name="name">The server's name.</param>
+    /// <param name="same">Whether one rule covers both.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("demo", "demo", true)]
+    [Arguments("demo.x", "demo_x", true)]
+    [Arguments("demo x", "demo_x", true)]
+    [Arguments("Demo", "demo", false)]
+    [Arguments("demo-x", "demo_x", false)]
+    public async Task ANameIsComparedAsClaudeCodeMakesToolNamesOfIt(string entry, string name, bool same) =>
+        await Assert.That(ClaudeSettings.Names(entry, name)).IsEqualTo(same);
+
+    /// <summary>
     /// Unregister takes the rule out once no entry of the name is left that uses it: while
     /// Claude Code's user file still holds an entry of the name at local scope in a project,
     /// which a person added, the rule stays, and it goes with the next unregister once that

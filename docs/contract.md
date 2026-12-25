@@ -11,7 +11,7 @@ Every entry RegisterAI writes is the Windows user's and holds in every project: 
 Code's is written with `--scope user`, and Codex's into the configuration `CODEX_HOME`
 names, which is the user's own unless the caller moved it. `--scope user` is taken and
 may be left out. `--scope project` and `--project` are usage errors with exit code 2 since
-0.5.0, and nothing is run. RegisterAI reads and writes no file of a project. An entry an
+1.0.0, and nothing is run. RegisterAI reads and writes no file of a project. An entry an
 older version wrote into a project is taken out with the client's own command, which
 [the README](../README.md#an-entry-an-older-version-wrote-into-a-project) names.
 `ScopeTests` holds the refusal and the word that is left.
@@ -465,7 +465,7 @@ the machine's value and then the user's, from
 `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` and
 `HKEY_CURRENT_USER\Environment`, each key opened read-only, to find the file a bare
 command names. `path add`, `path remove` and `--path-folder`, which 0.2.0 to 0.4.0 had,
-are a usage error with exit code 2 since 0.5.0, and `status` no longer reads the user PATH
+are a usage error with exit code 2 since 1.0.0, and `status` no longer reads the user PATH
 for entries that name a folder that is gone.
 
 The product's ban list, `src/RegisterAI/BannedSymbols.txt`, refuses every managed member

@@ -31,7 +31,7 @@ internal sealed class ScopeTests
         var parsed = CommandLine.Parse(line.Split(' '));
 
         await Assert.That(parsed.Outcome).IsEqualTo(Outcome.Usage);
-        await Assert.That(parsed.Error!).StartsWith("RegisterAI registers for all projects only since 0.5.0");
+        await Assert.That(parsed.Error!).StartsWith("RegisterAI registers for all projects only since 1.0.0");
     }
 
     /// <summary>

@@ -297,8 +297,8 @@ internal static partial class CommandLine
             var name = equals < 0 ? argument : argument[..equals];
             var inline = equals < 0 ? null : argument[(equals + 1)..];
 
-            // Ahead of every other check, so that a caller written for an older version is
-            // told why, whatever else its line holds.
+            // Before the name is looked up, so that a caller written for an older version is
+            // told why, and not that the option does not exist.
             if (name is "--project" || (name is "--scope" && (inline ?? (index + 1 < args.Count ? args[index + 1] : null)) is "project"))
             {
                 return Usage(spec, ProjectScopeGone);
@@ -549,7 +549,7 @@ internal static partial class CommandLine
     }
 
     /// <summary>What a command line that asks for a project's scope is told.</summary>
-    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 0.5.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the client's own command, which the README names.";
+    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 1.0.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the client's own command, which the README names.";
 
     private static Parsed Usage(VerbSpec? spec, string error) => new(Outcome.Usage, Verb: spec, Error: error);
 
