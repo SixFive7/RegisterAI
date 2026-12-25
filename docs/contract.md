@@ -449,6 +449,16 @@ hold the edit and the write.
   restart a session. It is `updated` also where a deny rule, or an ask rule that covers
   other servers as well, wins over the rule written: `toolApproval` is then `deny` or
   `ask`, and `claude-settings-not-set` says the rule was written and which rule wins.
+- **Kept by a session's own write, as far as it was measured.** Claude Code 2.1.289's
+  program text merges a change of a session into the settings it holds in memory, so a
+  session that writes its user settings before it has read the rule could write the file
+  without it, and the lock would not stop that. Measured on 2026-12-21 at 2.1.353 in a
+  scratch configuration folder, a session's own write of its user settings kept a rule
+  added or taken out from outside 5 ms to 5 s before it, in 12 runs of 12. Not measured: a
+  change that lands while the session holds its lock, a writer that does not take the
+  lock, the session's other ways of writing the file, and an interactive session.
+  RegisterAI does not read the file again later; a status shows whether the rule is
+  there.
 - **Taken out by unregister.** Unregister takes `mcp__<name>__*` out, also when it found
   no entry to remove, so that no later server of that name is approved in advance. The rule
   stays while Claude Code's user file still holds an entry the rule covers, at user scope or
