@@ -1148,7 +1148,7 @@ internal static partial class Engine
                 ? [new("codex-restart-for-path", $"'{command}' is found on PATH at '{entry.ResolvesTo}'. A Codex started before that folder was on PATH does not find it until Codex is restarted.", null)]
                 : [];
 
-        /// <summary>Removes every value given with --env from a client's words, also where a message quotes it escaped. Values shorter than three characters are left, because they would match too much.</summary>
+        /// <summary>Removes every value given with --env from a client's words, also where a message quotes it escaped, and what the message repeats of a file it cannot read. Values shorter than three characters are left, because they would match too much.</summary>
         private string Redact(string text) =>
             Redaction.Apply(text, request.Environment.Select(pair => pair.Value));
 

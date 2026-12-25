@@ -105,7 +105,7 @@ internal static partial class Engine
                 if (unlike is not null || asBefore)
                 {
                     var reads = unlike is null
-                        ? "The entry reads back the same either way, because Codex does not print a variable's value"
+                        ? "The entry reads back the same either way, because RegisterAI compares a variable by its name alone"
                         : reading.Unreadable is not null
                             ? "The entry could not be read back"
                             : reading.Entry is null

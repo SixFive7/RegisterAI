@@ -158,7 +158,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
         await Assert.That(result.Error).IsEqualTo(
-            "Codex's app-server stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry reads back the same either way, because Codex does not print a variable's value, so RegisterAI did not remove it and add it again. Run it again.");
+            "Codex's app-server stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry reads back the same either way, because RegisterAI compares a variable by its name alone, so RegisterAI did not remove it and add it again. Run it again.");
         await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 

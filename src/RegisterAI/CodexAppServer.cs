@@ -438,14 +438,14 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         }
     }
 
-    /// <summary>An error's message on one line.</summary>
+    /// <summary>An error's message on one line, without what it repeats of a file, which has to go while the lines are still apart.</summary>
     private static string Refusal(JsonElement error)
     {
         var message = error.ValueKind is JsonValueKind.Object && error.TryGetProperty("message", out var text) && text.ValueKind is JsonValueKind.String
             ? text.GetString() ?? string.Empty
             : error.GetRawText();
 
-        return string.Join(' ', message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return string.Join(' ', Redaction.WithoutFileText(message).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     /// <summary>A message cut to a length a sentence can carry.</summary>

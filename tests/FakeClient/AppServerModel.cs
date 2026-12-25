@@ -36,7 +36,8 @@ namespace RegisterAI.FakeClient;
 /// read its input, so the end of it does not end the process; <c>crash</c> answers
 /// <c>initialize</c> and a read, and exits 101 at the first write; <c>crash-quote-config</c> does
 /// the same with the error a TOML parse error prints, quoting the last line of its config.toml, which
-/// for an entry with variables holds one of their values; <c>noisy</c> prints a line that is not JSON before each answer, the
+/// for an entry with variables holds one of their values; <c>refuse-quote-config</c> refuses every
+/// read and write with that same error; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
 /// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
@@ -294,14 +295,16 @@ internal sealed class AppServerModel
         // quoted the way a TOML parse error quotes the line it stopped at.
         if (_mode is "crash-quote-config" && method is not "config/read")
         {
-            var file = Path.Combine(Home, ClientModel.CodexStateFile);
-            var lines = File.Exists(file) ? File.ReadAllLines(file).Where(line => line.Length > 0).ToArray() : [];
-
             Ended = true;
             ExitCode = 101;
-            _ = _error.Append($"TOML parse error at line {lines.Length}, column 1\n  |\n{lines.Length} | {lines.LastOrDefault()}\n  | ^\n");
+            _ = _error.Append(LastLineQuoted());
 
             return [];
+        }
+
+        if (_mode is "refuse-quote-config")
+        {
+            return [Refusal(id, LastLineQuoted(), "configValidationError")];
         }
 
         var parameters = message["params"] as JsonObject ?? [];
@@ -314,6 +317,15 @@ internal sealed class AppServerModel
 
         // A batch it wrote and then crashed on has no answer.
         return answered is null ? [] : [answered];
+    }
+
+    /// <summary>A TOML parse error that quotes the last line of config.toml.</summary>
+    private string LastLineQuoted()
+    {
+        var file = Path.Combine(Home, ClientModel.CodexStateFile);
+        var lines = File.Exists(file) ? File.ReadAllLines(file).Where(line => line.Length > 0).ToArray() : [];
+
+        return $"TOML parse error at line {lines.Length}, column 1\n  |\n{lines.Length} | {lines.LastOrDefault()}\n  | ^\n";
     }
 
     /// <summary>Its input has ended: it exits.</summary>

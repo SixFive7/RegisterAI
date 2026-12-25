@@ -71,4 +71,90 @@ internal sealed class CodexOutputTests
         await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
         await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
     }
+
+    /// <summary>
+    /// A rewrite that gives a variable a new value does not repeat the old one, which this
+    /// run was not given, when the app-server stops with an error that quotes its line or
+    /// refuses the write with one.
+    /// </summary>
+    /// <param name="mode">What the app-server does.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("crash-quote-config")]
+    [Arguments("refuse-quote-config")]
+    public async Task ARewriteThatChangesAVariableDoesNotRepeatItsOldValue(string mode)
+    {
+        using var bench = Bench.Create("codexoldvalue");
+        string[] register(string value) => ["register", "--name", "demo", "--client", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--replace", "--", bench.Server];
+
+        _ = await bench.RunAsync(register("old-value-Wq7"));
+        bench.Variables[AppServerModel.ModeVariable] = mode;
+
+        var result = (await bench.RunAsync(register("new-value-Zx9"))).Results[0];
+        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
+
+        await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
+        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true || text?.Contains("Zx9", StringComparison.Ordinal) is true)).IsEmpty();
+    }
+
+    /// <summary>
+    /// When Codex cannot read config.toml at all, RegisterAI knows no value in it, so the
+    /// lines the error quotes are left out for every verb, whoever's server they are of.
+    /// Where the error was and what was wrong stay.
+    /// </summary>
+    /// <param name="verb">The verb.</param>
+    /// <param name="end">How the message ends its lines.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("status", "\n")]
+    [Arguments("unregister", "\n")]
+    [Arguments("register", "\n")]
+    [Arguments("status", "\r\n")]
+    public async Task ALineOfAConfigurationCodexCannotReadIsNotRepeated(string verb, string end)
+    {
+        using var bench = Bench.Create("codexbroken");
+        string[] lines = ["Error: TOML parse error at line 11, column 9", "   |", "10 | [mcp_servers.other.env]", "11 | OTHER_TOKEN = \"Wq7 | Zx9", "   |               ^", "invalid basic string"];
+
+        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, "list", ..]
+            ? new RunOutcome(1, string.Join(end, lines), false, null) { Printed = string.Empty }
+            : null;
+
+        string[] command = verb is "register" ? ["--", bench.Server] : [];
+        var result = (await bench.RunAsync([verb, "--name", "demo", "--client", "codex", "--owned-root", bench.Root, .. command])).Results[0];
+        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
+
+        await Assert.That(result.Error!).Contains("TOML parse error at line 11, column 9");
+        await Assert.That(result.Error!).Contains("11 | <redacted>");
+        await Assert.That(result.Error!).Contains("invalid basic string");
+        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true || text?.Contains("Zx9", StringComparison.Ordinal) is true)).IsEmpty();
+    }
+
+    /// <summary>
+    /// The other shape of Codex's error, for a value of a wrong kind, names the value in the
+    /// sentence. It is left out there as well, and its kind and its key stay. A message
+    /// without a value in it is not touched.
+    /// </summary>
+    /// <param name="message">What Codex printed.</param>
+    /// <param name="shown">What RegisterAI repeats of it.</param>
+    /// <returns>The test.</returns>
+    /// <remarks>The first three as codex-cli 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed them, measured 2026-12-25; the third is its app-server's warning, a line of JSON.</remarks>
+    [Test]
+    [Arguments("invalid type: string \"TOKEN=Wq7\", expected a map\n    in `mcp_servers.other.env`", "invalid type: string <redacted>, expected a map\n    in `mcp_servers.other.env`")]
+    [Arguments("invalid type: integer `987654321`, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: integer <redacted>, expected a string\n    in `mcp_servers.other.env.TOKEN`")]
+    [Arguments("{\"details\":\"3:7: invalid type: string \\\"TOKEN=Wq7\\\", expected a map\"}", "{\"details\":\"3:7: invalid type: string <redacted>, expected a map\"}")]
+    [Arguments("invalid value: string \"a\\\"Wq7, expected b\", expected a path", "invalid value: string <redacted>, expected a path")]
+    [Arguments("invalid type: floating point `1.5`", "invalid type: floating point <redacted>")]
+    [Arguments("invalid type: map, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: map, expected a string\n    in `mcp_servers.other.env.TOKEN`")]
+    public async Task AValueOfAWrongKindIsNotRepeated(string message, string shown)
+    {
+        using var bench = Bench.Create("codexwrongkind");
+
+        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, "list", ..]
+            ? new RunOutcome(1, message, false, null) { Printed = string.Empty }
+            : null;
+
+        var result = (await bench.RunAsync(["status", "--name", "demo", "--client", "codex", "--owned-root", bench.Root])).Results[0];
+
+        await Assert.That(result.Error!).Contains("saying: " + shown + ", so what Codex has registered is not known.");
+    }
 }

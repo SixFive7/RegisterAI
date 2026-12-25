@@ -69,6 +69,15 @@ These are not held by a test:
   start, for its curated plugin sync, and that git was still running 45 s after the
   app-server exited, holding the app-server's output open. With the override, 4 of 4
   starts started no process.
+- Measured 2026-12-25 at codex-cli 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 in scratch
+  homes, with a `config.toml` damaged in 11 ways: `mcp list --json` and `mcp get` exit 1
+  and say why on standard error. A file that is not TOML is reported with the line it
+  stopped at, `4 | TOKEN = "..."`, and a value of a wrong kind is named in the sentence,
+  as in ``invalid type: integer `4`, expected a string``, so either shows what a variable
+  holds. RegisterAI takes both out of what it repeats. A word that is not one of a
+  setting's own is named as well, as in ``unknown variant `x` ``, and stays. The app-server
+  starts all the same, with a warning and its defaults, and never quotes the line.
+  `CodexOutputTests` holds what RegisterAI repeats of each shape.
 - Measured 2026-12-21 at codex-cli 0.178.0-alpha.5, through `codex app-server` and its
   `mcpServer/tool/call` in a scratch home, with a server that answers late:
   - With neither timeout set, a call answered after 330 s was given up at 300.0 s. A

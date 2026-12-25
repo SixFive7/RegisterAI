@@ -268,14 +268,18 @@ lines in this file.
   matched before a final line feed. Such a name now exits with code 2 and the check's
   usual error, and nothing runs. Before, `unregister --name` with such a name ran with it.
 
-- 🐛 **What Codex printed when a call failed no longer shows a value given with `--env`.**
+- 🔒 **What Codex printed when a call failed no longer shows the value of a variable.**
   When `codex mcp list`, `codex mcp get` or the conversation that writes an entry's
   settings failed, RegisterAI quoted what Codex printed as it was: in the run's error, in
   the entry's `codex.error` and in the advice `codex-settings-not-set`. An error that
   quoted a line of `config.toml`, as a TOML parse error does, then showed the value of a
-  variable the entry was given. That output is redacted now, before it is cut to 300
-  characters, so a cut leaves no part of a value. A value this run was not given, such
-  as one of another server, is not known to RegisterAI and is not taken out.
+  variable the entry was given, its old value when the run gave it a new one, or the value
+  of another server's variable. Each value given with `--env` is taken out now, and so is
+  what Codex repeats of a file it cannot read, whoever's it is: the text of the line it
+  stopped at, and a value of a wrong kind, as in ``invalid type: integer `4` ``. The number
+  of the line, the kind and the key stay. Both happen before the output is cut to 300
+  characters, so a cut leaves no part of a value. Held against what codex-cli
+  0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed on 2026-12-25 for 11 kinds of damage.
 
 ## [0.4.0] - 2026-12-21
 

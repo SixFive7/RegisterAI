@@ -340,7 +340,9 @@ JSON document to stdout: UTF-8 without a byte order mark, LF line ends, and
 Diagnostics go to stderr. Values given with `--env` are kept out: the document names each
 variable without its value, the commands it lists show `<redacted>` in the value's
 place, and in what a client printed, every value of three characters or more is replaced
-with `<redacted>`.
+with `<redacted>`. So is what Codex repeats of a `config.toml` it cannot read, the text of
+the line it stopped at or a value of a wrong kind, because that can be a value RegisterAI
+was not given.
 
 This is `status` for one client, with an entry that is yours:
 
