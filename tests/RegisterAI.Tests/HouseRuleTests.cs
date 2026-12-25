@@ -18,7 +18,7 @@ internal sealed partial class HouseRuleTests
     private const string LicenseLine = "SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr";
 
     /// <summary>The one file in the product that starts a process.</summary>
-    private const string OnePlace = "src/RegisterAI/ClientProcess.cs";
+    private const string OnePlace = "src/RegisterAI/HarnessProcess.cs";
 
     /// <summary>Extensions that carry the header.</summary>
     private static readonly string[] HeaderedExtensions = [".cs", ".ps1", ".csproj", ".props", ".targets", ".slnx"];
@@ -73,8 +73,8 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>
-    /// No test in the tree carries a skip attribute, and only the real-client harness
-    /// skips at run time, for a client this machine does not have.
+    /// No test in the tree carries a skip attribute, and only the real-harness harness
+    /// skips at run time, for a harness this machine does not have.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -83,7 +83,7 @@ internal sealed partial class HouseRuleTests
         // Composed so that this file does not match its own scan.
         var attribute = "[" + "Skip";
         var call = "Skip" + ".";
-        const string Allowed = "tests/RegisterAI.Tests/Support/RealClients.cs";
+        const string Allowed = "tests/RegisterAI.Tests/Support/RealHarnesses.cs";
         var offenders = new List<string>();
 
         foreach (var file in (await RepositoryTree.FilesAsync()).Where(file => file.EndsWith(".cs", StringComparison.Ordinal)))
@@ -136,8 +136,8 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>
     /// Every process the tree starts is started without a console window and reads the
-    /// child's output as UTF-8, and the product starts its clients in one place,
-    /// <c>ClientProcess</c>, which reads bytes and decodes them itself.
+    /// child's output as UTF-8, and the product starts its harnesses in one place,
+    /// <c>HarnessProcess</c>, which reads bytes and decodes them itself.
     /// </summary>
     /// <remarks>
     /// Redirecting the streams does not suppress the window: from a parent with no
@@ -340,7 +340,7 @@ internal sealed partial class HouseRuleTests
     /// </summary>
     private static List<(int Line, string? Offence)> LaunchOffences(string file, string[] lines)
     {
-        const string Elsewhere = "starts a process in the product, which starts its clients in " + OnePlace + " and nowhere else";
+        const string Elsewhere = "starts a process in the product, which starts its harnesses in " + OnePlace + " and nowhere else";
         var sites = new List<(int, string?)>();
         var product = file.StartsWith("src/", StringComparison.Ordinal);
 

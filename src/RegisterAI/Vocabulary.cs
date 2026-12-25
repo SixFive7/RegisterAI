@@ -3,7 +3,7 @@
 
 namespace RegisterAI;
 
-/// <summary>What a client has under a server's name, as this tool judges it.</summary>
+/// <summary>What a harness has under a server's name, as this tool judges it.</summary>
 internal enum State
 {
     /// <summary>No entry of that name.</summary>
@@ -21,11 +21,11 @@ internal enum State
     /// <summary>The configuration could not be read.</summary>
     Unreadable,
 
-    /// <summary>The client that answers the question was not found.</summary>
+    /// <summary>The harness that answers the question was not found.</summary>
     Unknown,
 }
 
-/// <summary>What one verb did to one client's entry.</summary>
+/// <summary>What one verb did to one harness's entry.</summary>
 internal enum Change
 {
     /// <summary>Nothing needed doing.</summary>
@@ -49,10 +49,10 @@ internal enum Change
     /// <summary>The configuration could not be read, so nothing was run.</summary>
     RefusedUnreadable,
 
-    /// <summary>The client was not found, so nothing could be run.</summary>
-    ClientNotFound,
+    /// <summary>The harness was not found, so nothing could be run.</summary>
+    HarnessNotFound,
 
-    /// <summary>A client command failed or timed out, or the result could not be confirmed.</summary>
+    /// <summary>A harness command failed or timed out, or the result could not be confirmed.</summary>
     Failed,
 }
 
@@ -79,7 +79,7 @@ internal static class Vocabulary
         (State.OursStale, "ours-stale", "The caller's own entry, naming a missing file or something other than <command>."),
         (State.Foreign, "foreign", "An entry the caller did not write."),
         (State.Unreadable, "unreadable", "The configuration could not be read. Nothing is assumed."),
-        (State.Unknown, "unknown", "The client that answers this question was not found."),
+        (State.Unknown, "unknown", "The harness that answers this question was not found."),
     ];
 
     /// <summary>Each action's word and meaning.</summary>
@@ -92,35 +92,35 @@ internal static class Vocabulary
         (Change.Removed, "removed", "The entry was removed."),
         (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
         (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was run."),
-        (Change.ClientNotFound, "client-not-found", "The client's executable was not found. Nothing was run."),
-        (Change.Failed, "failed", "A client command failed or timed out, or a change could not be made or confirmed."),
+        (Change.HarnessNotFound, "harness-not-found", "The harness's executable was not found. Nothing was run."),
+        (Change.Failed, "failed", "A harness command failed or timed out, or a change could not be made or confirmed."),
     ];
 
     /// <summary>Each advice code and the condition it reports.</summary>
     public static IReadOnlyList<(string Code, string Meaning)> Advice { get; } =
     [
         ("approval-overridden", "A rule outside the user's settings wins over Claude Code's approval of the server's tools: an organisation's, which holds in every project, or one of a project, which holds there. RegisterAI leaves it."),
-        ("claude-restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
-        ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is as asked, and the exit code is 6 unless such a rule is why."),
-        ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
-        ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
-        ("entry-disabled", "The caller's own entry is switched off in the client, so the client does not start the server. RegisterAI leaves it off."),
-        ("codex-settings-not-set", "A Codex setting that was asked for or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered, and the exit code is 6 unless a layer above the user's configuration is why."),
+        ("restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
+        ("settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is as asked, and the exit code is 6 unless such a rule is why."),
+        ("restart-session", "Codex does not pick up a change in a thread that is already open."),
+        ("restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
+        ("entry-disabled", "The caller's own entry is switched off in the harness, so the harness does not start the server. RegisterAI leaves it off."),
+        ("settings-not-set", "A Codex setting that was asked for or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered, and the exit code is 6 unless a layer above the user's configuration is why."),
     ];
 
     /// <summary>Each exit code, its short name and its meaning.</summary>
     public static IReadOnlyList<(int Code, string Name, string Meaning)> ExitCodes { get; } =
     [
         (0, "done", "Done, or nothing needed doing."),
-        (1, "failed", "A client command failed or timed out, a change is not confirmed, or the output was not written."),
+        (1, "failed", "A harness command failed or timed out, a change is not confirmed, or output was not written."),
         (2, "usage", "The command line was not understood. Nothing was run."),
         (3, "foreign", "Refused: the entry belongs to someone else."),
-        (4, "unreadable", "Refused: a client's configuration could not be read."),
-        (5, "client-not-found", "The client was not found. With --client all, only when none was found."),
+        (4, "unreadable", "Refused: a harness's configuration could not be read."),
+        (5, "harness-not-found", "The harness was not found. With --harness all, only when none was found."),
         (6, "settings-not-set", "The entry is as asked, but a setting that goes with it is not."),
     ];
 
-    /// <summary>With several clients, the exit code is the first of these that applies.</summary>
+    /// <summary>With several harnesses, the exit code is the first of these that applies.</summary>
     public static IReadOnlyList<int> ExitCodeOrder { get; } = [1, 4, 3, 5, 6, 0];
 
     /// <summary>A state's published word.</summary>

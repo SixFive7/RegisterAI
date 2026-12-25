@@ -8,13 +8,13 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// How RegisterAI starts a client and what becomes of it: the job it is in, what reaches
+/// How RegisterAI starts a harness and what becomes of it: the job it is in, what reaches
 /// it and what does not, and who lives on when RegisterAI ends. The published executable
 /// does the starting, so what is measured is what a caller gets.
 /// </summary>
@@ -22,7 +22,7 @@ namespace RegisterAI.Tests;
 /// No test here says that anything was fast. A wait ends with <see cref="Tool.Budget"/>,
 /// and a process that has to outlive something runs for minutes past it.
 /// </remarks>
-internal sealed class ClientStartTests
+internal sealed class HarnessStartTests
 {
     /// <summary>Kill on job close, and a breakaway for who asks for one, and nothing else.</summary>
     private const uint JobLimits = 0x2000 | 0x800;
@@ -44,42 +44,42 @@ internal sealed class ClientStartTests
     ];
 
     /// <summary>
-    /// Every client RegisterAI starts, for a read, a write and the conversation with
+    /// Every harness RegisterAI starts, for a read, a write and the conversation with
     /// app-server alike, is in RegisterAI's job from its own first look, and has a console of
     /// its own, which has no window.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task EveryClientStartsInTheJobAndWithoutAWindow()
+    public async Task EveryHarnessStartsInTheJobAndWithoutAWindow()
     {
         using var scratch = Scratch.Create("start-job");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
 
         sandbox[FirstLook.Variable] = look;
 
-        // The control: a client started by the suite is in no such job.
+        // The control: a harness started by the suite is in no such job.
         _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
 
         await Assert.That((await Look.ReadAsync(look)).Single().JobLimits).IsNotEqualTo(JobLimits);
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--codex-tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
-        var clients = (await Look.ReadAsync(look)).Skip(1).ToList();
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var harnesses = (await Look.ReadAsync(look)).Skip(1).ToList();
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
-        await Assert.That(string.Join(" | ", clients.Select(client => string.Join(' ', client.Arguments.Where(argument => argument is "add" or "list" or "get" or "app-server")))))
+        await Assert.That(string.Join(" | ", harnesses.Select(harness => string.Join(' ', harness.Arguments.Where(argument => argument is "add" or "list" or "get" or "app-server")))))
             .IsEqualTo("add | list | add | list | get | app-server | get");
 
-        foreach (var client in clients)
+        foreach (var harness in harnesses)
         {
-            await Assert.That(client.JobLimits).IsEqualTo(JobLimits);
-            await Assert.That(client.OnConsole).IsEqualTo(1u);
+            await Assert.That(harness.JobLimits).IsEqualTo(JobLimits);
+            await Assert.That(harness.OnConsole).IsEqualTo(1u);
         }
     }
 
     /// <summary>
-    /// RegisterAI ended from outside while a client runs takes along that client and what
+    /// RegisterAI ended from outside while a harness runs takes along that harness and what
     /// it started: for a command that hangs, and for an app-server that does not even read
     /// its input, so that the end of its input is not what ends it.
     /// </summary>
@@ -88,10 +88,10 @@ internal sealed class ClientStartTests
     [Test]
     [Arguments("list")]
     [Arguments("app-server")]
-    public async Task AClientAndWhatItStartedEndWithARegisterAIThatIsEnded(string call)
+    public async Task AHarnessAndWhatItStartedEndWithARegisterAIThatIsEnded(string call)
     {
         using var scratch = Scratch.Create("start-ended");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
         var left = scratch.In("left-behind.json");
@@ -101,29 +101,29 @@ internal sealed class ClientStartTests
 
         if (call is "list")
         {
-            sandbox[ClientModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["sleepMs"] = (int)StandIn.Hold.TotalMilliseconds });
+            sandbox[HarnessModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["sleepMs"] = (int)StandIn.Hold.TotalMilliseconds });
         }
         else
         {
             sandbox[AppServerModel.ModeVariable] = "stuck";
         }
 
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--codex-tool-timeout", "700", "--timeout", "3600", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", "--timeout", "3600", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
-        using var client = OtherProcess.Open((await Look.ReadAsync(look))[^1].Pid, fakes.Codex);
+        using var harness = OtherProcess.Open((await Look.ReadAsync(look))[^1].Pid, fakes.Codex);
 
         await Assert.That((await Look.ReadAsync(look))[^1].Arguments).Contains(call);
-        await Assert.That(client.Running).IsTrue();
+        await Assert.That(harness.Running).IsTrue();
         await Assert.That(standIn.Running).IsTrue();
 
         await tool.KillAsync();
 
-        await Assert.That(await client.EndedAsync()).IsTrue();
+        await Assert.That(await harness.EndedAsync()).IsTrue();
         await Assert.That(await standIn.EndedAsync()).IsTrue();
     }
 
     /// <summary>
-    /// RegisterAI that runs to its own end leaves alone what a client started, after a
+    /// RegisterAI that runs to its own end leaves alone what a harness started, after a
     /// command and after the conversation with app-server alike, and the run is the same
     /// as without it. RegisterAI's output ends with RegisterAI: what lives on was given none
     /// of its streams.
@@ -133,16 +133,16 @@ internal sealed class ClientStartTests
     [Test]
     [Arguments("list")]
     [Arguments("app-server")]
-    public async Task WhatAClientStartedLivesOnWhenRegisterAIIsDone(string call)
+    public async Task WhatAHarnessStartedLivesOnWhenRegisterAIIsDone(string call)
     {
         using var scratch = Scratch.Create("start-done");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var left = scratch.In("left-behind.json");
 
         sandbox[StandIn.Variable] = call + "|" + left;
 
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--codex-tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
         var run = await tool.EndAsync(Tool.Budget);
 
@@ -156,22 +156,22 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// A process that a client left behind with the client's own output in its hands holds
-    /// up neither the run nor the end of RegisterAI's output. What that client printed is
+    /// A process that a harness left behind with the harness's own output in its hands holds
+    /// up neither the run nor the end of RegisterAI's output. What that harness printed is
     /// not in the document; its exit code is, and the entry is read back.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AProcessThatHoldsAClientsOutputHoldsNothingUp()
+    public async Task AProcessThatHoldsAHarnessesOutputHoldsNothingUp()
     {
         using var scratch = Scratch.Create("start-holding");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var left = scratch.In("left-behind.json");
 
         sandbox[StandIn.Variable] = "add|" + left + "|holding";
 
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
         var run = await tool.EndAsync(Tool.Budget);
 
@@ -186,21 +186,21 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// Every argument reaches the client as it was given.
+    /// Every argument reaches the harness as it was given.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task EveryArgumentReachesTheClientUnchanged()
+    public async Task EveryArgumentReachesTheHarnessUnchanged()
     {
         using var scratch = Scratch.Create("start arguments");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
 
         sandbox[FirstLook.Variable] = look;
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]);
-        var add = (await Look.ReadAsync(look)).Single(client => client.Arguments is ["mcp", "add", ..]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]);
+        var add = (await Look.ReadAsync(look)).Single(harness => harness.Arguments is ["mcp", "add", ..]);
 
         using (var document = Tool.Document(run))
         {
@@ -212,17 +212,17 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// A batch file named with <c>--client-exe</c> is a usage error, and nothing is started:
+    /// A batch file named with <c>--harness-exe</c> is a usage error, and nothing is started:
     /// cmd.exe would change the arguments on the way. The extension counts in capitals as well, and with the dot after it
     /// that Windows drops from a name. The error names the file and says to name the
     /// program it runs.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task ABatchFileNamedWithClientExeIsAUsageErrorAndNothingIsStarted()
+    public async Task ABatchFileNamedWithHarnessExeIsAUsageErrorAndNothingIsStarted()
     {
         using var scratch = Scratch.Create("start-batch");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
         var folder = Path.GetDirectoryName(fakes.Codex)!;
@@ -231,7 +231,7 @@ internal sealed class ClientStartTests
 
         sandbox[FirstLook.Variable] = look;
 
-        foreach (var (client, file, named) in new[]
+        foreach (var (harness, file, named) in new[]
         {
             ("codex", "codex.cmd", "codex.cmd"),
             ("codex", "codex.bat", "codex.bat"),
@@ -242,17 +242,17 @@ internal sealed class ClientStartTests
         {
             var given = Path.Combine(folder, named);
 
-            await File.WriteAllTextAsync(Path.Combine(folder, file), $"@\"%~dp0{(client is "codex" ? "codex" : "claude")}.exe\" %*\r\n");
+            await File.WriteAllTextAsync(Path.Combine(folder, file), $"@\"%~dp0{(harness is "codex" ? "codex" : "claude")}.exe\" %*\r\n");
 
             foreach (var verb in verbs)
             {
-                var run = await Tool.RunAsync(sandbox, [verb[0], "--name", "demo", "--client", client, "--scope", "user", "--client-exe", client + "=" + given, .. verb[1..]]);
+                var run = await Tool.RunAsync(sandbox, [verb[0], "--name", "demo", "--harness", harness, "--scope", "user", "--harness-exe", harness + "=" + given, .. verb[1..]]);
 
                 using var document = Tool.Document(run);
 
                 await Assert.That(run.ExitCode).IsEqualTo(2);
                 await Assert.That(document.RootElement.GetProperty("error").GetString())
-                    .IsEqualTo($"--client-exe {client}= '{given}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
+                    .IsEqualTo($"--harness-exe {harness}= '{given}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
                 await Assert.That(document.RootElement.GetProperty("results").GetArrayLength()).IsEqualTo(0);
             }
         }
@@ -261,15 +261,15 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// The client's environment is RegisterAI's own, with nothing changed, and every call,
+    /// The harness's environment is RegisterAI's own, with nothing changed, and every call,
     /// the app-server's included, runs in the profile folder.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheClientGetsRegisterAIsEnvironmentUnchanged()
+    public async Task TheHarnessGetsRegisterAIsEnvironmentUnchanged()
     {
         using var scratch = Scratch.Create("start-environment");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var look = scratch.In("look.jsonl");
 
@@ -279,7 +279,7 @@ internal sealed class ClientStartTests
         // What an ordinary start hands on.
         _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         var looks = await Look.ReadAsync(look);
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
@@ -295,20 +295,20 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// A client's standard input is at its end from the start: a client that reads it to
+    /// A harness's standard input is at its end from the start: a harness that reads it to
     /// the end before it answers gets nothing and goes on.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AClientThatReadsItsInputFindsTheEndOfIt()
+    public async Task AHarnessThatReadsItsInputFindsTheEndOfIt()
     {
         using var scratch = Scratch.Create("start-input");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
 
-        sandbox[ClientModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["stdout"] = "[]\n", ["readsInput"] = true });
+        sandbox[HarnessModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "list"), ["stdout"] = "[]\n", ["readsInput"] = true });
 
-        var run = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "codex", .. fakes.Arguments]);
+        var run = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--harness", "codex", .. fakes.Arguments]);
 
         using var document = Tool.Document(run);
 
@@ -317,23 +317,23 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// What a client prints arrives whole from both of its streams, as UTF-8, however much
-    /// it is, with the client's own exit code. Each stream here is many times what a pipe
-    /// holds, so a stream that was read only after the other would stop the client.
+    /// What a harness prints arrives whole from both of its streams, as UTF-8, however much
+    /// it is, with the harness's own exit code. Each stream here is many times what a pipe
+    /// holds, so a stream that was read only after the other would stop the harness.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task WhatAClientPrintsArrivesWholeFromBothStreams()
+    public async Task WhatAHarnessPrintsArrivesWholeFromBothStreams()
     {
         using var scratch = Scratch.Create("start-output");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var output = string.Concat(Enumerable.Repeat("D\u00EBmo \u65E5\u672C\u8A9E ", 20000)) + "end of output";
         var error = string.Concat(Enumerable.Repeat("\u00E9rror \uD83D\uDE00 ", 20000)) + "end of error";
 
-        sandbox[ClientModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "add"), ["exitCode"] = 5, ["stdout"] = output, ["stderr"] = error });
+        sandbox[HarnessModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "add"), ["exitCode"] = 5, ["stdout"] = output, ["stderr"] = error });
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         using var document = Tool.Document(run);
         var result = document.RootElement.GetProperty("results")[0];
@@ -348,7 +348,7 @@ internal sealed class ClientStartTests
     /// where a failure of that command is reported, and RegisterAI goes on: the entries'
     /// read is unreadable and the run refused, a write failed, the settings' read leaves
     /// them not known, and the conversation stops at that line, so its settings are not
-    /// set. Each message names the client. What was printed is read to its end, more than
+    /// set. Each message names the harness. What was printed is read to its end, more than
     /// a pipe holds, with U+FFFD for what is not UTF-8.
     /// </summary>
     /// <returns>The test.</returns>
@@ -356,12 +356,12 @@ internal sealed class ClientStartTests
     public async Task OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt()
     {
         using var scratch = Scratch.Create("start-not-utf8");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var script = scratch.In("script.json");
         var many = string.Concat(Enumerable.Repeat("D\u00EBmo ", 30000));
         var file = scratch.In("demo-mcp.exe");
-        string[] codex = ["--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments];
+        string[] codex = ["--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments];
         string[] server = ["--", file];
 
         // The runs' results, after a script that answers one command in Latin-1.
@@ -379,7 +379,7 @@ internal sealed class ClientStartTests
         }
 
         await File.WriteAllTextAsync(file, "a server");
-        sandbox[ClientModel.ScriptVariable] = script;
+        sandbox[HarnessModel.ScriptVariable] = script;
 
         var (listed, list) = await run(["status", .. codex], "mcp", "list");
 
@@ -388,23 +388,23 @@ internal sealed class ClientStartTests
         await Assert.That(list.GetProperty("error").GetString()!).StartsWith("'codex mcp list --json' printed output that is not UTF-8, saying: D\uFFFDmo D\uFFFDmo");
         await Assert.That(list.GetProperty("error").GetString()!).EndsWith(", so what Codex has registered is not known.");
 
-        foreach (var (client, arguments) in new[] { ("codex.exe", codex), ("claude.exe", [.. codex.Select(part => part is "codex" ? "claude-code" : part)]) })
+        foreach (var (harness, arguments) in new[] { ("codex.exe", codex), ("claude.exe", [.. codex.Select(part => part is "codex" ? "claude-code" : part)]) })
         {
             var (wrote, add) = await run(["register", .. arguments, .. server], "mcp", "add");
 
             await Assert.That(wrote).IsEqualTo(1);
             await Assert.That(add.GetProperty("action").GetString()).IsEqualTo("failed");
-            await Assert.That(add.GetProperty("error").GetString()).IsEqualTo($"{client} printed output that is not UTF-8 while writing the entry. What it printed is in 'said'.");
+            await Assert.That(add.GetProperty("error").GetString()).IsEqualTo($"{harness} printed output that is not UTF-8 while writing the entry. What it printed is in 'said'.");
             await Assert.That(add.GetProperty("said").GetString() == many.Replace('\u00EB', '\uFFFD').Trim() + "\ncaf\uFFFD").IsTrue();
         }
 
-        sandbox.Remove(ClientModel.ScriptVariable);
+        sandbox.Remove(HarnessModel.ScriptVariable);
 
         var (registered, _) = await run(["register", .. codex, .. server], "none");
 
         await Assert.That(registered).IsEqualTo(0);
 
-        sandbox[ClientModel.ScriptVariable] = script;
+        sandbox[HarnessModel.ScriptVariable] = script;
 
         var (read, get) = await run(["status", .. codex, .. server], "-c", "mcp_servers.demo.enabled=true", "mcp", "get");
 
@@ -412,21 +412,21 @@ internal sealed class ClientStartTests
         await Assert.That(get.GetProperty("state").GetString()).IsEqualTo("ours");
         await Assert.That(ResultText.Codex(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: D\uFFFDmo");
 
-        sandbox.Remove(ClientModel.ScriptVariable);
+        sandbox.Remove(HarnessModel.ScriptVariable);
         sandbox[AppServerModel.ModeVariable] = "latin1";
 
-        var (talked, talk) = await run(["register", .. codex, "--codex-tool-timeout", "700", .. server], "none");
+        var (talked, talk) = await run(["register", .. codex, "--tool-timeout", "700", .. server], "none");
 
         await Assert.That(talked).IsEqualTo(6);
         await Assert.That(talk.GetProperty("action").GetString()).IsEqualTo("none");
         await Assert.That(ResultText.Ran(talk)).IsEqualTo("list get app-server get");
         await Assert.That(ResultText.Codex(talk.GetProperty("after"))).IsEqualTo("approve - -");
-        await Assert.That(ResultText.Advice(talk, "codex-settings-not-set")).IsEqualTo(
+        await Assert.That(ResultText.Advice(talk, "settings-not-set")).IsEqualTo(
             "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 700, reads not set: 'codex app-server' printed output that is not UTF-8.");
     }
 
     /// <summary>
-    /// A client's standard output is UTF-8 or it is not, whatever mark it starts with: a
+    /// A harness's standard output is UTF-8 or it is not, whatever mark it starts with: a
     /// UTF-8 mark at the very start is skipped, and a mark for UTF-16, at the start or in a
     /// later read, is two bytes that are not UTF-8, so the command failed. Its standard
     /// error decides nothing and is said as it is, a mark at its start skipped and U+FFFD for
@@ -437,7 +437,7 @@ internal sealed class ClientStartTests
     public async Task AMarkMakesNoOutputAnotherEncodingAndStandardErrorDecidesNothing()
     {
         using var scratch = Scratch.Create("start-marks");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
         var script = scratch.In("script.json");
         var seen = new List<string>();
@@ -445,7 +445,7 @@ internal sealed class ClientStartTests
 
         static string hex(string text, Encoding encoding) => Convert.ToHexString(encoding.GetBytes(text));
 
-        environment[ClientModel.ScriptVariable] = script;
+        environment[HarnessModel.ScriptVariable] = script;
 
         // The bytes each command writes to its two streams, in hex with a '|' where it
         // pauses, then whether it printed UTF-8, what it printed and what it said.
@@ -477,7 +477,7 @@ internal sealed class ClientStartTests
     /// A conversation's output ends at its first line that is not UTF-8, and not a line
     /// before it, also when that line came in the same read as the lines before it. A line
     /// is not UTF-8 when it holds U+FFFD for a byte that was not, a sequence its own line
-    /// feed cuts off among them; a U+FFFD the client wrote is a character like any other.
+    /// feed cuts off among them; a U+FFFD the harness wrote is a character like any other.
     /// Once the output has ended it stays ended. A UTF-8 mark at the very start is skipped,
     /// and a mark for UTF-16 is not UTF-8.
     /// </summary>
@@ -486,7 +486,7 @@ internal sealed class ClientStartTests
     public async Task AConversationEndsAtItsFirstLineThatIsNotUtf8AndNotBefore()
     {
         using var scratch = Scratch.Create("start-lines");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
         var script = scratch.In("script.json");
         var seen = new List<string>();
@@ -494,9 +494,9 @@ internal sealed class ClientStartTests
 
         static string hex(string text, Encoding encoding) => Convert.ToHexString(encoding.GetBytes(text));
 
-        environment[ClientModel.ScriptVariable] = script;
+        environment[HarnessModel.ScriptVariable] = script;
 
-        // The bytes each client writes in one go, then whether they were UTF-8 and the
+        // The bytes each harness writes in one go, then whether they were UTF-8 and the
         // lines the talk gets before the end.
         foreach (var (output, utf8, lines) in new (string, bool, string[])[]
         {
@@ -536,7 +536,7 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// What a client writes to its standard error fails none of its commands and answers
+    /// What a harness writes to its standard error fails none of its commands and answers
     /// none of RegisterAI's questions, and it is said as it is. A list that warns there, in
     /// UTF-8 or not, reads as the list it printed; a get that writes a line there that looks
     /// like one of its settings is read from its standard output; and an app-server that
@@ -544,15 +544,15 @@ internal sealed class ClientStartTests
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task WhatAClientWritesToItsStandardErrorFailsNothingAndAnswersNothing()
+    public async Task WhatAHarnessWritesToItsStandardErrorFailsNothingAndAnswersNothing()
     {
         using var scratch = Scratch.Create("start-stderr");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var script = scratch.In("script.json");
         var file = scratch.In("demo-mcp.exe");
         var warning = "WARN codex_core::config: unknown feature key in config: caf\u00E9\n";
-        string[] codex = ["--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments];
+        string[] codex = ["--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments];
 
         // The run's one result, after a script that answers one command with this output
         // and this error.
@@ -570,7 +570,7 @@ internal sealed class ClientStartTests
         }
 
         await File.WriteAllTextAsync(file, "a server");
-        sandbox[ClientModel.ScriptVariable] = script;
+        sandbox[HarnessModel.ScriptVariable] = script;
 
         // Each arm as one line, so that a failure shows all of them.
         var seen = new List<string>();
@@ -584,13 +584,13 @@ internal sealed class ClientStartTests
             meant.Add(Quoted([$"list, {(latin1 ? "Latin-1" : "UTF-8")}", "absent", string.Empty, "exit 0"]));
         }
 
-        sandbox.Remove(ClientModel.ScriptVariable);
+        sandbox.Remove(HarnessModel.ScriptVariable);
 
-        var (registered, _) = await run(["register", .. codex, "--codex-tool-timeout", "700", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
+        var (registered, _) = await run(["register", .. codex, "--tool-timeout", "700", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
 
         await Assert.That(registered).IsEqualTo(0);
 
-        sandbox[ClientModel.ScriptVariable] = script;
+        sandbox[HarnessModel.ScriptVariable] = script;
 
         var shown = $"demo\n  enabled: true\n  transport: stdio\n  command: {file}\n  args: -\n  cwd: -\n  env: -\n  tool_timeout_sec: 700\n  default_tools_approval_mode: approve\n  remove: codex mcp remove demo\n";
         var (read, get) = await run(["status", .. codex, "--", file], ["-c", "mcp_servers.demo.enabled=true", "mcp", "get"], shown, "WARN codex_core::config: an older value is ignored:\n  tool_timeout_sec: 5\n", latin1: false);
@@ -598,28 +598,28 @@ internal sealed class ClientStartTests
         seen.Add(Quoted(["get", ResultText.Codex(get), $"exit {read}"]));
         meant.Add(Quoted(["get", "approve - 700", "exit 0"]));
 
-        sandbox.Remove(ClientModel.ScriptVariable);
+        sandbox.Remove(HarnessModel.ScriptVariable);
         sandbox[AppServerModel.ModeVariable] = "warn-stuck";
 
-        var (talked, talk) = await run(["register", .. codex, "--codex-tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
+        var (talked, talk) = await run(["register", .. codex, "--tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
 
-        seen.Add(Quoted(["app-server", ResultText.Advice(talk, "codex-settings-not-set") ?? "no advice", $"exit {talked}"]));
+        seen.Add(Quoted(["app-server", ResultText.Advice(talk, "settings-not-set") ?? "no advice", $"exit {talked}"]));
         meant.Add(Quoted(["app-server", "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 6"]));
 
         await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
     }
 
     /// <summary>
-    /// A read in a conversation ends with its token while the client runs on and says
+    /// A read in a conversation ends with its token while the harness runs on and says
     /// nothing, and the conversation goes on from there: its input is ended, and the
-    /// client exits by itself.
+    /// harness exits by itself.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task AReadThatWaitsEndsWithItsToken()
     {
         using var scratch = Scratch.Create("start-token");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var environment = Tool.Sandbox(scratch).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
         var ended = false;
 
@@ -662,12 +662,12 @@ internal sealed class ClientStartTests
     public async Task AStartThatFailsSaysWhy()
     {
         using var scratch = Scratch.Create("start-fails");
-        var folder = Directory.CreateDirectory(scratch.In("clients")).FullName;
+        var folder = Directory.CreateDirectory(scratch.In("harnesses")).FullName;
 
         string file(string name)
         {
             var path = Path.Combine(folder, name);
-            File.Copy(FakeClients.Executable, path);
+            File.Copy(FakeHarnesses.Executable, path);
 
             return path;
         }
@@ -712,7 +712,7 @@ internal sealed class ClientStartTests
     public async Task AFileThatIsNotAWindowsProgramIsRefused()
     {
         using var scratch = Scratch.Create("start-not-a-program");
-        var folder = Directory.CreateDirectory(scratch.In("clients")).FullName;
+        var folder = Directory.CreateDirectory(scratch.In("harnesses")).FullName;
         var program = Path.Combine(folder, "program.exe");
         var batch = Encoding.ASCII.GetBytes("@echo off\r\nexit /b 7\r\n");
 
@@ -720,7 +720,7 @@ internal sealed class ClientStartTests
         // reading of the path.
         var kept = @"\\?\" + Path.Combine(folder, "kept.cmd") + ".";
 
-        File.Copy(FakeClients.Executable, program);
+        File.Copy(FakeHarnesses.Executable, program);
         await File.WriteAllBytesAsync(kept, batch);
 
         async Task<string> write(string name, byte[] bytes)
@@ -755,7 +755,7 @@ internal sealed class ClientStartTests
                 kept,
             })
             {
-                await Assert.That(ClientProcess.Refusal(file)).IsEqualTo($"'{file}' is not a Windows program.");
+                await Assert.That(HarnessProcess.Refusal(file)).IsEqualTo($"'{file}' is not a Windows program.");
             }
 
             foreach (var file in new[] { await write("codex.cmd", batch), await write("CODEX2.BAT", batch), await write("codex3.cmd", batch) + "." })
@@ -763,11 +763,11 @@ internal sealed class ClientStartTests
                 var said = $"'{file}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way.";
                 var ran = await new ProcessRunner().RunAsync(file, [], folder, new Dictionary<string, string>(), Tool.Budget);
 
-                await Assert.That(ClientProcess.Refusal(file)).IsEqualTo(said);
+                await Assert.That(HarnessProcess.Refusal(file)).IsEqualTo(said);
                 await Assert.That(ran).IsEqualTo(RunOutcome.NotStarted(said));
             }
 
-            await Assert.That(ClientProcess.Refusal(program)).IsNull();
+            await Assert.That(HarnessProcess.Refusal(program)).IsNull();
         }
         finally
         {
@@ -776,20 +776,20 @@ internal sealed class ClientStartTests
     }
 
     /// <summary>
-    /// A client named with <c>--client-exe</c> that this account may not run is reported as
+    /// A harness named with <c>--harness-exe</c> that this account may not run is reported as
     /// that, in Windows' own words.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AClientThisAccountMayNotRunIsReportedAsThat()
+    public async Task AHarnessThisAccountMayNotRunIsReportedAsThat()
     {
         using var scratch = Scratch.Create("start-denied");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
 
         _ = Deny(fakes.Codex, FileSystemRights.ExecuteFile);
 
-        var run = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "codex", .. fakes.Arguments]);
+        var run = await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--harness", "codex", .. fakes.Arguments]);
 
         using var document = Tool.Document(run);
         var result = document.RootElement.GetProperty("results")[0];
@@ -811,7 +811,7 @@ internal sealed class ClientStartTests
         return file;
     }
 
-    /// <summary>Writes the fake client's script with one rule.</summary>
+    /// <summary>Writes the fake harness's script with one rule.</summary>
     private static async Task<string> ScriptAsync(Scratch scratch, JsonObject rule)
     {
         var script = scratch.In("script.json");

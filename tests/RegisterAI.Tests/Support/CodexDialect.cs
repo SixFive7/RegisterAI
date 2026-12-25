@@ -7,7 +7,7 @@ namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// What a Codex answers to the commands register uses for an entry's settings, as one
-/// line, so that the fake and the real client can be held to the same line.
+/// line, so that the fake and the real harness can be held to the same line.
 /// </summary>
 internal static class CodexDialect
 {
@@ -27,7 +27,7 @@ internal static class CodexDialect
     /// folder in the home, reads the settings with <c>codex mcp get</c>, and adds the entry
     /// again.
     /// </summary>
-    /// <param name="codex">The client.</param>
+    /// <param name="codex">The harness.</param>
     /// <param name="scratch">A scratch folder of its own, which becomes its home.</param>
     /// <returns>The line.</returns>
     public static async Task<string> SettingsHeardAsync(string codex, Scratch scratch)

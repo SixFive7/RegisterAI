@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace RegisterAI;
 
-/// <summary>Takes the values given with --env, and what a client repeats of a file it cannot read, out of a client's words.</summary>
+/// <summary>Takes the values given with --env, and what a harness repeats of a file it cannot read, out of a harness's words.</summary>
 internal static partial class Redaction
 {
     /// <summary>What a value is replaced with.</summary>

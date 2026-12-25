@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// What is started when little of the run's <c>--timeout</c> is left: a client command
+/// What is started when little of the run's <c>--timeout</c> is left: a harness command
 /// that writes only with the time it needs, one that reads while anything is left. The
-/// clock stands still until a call to the client model lets time pass, so both sides of a
+/// clock stands still until a call to the harness model lets time pass, so both sides of a
 /// limit are met exactly.
 /// </summary>
 internal sealed class TimeLeftTests
@@ -48,7 +48,7 @@ internal sealed class TimeLeftTests
         {
             var clock = new StoppedClock();
             using var bench = Bench.Create("timeleft");
-            string[] place = ["--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--timeout", timeout];
+            string[] place = ["--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--timeout", timeout];
 
             if (write is not "add")
             {
@@ -62,11 +62,11 @@ internal sealed class TimeLeftTests
             {
                 "remove" => ["unregister", .. place],
                 "rewrite" => ["register", .. place, "--replace", "--", bench.Server],
-                "take-over" => ["register", .. place, "--take-over", "--codex-tool-timeout", "700", "--", bench.Server],
+                "take-over" => ["register", .. place, "--take-over", "--tool-timeout", "700", "--", bench.Server],
                 _ => ["register", .. place, "--", bench.Server],
             });
 
-            return (result, string.Join(' ', bench.Runner.Verbs), string.Join(' ', ClientModel.LoadServers(bench.CodexHome).Select(server => server.Key)));
+            return (result, string.Join(' ', bench.Runner.Verbs), string.Join(' ', HarnessModel.LoadServers(bench.CodexHome).Select(server => server.Key)));
         }
 
         var (enough, ran, written) = await run(needed);
@@ -117,7 +117,7 @@ internal sealed class TimeLeftTests
     [Test]
     public async Task TheSettingsAreWrittenOnlyWithTheTimeThatNeeds()
     {
-        static async Task<(ClientResult Result, string Verbs)> run(double left)
+        static async Task<(HarnessResult Result, string Verbs)> run(double left)
         {
             var clock = new StoppedClock();
             using var bench = Bench.Create("timesettings");
@@ -126,7 +126,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "list", 30 - left);
 
-            var result = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--codex-tool-timeout", "700", "--", bench.Server);
+            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--tool-timeout", "700", "--", bench.Server);
 
             return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
         }
@@ -144,7 +144,7 @@ internal sealed class TimeLeftTests
         await Assert.That(silent).IsEqualTo("list get get");
         await Assert.That(talk.ExitCode).IsNull();
         await Assert.That(talk.TimedOut).IsFalse();
-        await Assert.That(late.Advice.Single().Code).IsEqualTo("codex-settings-not-set");
+        await Assert.That(late.Advice.Single().Code).IsEqualTo("settings-not-set");
         await Assert.That(late.Advice.Single().Text).Contains(
             "tool_timeout_sec asked 700, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
     }
@@ -167,7 +167,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "add", 30 - left);
 
-            var result = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
 
             return (result, string.Join(' ', bench.Runner.Verbs));
         }
@@ -183,11 +183,11 @@ internal sealed class TimeLeftTests
 
         await Assert.That(late.ExitCode).IsEqualTo(6);
         await Assert.That(added.Action).IsEqualTo(Change.Added);
-        await Assert.That(added.Error).IsEqualTo(added.Advice.Single(advice => advice.Code is "codex-settings-not-set").Text);
+        await Assert.That(added.Error).IsEqualTo(added.Advice.Single(advice => advice.Code is "settings-not-set").Text);
         await Assert.That(silent).IsEqualTo("list add list get get");
         await Assert.That(added.Ran.Single(ran => ran.Argv[^1] is "app-server").ExitCode).IsNull();
         await Assert.That(added.After.ToolApproval).IsEqualTo("none");
-        await Assert.That(added.Advice.Single(advice => advice.Code is "codex-settings-not-set").Text).Contains(
+        await Assert.That(added.Advice.Single(advice => advice.Code is "settings-not-set").Text).Contains(
             "default_tools_approval_mode by default approve, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
     }
 
@@ -200,7 +200,7 @@ internal sealed class TimeLeftTests
     [Test]
     public async Task AnEntryAlreadyRemovedIsWrittenAgainWithWhateverIsLeft()
     {
-        static async Task<(ClientResult Result, string Verbs)> run(double left)
+        static async Task<(HarnessResult Result, string Verbs)> run(double left)
         {
             var clock = new StoppedClock();
             using var bench = Bench.Create("timerewrite");
@@ -209,7 +209,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "remove", 30 - left);
 
-            var result = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server);
+            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server);
 
             return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
         }
@@ -246,7 +246,7 @@ internal sealed class TimeLeftTests
         bench.Clock = clock;
         Spend(bench, clock, "remove", 30);
 
-        var run = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--take-over", "--", bench.Server);
+        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--take-over", "--", bench.Server);
         var nothing = run.Results[0];
 
         await Assert.That(string.Join(' ', bench.Runner.Verbs)).IsEqualTo("list remove");
@@ -260,7 +260,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
         await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started: the run's --timeout of 30 s was spent before it started");
         await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one reads back; the line in 'manual' adds it.");
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
+        await Assert.That(HarnessModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 
     /// <summary>A read is started while anything is left, and not when nothing is, as before.</summary>
@@ -268,7 +268,7 @@ internal sealed class TimeLeftTests
     [Test]
     public async Task AReadIsStartedWhileAnythingIsLeft()
     {
-        static async Task<(ClientResult Result, string Verbs)> run(double left)
+        static async Task<(HarnessResult Result, string Verbs)> run(double left)
         {
             var clock = new StoppedClock();
             using var bench = Bench.Create("timeread");
@@ -277,7 +277,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "list", 30 - left);
 
-            var result = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+            var result = await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
 
             return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
         }

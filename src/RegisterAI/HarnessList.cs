@@ -3,8 +3,8 @@
 
 namespace RegisterAI;
 
-/// <summary>The clients this version supports, in the fixed order every report lists them.</summary>
-internal enum ClientId
+/// <summary>The harnesses this version supports, in the fixed order every report lists them.</summary>
+internal enum HarnessId
 {
     /// <summary>Anthropic's Claude Code.</summary>
     ClaudeCode,
@@ -14,18 +14,18 @@ internal enum ClientId
 }
 
 /// <summary>
-/// What a caller, a person or <c>describe</c> needs to know about one client.
+/// What a caller, a person or <c>describe</c> needs to know about one harness.
 /// </summary>
-/// <param name="Id">The client.</param>
+/// <param name="Id">The harness.</param>
 /// <param name="Word">Its id on the command line and in every document.</param>
 /// <param name="Name">Its name in a sentence.</param>
 /// <param name="Executable">The executable this tool runs, by file name.</param>
-/// <param name="Reads">How this tool reads an entry: <c>file</c> or <c>client-command</c>.</param>
-/// <param name="ExpandsVariables">The variable spellings the client expands in a command, if any.</param>
+/// <param name="Reads">How this tool reads an entry: <c>file</c> or <c>harness-command</c>.</param>
+/// <param name="ExpandsVariables">The variable spellings the harness expands in a command, if any.</param>
 /// <param name="UserConfig">Where a user-scope entry lives.</param>
-/// <param name="Search">Where the executable is looked for, in order, when no --client-exe names it.</param>
-internal sealed record ClientInfo(
-    ClientId Id,
+/// <param name="Search">Where the executable is looked for, in order, when no --harness-exe names it.</param>
+internal sealed record HarnessInfo(
+    HarnessId Id,
     string Word,
     string Name,
     string Executable,
@@ -34,17 +34,17 @@ internal sealed record ClientInfo(
     string UserConfig,
     IReadOnlyList<string> Search);
 
-/// <summary>The client table. Every per-client difference visible to a caller is here.</summary>
-internal static class Clients
+/// <summary>The harness table. Every per-harness difference visible to a caller is here.</summary>
+internal static class HarnessList
 {
-    /// <summary>How every client in this version is written to.</summary>
-    public const string Writes = "client-command";
+    /// <summary>How every harness in this version is written to.</summary>
+    public const string Writes = "harness-command";
 
-    /// <summary>Both clients, Claude Code first.</summary>
-    public static IReadOnlyList<ClientInfo> All { get; } =
+    /// <summary>Both harnesses, Claude Code first.</summary>
+    public static IReadOnlyList<HarnessInfo> All { get; } =
     [
         new(
-            ClientId.ClaudeCode,
+            HarnessId.ClaudeCode,
             "claude-code",
             "Claude Code",
             "claude.exe",
@@ -58,11 +58,11 @@ internal static class Clients
                 "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list, a file whose product name is Claude Code",
             ]),
         new(
-            ClientId.Codex,
+            HarnessId.Codex,
             "codex",
             "Codex",
             "codex.exe",
-            "client-command",
+            "harness-command",
             [],
             "%CODEX_HOME%\\config.toml when that variable is set, else %USERPROFILE%\\.codex\\config.toml",
             [
@@ -74,8 +74,8 @@ internal static class Clients
             ]),
     ];
 
-    /// <summary>A client's row.</summary>
-    /// <param name="id">The client.</param>
+    /// <summary>A harness's row.</summary>
+    /// <param name="id">The harness.</param>
     /// <returns>Its row.</returns>
-    public static ClientInfo Info(this ClientId id) => All.Single(client => client.Id == id);
+    public static HarnessInfo Info(this HarnessId id) => All.Single(harness => harness.Id == id);
 }

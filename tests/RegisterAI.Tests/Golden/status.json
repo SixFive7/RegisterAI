@@ -16,9 +16,9 @@
   },
   "results": [
     {
-      "client": "claude-code",
+      "harness": "claude-code",
       "scope": "user",
-      "clientPath": "<scratch>\\clients\\claude.exe",
+      "harnessPath": "<scratch>\\harnesses\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "state": "ours",
       "command": "<scratch>\\apps\\Demo\\demo-mcp.exe",
@@ -36,9 +36,9 @@
       "error": null
     },
     {
-      "client": "codex",
+      "harness": "codex",
       "scope": "user",
-      "clientPath": "<scratch>\\clients\\codex.exe",
+      "harnessPath": "<scratch>\\harnesses\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "state": "ours",
       "command": "<scratch>\\apps\\Demo\\demo-mcp.exe",

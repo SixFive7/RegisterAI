@@ -12,7 +12,7 @@ internal static class Cli
     /// </summary>
     /// <param name="args">The arguments.</param>
     /// <param name="terminal">Where the document goes.</param>
-    /// <param name="machine">The machine the clients are on.</param>
+    /// <param name="machine">The machine the harnesses are on.</param>
     /// <returns>The exit code.</returns>
     public static async Task<int> RunAsync(IReadOnlyList<string> args, Terminal terminal, Machine machine)
     {
@@ -36,7 +36,7 @@ internal static class Cli
         {
             terminal.WriteDiagnostic(failure + "\n");
 
-            var where = request?.Verb is Verb.Register or Verb.Unregister ? " Run 'registerai status' to see what each client holds." : string.Empty;
+            var where = request?.Verb is Verb.Register or Verb.Unregister ? " Run 'registerai status' to see what each harness holds." : string.Empty;
 
             exitCode = 1;
             document = Report.Stopped(exitCode, $"RegisterAI stopped on an unexpected error: {failure.GetType().Name}: {failure.Message.TrimEnd('.')}.{where}", request is null ? null : Report.Name(request.Verb), request);

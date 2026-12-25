@@ -3,10 +3,10 @@
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>The fake client's build, installed into a scratch folder as both clients.</summary>
+/// <summary>The fake harness's build, installed into a scratch folder as both harnesses.</summary>
 /// <param name="Claude">The fake as <c>claude.exe</c>.</param>
 /// <param name="Codex">The fake as <c>codex.exe</c>.</param>
-internal sealed record FakeClients(string Claude, string Codex)
+internal sealed record FakeHarnesses(string Claude, string Codex)
 {
     /// <summary>
     /// The fake's build folder. bin\&lt;configuration&gt;\&lt;framework&gt;\ of the test host
@@ -15,27 +15,27 @@ internal sealed record FakeClients(string Claude, string Codex)
     public static string Build { get; } = Path.Combine(
         RepositoryTree.Root,
         "tests",
-        "FakeClient",
+        "FakeHarness",
         "bin",
         new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name,
         new DirectoryInfo(AppContext.BaseDirectory).Name);
 
     /// <summary>The fake's executable in its build folder.</summary>
-    public static string Executable { get; } = Path.Combine(Build, "FakeClient.exe");
+    public static string Executable { get; } = Path.Combine(Build, "FakeHarness.exe");
 
-    /// <summary>The <c>--client-exe</c> arguments that point the tool at both fakes.</summary>
-    public string[] Arguments => ["--client-exe", "claude-code=" + Claude, "--client-exe", "codex=" + Codex];
+    /// <summary>The <c>--harness-exe</c> arguments that point the tool at both fakes.</summary>
+    public string[] Arguments => ["--harness-exe", "claude-code=" + Claude, "--harness-exe", "codex=" + Codex];
 
     /// <summary>Copies the fake's build into a scratch folder under both names.</summary>
     /// <param name="scratch">The test's scratch folder.</param>
     /// <returns>The two executables.</returns>
-    public static FakeClients Install(Scratch scratch)
+    public static FakeHarnesses Install(Scratch scratch)
     {
         ArgumentNullException.ThrowIfNull(scratch);
 
-        var target = Directory.CreateDirectory(scratch.In("clients")).FullName;
+        var target = Directory.CreateDirectory(scratch.In("harnesses")).FullName;
 
-        foreach (var file in new[] { "FakeClient.dll", "FakeClient.runtimeconfig.json", "FakeClient.deps.json" })
+        foreach (var file in new[] { "FakeHarness.dll", "FakeHarness.runtimeconfig.json", "FakeHarness.deps.json" })
         {
             File.Copy(Path.Combine(Build, file), Path.Combine(target, file));
         }
@@ -46,6 +46,6 @@ internal sealed record FakeClients(string Claude, string Codex)
         File.Copy(Executable, claude);
         File.Copy(Executable, codex);
 
-        return new FakeClients(claude, codex);
+        return new FakeHarnesses(claude, codex);
     }
 }

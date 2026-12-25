@@ -18,7 +18,7 @@ internal static class HelpText
         var text = new StringBuilder();
 
         _ = text.Append("RegisterAI ").Append(ToolVersion.Text).Append('\n')
-            .Append("Registers a local MCP server with coding agents by running each agent's own command.\n")
+            .Append("Registers a local MCP server with coding harnesses by running each harness's own command.\n")
             .Append("It writes every entry through the agent's own command, never prompts, and never reads stdin.\n")
             .Append("Every entry is the user's own and holds in every project.\n")
             .Append("Claude Code has no command that approves a server or its tools, so RegisterAI adds one\n")
@@ -70,10 +70,10 @@ internal static class HelpText
             Row(text, "  " + code + "  ", meaning);
         }
 
-        Paragraph(text, "With several clients, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 0, 3, 4, 5 or 6, and 1 only when RegisterAI itself fails.");
+        Paragraph(text, "With several harnesses, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 0, 3, 4, 5 or 6, and 1 only when RegisterAI itself fails.");
 
         Section(text, "QUOTING");
-        Paragraph(text, "Everything after -- reaches the client unchanged. Your shell must not change it first.");
+        Paragraph(text, "Everything after -- reaches the harness unchanged. Your shell must not change it first.");
         Paragraph(text, "PowerShell and bash: single quotes, '${LOCALAPPDATA}/App/server.exe'.");
         Paragraph(text, "cmd.exe expands %NAME% even inside double quotes; it leaves ${NAME} alone.");
         Paragraph(text, "Run with --dry-run to see exactly what arrived.");

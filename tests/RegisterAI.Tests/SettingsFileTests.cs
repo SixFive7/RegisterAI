@@ -3,13 +3,13 @@
 
 using System.Diagnostics;
 using System.Text;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// A settings file written in one step beside the client that writes it too: the client's
+/// A settings file written in one step beside the harness that writes it too: the harness's
 /// lock waited for, taken over when it is old and written past when the wait is over, the
 /// file planned again when it moved, and nothing left behind, as Claude Code 2.1.353 was
 /// measured to do on 2026-12-21.
@@ -42,7 +42,7 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>A lock still held after the wait is written past, as Claude Code itself does, and left in place.</summary>
-    /// <param name="kind">A folder, as the client's lock is, or a file in its place.</param>
+    /// <param name="kind">A folder, as the harness's lock is, or a file in its place.</param>
     /// <returns>The test.</returns>
     [Test]
     [Arguments("folder")]
@@ -100,7 +100,7 @@ internal sealed class SettingsFileTests
         await Assert.That(Path.Exists(file + ".lock")).IsTrue();
     }
 
-    /// <summary>A lock older than the client's stale time is taken over at once, and the write removes the lock it took.</summary>
+    /// <summary>A lock older than the harness's stale time is taken over at once, and the write removes the lock it took.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task AnOldLockIsTakenOver()
@@ -325,10 +325,10 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo(string.Join(' ', kept.Order(StringComparer.Ordinal)));
     }
 
-    /// <summary>A process that runs until it is ended: the fake client's stand-in for git, without a window.</summary>
+    /// <summary>A process that runs until it is ended: the fake harness's stand-in for git, without a window.</summary>
     private static Process Running()
     {
-        var start = new ProcessStartInfo(FakeClients.Executable, AppServerModel.StandInArgument)
+        var start = new ProcessStartInfo(FakeHarnesses.Executable, AppServerModel.StandInArgument)
         {
             UseShellExecute = false,
             CreateNoWindow = true,

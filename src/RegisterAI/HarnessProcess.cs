@@ -10,11 +10,11 @@ using System.Text.Unicode;
 namespace RegisterAI;
 
 /// <summary>
-/// A client this process started, with its three standard streams. This is the one place a
-/// client is started: directly and never through a shell, without a window, and in the job
+/// A harness this process started, with its three standard streams. This is the one place a
+/// harness is started: directly and never through a shell, without a window, and in the job
 /// this process is in, <see cref="OwnJob"/>.
 /// </summary>
-internal sealed class ClientProcess : IDisposable
+internal sealed class HarnessProcess : IDisposable
 {
     // With the mark, a reader skips a UTF-8 mark at the very start. It is not told to look for
     // the mark of another encoding, which would read bytes that are not UTF-8 as if they were.
@@ -23,7 +23,7 @@ internal sealed class ClientProcess : IDisposable
     private readonly Process _process;
     private readonly StreamReader _lines;
 
-    private ClientProcess(Process process)
+    private HarnessProcess(Process process)
     {
         _process = process;
 
@@ -32,23 +32,23 @@ internal sealed class ClientProcess : IDisposable
         _lines = new StreamReader(process.StandardOutput.BaseStream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false);
     }
 
-    /// <summary>How long the client's streams, and a talk over them, get to end after the client has gone.</summary>
+    /// <summary>How long the harness's streams, and a talk over them, get to end after the harness has gone.</summary>
     public static TimeSpan AfterTheEnd { get; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>The client's standard input, UTF-8. Closing it is how the client learns there is no more.</summary>
+    /// <summary>The harness's standard input, UTF-8. Closing it is how the harness learns there is no more.</summary>
     public StreamWriter Input => _process.StandardInput;
 
-    /// <summary>Whether what was read of the client's standard output so far was UTF-8. Its standard error decides nothing.</summary>
+    /// <summary>Whether what was read of the harness's standard output so far was UTF-8. Its standard error decides nothing.</summary>
     public bool OutputIsUtf8 { get; private set; } = true;
 
-    /// <summary>Starts a client.</summary>
-    /// <param name="executable">The client, a full path to a program. A batch file, whose arguments cmd.exe would change, and a file that is not a Windows program are refused before Windows is asked for them.</param>
+    /// <summary>Starts a harness.</summary>
+    /// <param name="executable">The harness, a full path to a program. A batch file, whose arguments cmd.exe would change, and a file that is not a Windows program are refused before Windows is asked for them.</param>
     /// <param name="arguments">Its arguments, one element each. Each reaches it unchanged.</param>
     /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="environment">Variables to set on top of this process's own.</param>
     /// <param name="failure">Why it did not start, null when it did.</param>
-    /// <returns>The running client, or null when it did not start.</returns>
-    public static ClientProcess? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, out string? failure)
+    /// <returns>The running harness, or null when it did not start.</returns>
+    public static HarnessProcess? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, out string? failure)
     {
         ArgumentNullException.ThrowIfNull(environment);
 
@@ -64,7 +64,7 @@ internal sealed class ClientProcess : IDisposable
             return null;
         }
 
-#pragma warning disable RS0030 // The one place a client is started. See BannedSymbols.txt beside the project file.
+#pragma warning disable RS0030 // The one place a harness is started. See BannedSymbols.txt beside the project file.
         var start = new ProcessStartInfo(executable, arguments)
         {
             CreateNoWindow = true,
@@ -83,7 +83,7 @@ internal sealed class ClientProcess : IDisposable
 
         try
         {
-            return new ClientProcess(Process.Start(start)!);
+            return new HarnessProcess(Process.Start(start)!);
         }
         catch (Win32Exception refused)
         {
@@ -93,7 +93,7 @@ internal sealed class ClientProcess : IDisposable
         }
     }
 
-    /// <summary>The client's next line of standard output, or null at its end and from the first line on that is not UTF-8.</summary>
+    /// <summary>The harness's next line of standard output, or null at its end and from the first line on that is not UTF-8.</summary>
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>The line.</returns>
     public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
@@ -110,7 +110,7 @@ internal sealed class ClientProcess : IDisposable
         return OutputIsUtf8 ? Text(bytes) : null;
     }
 
-    /// <summary>All of the client's standard output, with U+FFFD for each byte that is not UTF-8.</summary>
+    /// <summary>All of the harness's standard output, with U+FFFD for each byte that is not UTF-8.</summary>
     /// <returns>The text.</returns>
     public async Task<string> ReadOutputAsync()
     {
@@ -121,16 +121,16 @@ internal sealed class ClientProcess : IDisposable
         return Text(bytes);
     }
 
-    /// <summary>All of the client's standard error, with U+FFFD for each byte that is not UTF-8.</summary>
+    /// <summary>All of the harness's standard error, with U+FFFD for each byte that is not UTF-8.</summary>
     /// <returns>The text.</returns>
     public async Task<string> ReadErrorAsync() => Text(await ReadAsync(_process.StandardError).ConfigureAwait(false));
 
-    /// <summary>Reads what is left of the client's standard output and drops it, so a full pipe never holds the client up on its way out.</summary>
+    /// <summary>Reads what is left of the harness's standard output and drops it, so a full pipe never holds the harness up on its way out.</summary>
     /// <returns>When it has ended.</returns>
     public Task DrainAsync() => _process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
 
-    /// <summary>Waits until the client has ended.</summary>
-    /// <param name="cancellationToken">Ends the wait, and not the client.</param>
+    /// <summary>Waits until the harness has ended.</summary>
+    /// <param name="cancellationToken">Ends the wait, and not the harness.</param>
     /// <returns>Its exit code.</returns>
     public async Task<int> EndAsync(CancellationToken cancellationToken)
     {
@@ -139,7 +139,7 @@ internal sealed class ClientProcess : IDisposable
         return _process.ExitCode;
     }
 
-    /// <summary>Ends the client, and nothing it started, and waits until it has gone.</summary>
+    /// <summary>Ends the harness, and nothing it started, and waits until it has gone.</summary>
     /// <returns>When it has.</returns>
     public Task StopAsync()
     {
@@ -149,7 +149,7 @@ internal sealed class ClientProcess : IDisposable
     }
 
     /// <summary>
-    /// What readings of a client's streams held, once the client has gone. A process it
+    /// What readings of a harness's streams held, once the harness has gone. A process it
     /// left behind with its streams in hand would hold them open for as long as that
     /// lives, so the wait is bounded, and then nothing of it is known.
     /// </summary>
@@ -169,7 +169,7 @@ internal sealed class ClientProcess : IDisposable
         }
     }
 
-    /// <summary>Lets go of the client, and ends one that still runs because something failed on the way.</summary>
+    /// <summary>Lets go of the harness, and ends one that still runs because something failed on the way.</summary>
     public void Dispose()
     {
         if (!_process.HasExited)

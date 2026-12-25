@@ -1,25 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-namespace RegisterAI.FakeClient;
+namespace RegisterAI.FakeHarness;
 
 /// <summary>
-/// A process the fake client starts and leaves behind, the way a real client may start a
+/// A process the fake harness starts and leaves behind, the way a real harness may start a
 /// helper that outlives it.
 /// </summary>
 /// <param name="File">Where the stand-in writes its own <see cref="FirstLook"/>, which is how a test learns its process id.</param>
-/// <param name="HoldsThePipes">Whether it inherits the client's standard handles, and with them holds the client's output open.</param>
+/// <param name="HoldsThePipes">Whether it inherits the harness's standard handles, and with them holds the harness's output open.</param>
 /// <remarks>
-/// <c>FAKECLIENT_STARTS</c> asks for one: <c>&lt;word&gt;|&lt;file&gt;</c> starts it in the
+/// <c>FAKEHARNESS_STARTS</c> asks for one: <c>&lt;word&gt;|&lt;file&gt;</c> starts it in the
 /// first call whose arguments hold the word, before the call does anything else, and
-/// <c>&lt;word&gt;|&lt;file&gt;|holding</c> lets it inherit the client's standard handles.
+/// <c>&lt;word&gt;|&lt;file&gt;|holding</c> lets it inherit the harness's standard handles.
 /// </remarks>
 internal sealed record StandIn(string File, bool HoldsThePipes)
 {
     /// <summary>The variable that asks for one.</summary>
-    public const string Variable = "FAKECLIENT_STARTS";
+    public const string Variable = "FAKEHARNESS_STARTS";
 
-    /// <summary>The argument the fake client's process starts it with, before the file.</summary>
+    /// <summary>The argument the fake harness's process starts it with, before the file.</summary>
     public const string Argument = "--fake-left-behind";
 
     /// <summary>

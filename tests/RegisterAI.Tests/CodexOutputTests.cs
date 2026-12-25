@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -29,7 +29,7 @@ internal sealed class CodexOutputTests
     public async Task APanicThatQuotesTheConfigurationIsQuotedWithoutAVariablesValue(bool replace, int longer)
     {
         using var bench = Bench.Create("codexpanic");
-        string[] register = ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)];
+        string[] register = ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)];
 
         if (replace)
         {
@@ -38,7 +38,7 @@ internal sealed class CodexOutputTests
 
         bench.Variables[AppServerModel.ModeVariable] = "crash-quote-config";
 
-        string[] options = replace ? ["--replace"] : ["--codex-tool-timeout", "700"];
+        string[] options = replace ? ["--replace"] : ["--tool-timeout", "700"];
         var result = (await bench.RunAsync([.. register, .. options, "--", bench.Server])).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
@@ -61,11 +61,11 @@ internal sealed class CodexOutputTests
     {
         using var bench = Bench.Create("codexread");
 
-        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, var called, ..] && called == verb
+        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, var called, ..] && called == verb
             ? new RunOutcome(1, "TOML parse error at line 4, column 1\n  |\n4 | DEMO_TOKEN = 'Wq7\"Zx\\Yk'\n  | ^", false, null) { Printed = string.Empty }
             : null;
 
-        var result = (await bench.RunAsync(["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--codex-tool-timeout", "700", "--", bench.Server])).Results[0];
+        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--tool-timeout", "700", "--", bench.Server])).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, result.Before.Codex?.Error, result.After.Codex?.Error, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
@@ -85,7 +85,7 @@ internal sealed class CodexOutputTests
     public async Task ARewriteThatChangesAVariableDoesNotRepeatItsOldValue(string mode)
     {
         using var bench = Bench.Create("codexoldvalue");
-        string[] register(string value) => ["register", "--name", "demo", "--client", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--replace", "--", bench.Server];
+        string[] register(string value) => ["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--replace", "--", bench.Server];
 
         _ = await bench.RunAsync(register("old-value-Wq7"));
         bench.Variables[AppServerModel.ModeVariable] = mode;
@@ -115,12 +115,12 @@ internal sealed class CodexOutputTests
         using var bench = Bench.Create("codexbroken");
         string[] lines = ["Error: TOML parse error at line 11, column 9", "   |", "10 | [mcp_servers.other.env]", "11 | OTHER_TOKEN = \"Wq7 | Zx9", "   |               ^", "invalid basic string"];
 
-        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, "list", ..]
+        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, "list", ..]
             ? new RunOutcome(1, string.Join(end, lines), false, null) { Printed = string.Empty }
             : null;
 
         string[] command = verb is "register" ? ["--", bench.Server] : [];
-        var result = (await bench.RunAsync([verb, "--name", "demo", "--client", "codex", "--owned-root", bench.Root, .. command])).Results[0];
+        var result = (await bench.RunAsync([verb, "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, .. command])).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(result.Error!).Contains("TOML parse error at line 11, column 9");
@@ -149,11 +149,11 @@ internal sealed class CodexOutputTests
     {
         using var bench = Bench.Create("codexwrongkind");
 
-        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, "list", ..]
+        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, "list", ..]
             ? new RunOutcome(1, message, false, null) { Printed = string.Empty }
             : null;
 
-        var result = (await bench.RunAsync(["status", "--name", "demo", "--client", "codex", "--owned-root", bench.Root])).Results[0];
+        var result = (await bench.RunAsync(["status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root])).Results[0];
 
         await Assert.That(result.Error!).Contains("saying: " + shown + ", so what Codex has registered is not known.");
     }

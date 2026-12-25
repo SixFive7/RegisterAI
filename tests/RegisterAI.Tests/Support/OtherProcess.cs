@@ -6,8 +6,8 @@ using System.Diagnostics;
 namespace RegisterAI.Tests.Support;
 
 /// <summary>
-/// A process this suite did not start itself: a fake client RegisterAI started, or the
-/// stand-in that client left behind. It is held by its handle from the moment it is
+/// A process this suite did not start itself: a fake harness RegisterAI started, or the
+/// stand-in that harness left behind. It is held by its handle from the moment it is
 /// opened, and disposing it ends it.
 /// </summary>
 internal sealed class OtherProcess : IDisposable
@@ -35,9 +35,9 @@ internal sealed class OtherProcess : IDisposable
             : throw new InvalidOperationException($"Process {pid} does not run '{executable}'.");
     }
 
-    /// <summary>Opens the stand-in a client left behind, once it has written its file.</summary>
-    /// <param name="file">The file <c>FAKECLIENT_STARTS</c> named.</param>
-    /// <param name="executable">The fake client it runs as.</param>
+    /// <summary>Opens the stand-in a harness left behind, once it has written its file.</summary>
+    /// <param name="file">The file <c>FAKEHARNESS_STARTS</c> named.</param>
+    /// <param name="executable">The fake harness it runs as.</param>
     /// <returns>The process.</returns>
     public static async Task<OtherProcess> LeftBehindAsync(string file, string executable)
     {

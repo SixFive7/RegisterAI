@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 using System.Text;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 
 var executable = Environment.ProcessPath ?? "fake.exe";
 var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -16,7 +16,7 @@ if (args is [AppServerModel.StandInArgument])
     return 0;
 }
 
-// A process the client leaves behind. Its file appears whole, so whoever waits for it
+// A process the harness leaves behind. Its file appears whole, so whoever waits for it
 // never reads half a line.
 if (args is [StandIn.Argument, var file])
 {
@@ -51,7 +51,7 @@ if (AppServerModel.IsAppServer(executable, args))
     return await converseAsync().ConfigureAwait(false);
 }
 
-var outcome = ClientModel.Run(
+var outcome = HarnessModel.Run(
     executable,
     args,
     Environment.CurrentDirectory,
@@ -59,7 +59,7 @@ var outcome = ClientModel.Run(
 
 if (outcome.ReadsInput)
 {
-#pragma warning disable RS0030 // A client that asks a question reads its input; a scripted call plays one.
+#pragma warning disable RS0030 // A harness that asks a question reads its input; a scripted call plays one.
     using var input = Console.OpenStandardInput();
 #pragma warning restore RS0030
     using var held = new MemoryStream();
@@ -67,7 +67,7 @@ if (outcome.ReadsInput)
 
     if (held.Length > 0)
     {
-        return ClientModel.InputHeldSomething;
+        return HarnessModel.InputHeldSomething;
     }
 }
 
@@ -106,7 +106,7 @@ static async Task writeAsync(Stream stream, string? bytes, byte[] text)
         if (index > 0)
         {
             await stream.FlushAsync().ConfigureAwait(false);
-            await Task.Delay(ClientModel.BytesPause).ConfigureAwait(false);
+            await Task.Delay(HarnessModel.BytesPause).ConfigureAwait(false);
         }
 
         await stream.WriteAsync(Convert.FromHexString(part)).ConfigureAwait(false);
@@ -144,7 +144,7 @@ async Task<int> converseAsync()
 
     // A byte order mark in front of the first line is left in it, where it makes the
     // line unreadable JSON, as it would for the real one.
-#pragma warning disable RS0030 // The model of codex app-server is a conversation over stdin; the fake client is the one program here that reads it.
+#pragma warning disable RS0030 // The model of codex app-server is a conversation over stdin; the fake harness is the one program here that reads it.
     using var input = new StreamReader(Console.OpenStandardInput(), utf8, detectEncodingFromByteOrderMarks: false);
 #pragma warning restore RS0030
     using var output = Console.OpenStandardOutput();

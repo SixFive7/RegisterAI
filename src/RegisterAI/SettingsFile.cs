@@ -30,7 +30,7 @@ internal readonly record struct Planned(byte[]? Bytes, string? Problem)
 internal readonly record struct Wrote(bool Written, string? Problem);
 
 /// <summary>
-/// A file another program writes too, read and replaced in one step: the client's own
+/// A file another program writes too, read and replaced in one step: the harness's own
 /// lock honoured, the file read again just before it is replaced and the work started
 /// over when it moved, a temporary file beside it renamed over it, through a link when the
 /// file is one, and the result read back.
@@ -46,7 +46,7 @@ internal readonly record struct Wrote(bool Written, string? Problem);
 /// written past, and one 12, 20 or 40 seconds old was removed and taken over. This writer
 /// does the same: it takes the folder when it can, waits a little longer than Claude Code
 /// does for one that is held, takes over one older than ten seconds, and writes without it
-/// once the wait is over, because the client itself does.
+/// once the wait is over, because the harness itself does.
 /// </para>
 /// <para>
 /// A rename over the file breaks a hard link to it, as Claude Code's own write does,
@@ -239,9 +239,9 @@ internal static partial class SettingsFile
     }
 
     /// <summary>
-    /// Takes the client's lock: a folder made beside the file, which only one maker gets.
+    /// Takes the harness's lock: a folder made beside the file, which only one maker gets.
     /// A held lock is waited for, an old one is taken over, and after the wait the write
-    /// goes on without it, as the client's own does.
+    /// goes on without it, as the harness's own does.
     /// </summary>
     /// <returns>Whether this run holds the lock and has to remove it.</returns>
     private static async Task<bool> TakeLockAsync(string folder, TimeSpan wait)
@@ -263,7 +263,7 @@ internal static partial class SettingsFile
 
             try
             {
-                // A folder that has not moved for longer than the client allows is left
+                // A folder that has not moved for longer than the harness allows is left
                 // behind by a write that never finished.
                 if (Directory.Exists(folder) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > LockStale)
                 {
@@ -307,7 +307,7 @@ internal static partial class SettingsFile
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // Taken over by the client after the stale time: it is the client's now.
+            // Taken over by the harness after the stale time: it is the harness's now.
         }
     }
 

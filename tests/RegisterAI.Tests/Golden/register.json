@@ -18,9 +18,9 @@
   },
   "results": [
     {
-      "client": "claude-code",
+      "harness": "claude-code",
       "scope": "user",
-      "clientPath": "<scratch>\\clients\\claude.exe",
+      "harnessPath": "<scratch>\\harnesses\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "before": {
         "state": "absent",
@@ -50,7 +50,7 @@
       "ran": [
         {
           "argv": [
-            "<scratch>\\clients\\claude.exe",
+            "<scratch>\\harnesses\\claude.exe",
             "mcp",
             "add",
             "demo",
@@ -69,7 +69,7 @@
       "said": "Added stdio MCP server demo with command: <scratch>\\apps\\Demo\\demo-mcp.exe --stdio to user config\nFile modified: <scratch>\\profile\\.claude\\.claude.json",
       "advice": [
         {
-          "code": "claude-restart-session",
+          "code": "restart-session",
           "text": "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
           "command": null
         }
@@ -78,9 +78,9 @@
       "error": null
     },
     {
-      "client": "codex",
+      "harness": "codex",
       "scope": "user",
-      "clientPath": "<scratch>\\clients\\codex.exe",
+      "harnessPath": "<scratch>\\harnesses\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "before": {
         "state": "absent",
@@ -115,7 +115,7 @@
       "ran": [
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "mcp",
             "list",
             "--json"
@@ -125,7 +125,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "mcp",
             "add",
             "demo",
@@ -140,7 +140,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "mcp",
             "list",
             "--json"
@@ -150,7 +150,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "-c",
             "mcp_servers.demo.enabled=true",
             "mcp",
@@ -162,7 +162,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "-c",
             "features.plugins=false",
             "app-server"
@@ -172,7 +172,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "-c",
             "mcp_servers.demo.enabled=true",
             "mcp",
@@ -186,7 +186,7 @@
       "said": "Added global MCP server 'demo'.\nconfig/value/write mcp_servers.demo.default_tools_approval_mode = approve: ok",
       "advice": [
         {
-          "code": "codex-new-thread",
+          "code": "restart-session",
           "text": "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.",
           "command": null
         }

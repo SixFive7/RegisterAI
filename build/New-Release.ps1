@@ -13,7 +13,7 @@ Runs from a clean tree whose HEAD is pushed, whose CHANGELOG.md has a
      HEAD as v<Version>, so MinVer stamps that version into the build;
   2. publishes and checks that --version prints exactly <Version>;
   3. runs the whole suite with REGISTERAI_RELEASE_RUN=1, which turns a missing real
-     client into a failure;
+     harness into a failure;
   4. scans the executable with Find-MachineDetails.ps1;
   5. writes artifacts\release\RegisterAI.exe and SHA256SUMS and checks the sums;
   6. pushes the tag and creates the GitHub release with the two files and the notes.
@@ -95,7 +95,7 @@ try {
         throw "The executable says it is '$printed', not '$Version'."
     }
 
-    # 3. The whole suite, a missing real client being a failure.
+    # 3. The whole suite, a missing real harness being a failure.
     $log = Join-Path $logs "test-$Version.log"
     $env:REGISTERAI_RELEASE_RUN = '1'
     try {

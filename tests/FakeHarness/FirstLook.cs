@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace RegisterAI.FakeClient;
+namespace RegisterAI.FakeHarness;
 
 /// <summary>
 /// What a process finds around itself before it does anything: the job it is in, its
@@ -19,8 +19,8 @@ namespace RegisterAI.FakeClient;
 /// </remarks>
 internal static partial class FirstLook
 {
-    /// <summary>The variable naming the file that gets one line per process started as a client.</summary>
-    public const string Variable = "FAKECLIENT_LOOK";
+    /// <summary>The variable naming the file that gets one line per process started as a harness.</summary>
+    public const string Variable = "FAKEHARNESS_LOOK";
 
     private const int ExtendedLimitInformation = 9;
     private const uint InheritFlag = 1;

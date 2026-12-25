@@ -9,11 +9,11 @@ namespace RegisterAI.Tests;
 /// Claude Code's approval of a server's tools: the rule <c>mcp__demo__*</c> in the user's
 /// settings.json, written by register, read by status, kept beside a word a
 /// person wrote, changed by <c>--tool-approval</c>, and taken out by unregister unless
-/// another entry of the name still uses it, against the client model in process.
+/// another entry of the name still uses it, against the harness model in process.
 /// </summary>
 internal sealed class ClaudeApprovalTests
 {
-    private const string NotSet = "claude-settings-not-set";
+    private const string NotSet = "settings-not-set";
 
     /// <summary>
     /// A register approves the server's tools with one rule in the user's settings.json,
@@ -33,7 +33,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(user.After.ToolApproval).IsEqualTo("approve");
         await Assert.That(settings).IsEqualTo(Path.Combine(bench.Variables["CLAUDE_CONFIG_DIR"]!, "settings.json"));
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__*\"\n    ]\n  }\n}\n");
-        await Assert.That(user.Advice.Select(item => item.Code)).Contains("claude-restart-session");
+        await Assert.That(user.Advice.Select(item => item.Code)).Contains("restart-session");
         await Assert.That(user.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
@@ -43,8 +43,8 @@ internal sealed class ClaudeApprovalTests
 
     /// <summary>
     /// A register that does not end in the caller's own entry writes no rule: an entry of
-    /// the name that names another program, a client that refuses the add, one that says it
-    /// added the entry and did not, and a machine without the client.
+    /// the name that names another program, a harness that refuses the add, one that says it
+    /// added the entry and did not, and a machine without the harness.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -66,7 +66,7 @@ internal sealed class ClaudeApprovalTests
         bench.Variables["PATH"] = string.Empty;
         var missing = (await bench.RunAsync(Register(bench))).Results[0];
 
-        await Assert.That(string.Join(' ', foreign.Action, refused.Action, unconfirmed.Action, missing.Action)).IsEqualTo("RefusedForeign Failed Failed ClientNotFound");
+        await Assert.That(string.Join(' ', foreign.Action, refused.Action, unconfirmed.Action, missing.Action)).IsEqualTo("RefusedForeign Failed Failed HarnessNotFound");
         await Assert.That(foreign.After.ToolApproval).IsNull();
         await Assert.That(File.Exists(bench.ClaudeSettingsFile)).IsFalse();
     }
@@ -88,7 +88,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(kept.Action).IsEqualTo(Change.Updated);
         await Assert.That(kept.Before.ToolApproval).IsEqualTo("none");
         await Assert.That(kept.After.ToolApproval).IsEqualTo("approve");
-        await Assert.That(kept.Advice.Select(item => item.Code)).DoesNotContain("claude-restart-session");
+        await Assert.That(kept.Advice.Select(item => item.Code)).DoesNotContain("restart-session");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(string.Empty);
 
         var again = (await bench.RunAsync(Register(bench))).Results[0];
@@ -429,7 +429,7 @@ internal sealed class ClaudeApprovalTests
 
     /// <summary>
     /// Claude Code's settings files are written only with the time a write needs, as a
-    /// client command is: 3 s, or half of --timeout when that is less. Too late, the entry
+    /// harness command is: 3 s, or half of --timeout when that is less. Too late, the entry
     /// is registered all the same with exit code 6, neither file is written, and the advice
     /// and the error say what was left and what is needed. Once unregister has removed the entry,
     /// the rule is taken out with whatever is left, also with nothing: a later status reads
@@ -500,13 +500,13 @@ internal sealed class ClaudeApprovalTests
     }
 
     private static string[] Register(Bench bench, params string[] options) =>
-        ["register", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root, .. options, "--", bench.Server];
+        ["register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, .. options, "--", bench.Server];
 
     private static string[] Unregister(Bench bench) =>
-        ["unregister", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root];
+        ["unregister", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root];
 
     private static string[] Status(Bench bench) =>
-        ["status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root, "--", bench.Server];
+        ["status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server];
 
     private static string Sequence(IEnumerable<string> verbs) => string.Join(' ', verbs);
 }

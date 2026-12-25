@@ -7,7 +7,7 @@ namespace RegisterAI;
 
 /// <summary>
 /// Everything the engine reads from outside itself, in one place, so the decision
-/// tests can hand it a scratch profile, a scratch PATH and a fake client.
+/// tests can hand it a scratch profile, a scratch PATH and a fake harness.
 /// </summary>
 internal sealed class Machine
 {
@@ -38,10 +38,10 @@ internal sealed class Machine
     /// <summary>The folders Windows installed a Store app's packages in for this account, by package family name, the newest version first; none when the app is not installed.</summary>
     public required Func<string, IReadOnlyList<string>> PackageFolders { get; init; }
 
-    /// <summary>Runs a client.</summary>
+    /// <summary>Runs a harness.</summary>
     public required IRunner Runner { get; init; }
 
-    /// <summary>Starts a client that is talked to over its standard input and output: <c>codex app-server</c>.</summary>
+    /// <summary>Starts a harness that is talked to over its standard input and output: <c>codex app-server</c>.</summary>
     public required IConverser Converser { get; init; }
 
     /// <summary>Tells how much of the run's budget has gone.</summary>

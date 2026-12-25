@@ -40,7 +40,7 @@ internal static class ResultText
         }));
     }
 
-    /// <summary>Each client command a result ran, as its verb, or <c>app-server</c>.</summary>
+    /// <summary>Each harness command a result ran, as its verb, or <c>app-server</c>.</summary>
     /// <param name="result">The result.</param>
     /// <returns>The verbs in order.</returns>
     public static string Ran(JsonElement result) =>

@@ -22,10 +22,10 @@ internal sealed class ScopeTests
     [Arguments(@"status --name demo --scope project --project C:\Apps\Demo")]
     [Arguments(@"status --name demo --project C:\Apps\Demo")]
     [Arguments(@"status --name demo --scope project")]
-    [Arguments(@"register --name demo --client claude-code --scope project --project C:\Apps\Demo -- C:\Apps\Demo\demo-mcp.exe")]
-    [Arguments(@"register --name demo --client codex --scope project --project C:\Apps\Demo --path-folder C:\Apps\Demo -- demo-mcp.exe")]
-    [Arguments(@"register --name demo --client all --owned-root C:\Apps\Demo --scope=project --project=C:\Apps\Demo -- C:\Apps\Demo\demo-mcp.exe")]
-    [Arguments(@"unregister --name demo --client codex --project C:\Apps\Demo --scope project")]
+    [Arguments(@"register --name demo --harness claude-code --scope project --project C:\Apps\Demo -- C:\Apps\Demo\demo-mcp.exe")]
+    [Arguments(@"register --name demo --harness codex --scope project --project C:\Apps\Demo --path-folder C:\Apps\Demo -- demo-mcp.exe")]
+    [Arguments(@"register --name demo --harness all --owned-root C:\Apps\Demo --scope=project --project=C:\Apps\Demo -- C:\Apps\Demo\demo-mcp.exe")]
+    [Arguments(@"unregister --name demo --harness codex --project C:\Apps\Demo --scope project")]
     public async Task AProjectsScopeIsAUsageErrorThatSaysSinceWhen(string line)
     {
         var parsed = CommandLine.Parse(line.Split(' '));
@@ -45,10 +45,10 @@ internal sealed class ScopeTests
     [Test]
     [Arguments(@"status --name demo --owned-root C:\Apps\Demo --timeout 30", "")]
     [Arguments(@"status --name demo --scope user", "")]
-    [Arguments(@"register --name demo --client codex --scope user --owned-root C:\Apps\Demo --timeout 30 -- C:\Apps\Demo\demo-mcp.exe", "")]
-    [Arguments(@"register --name demo --client claude-code --owned-root C:\Apps\Demo -- C:\Apps\Demo\demo-mcp.exe", "")]
-    [Arguments(@"unregister --name demo --client codex --scope user --owned-root C:\Apps\Demo --timeout 30 -- C:\Apps\Demo\demo-mcp.exe", "")]
-    [Arguments(@"unregister --name demo --client claude-code", "")]
+    [Arguments(@"register --name demo --harness codex --scope user --owned-root C:\Apps\Demo --timeout 30 -- C:\Apps\Demo\demo-mcp.exe", "")]
+    [Arguments(@"register --name demo --harness claude-code --owned-root C:\Apps\Demo -- C:\Apps\Demo\demo-mcp.exe", "")]
+    [Arguments(@"unregister --name demo --harness codex --scope user --owned-root C:\Apps\Demo --timeout 30 -- C:\Apps\Demo\demo-mcp.exe", "")]
+    [Arguments(@"unregister --name demo --harness claude-code", "")]
     [Arguments(@"status --name demo --scope local", "'local' is not a scope. Use user")]
     public async Task TheUsersScopeIsTakenWithOrWithoutTheOption(string line, string error)
     {

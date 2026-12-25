@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// A rewrite of the caller's own Codex entry, against the client model in process. It is
+/// A rewrite of the caller's own Codex entry, against the harness model in process. It is
 /// written in place, through one <c>config/batchWrite</c> of its command, arguments and
 /// variables, so every other key of its table stays. When the app-server does not take
 /// that write the run fails, and the entry is as it was: it is never removed and added
@@ -16,7 +16,7 @@ namespace RegisterAI.Tests;
 /// </summary>
 internal sealed class CodexRewriteTests
 {
-    private const string NotSet = "codex-settings-not-set";
+    private const string NotSet = "settings-not-set";
 
     /// <summary>
     /// A rewrite with <c>--replace</c> or for a new command writes the entry in place: one
@@ -39,7 +39,7 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(home, [.. PersonsKeys(), ("env", new JsonObject { ["OLD"] = "1" })]);
 
         var result = (await bench.RunAsync(Register(bench, replace ? ["--replace", "--env", "NEW=2"] : ["--env", "NEW=2"], "--stdio"))).Results[0];
-        var entry = ClientModel.LoadServers(home)["demo"]!.AsObject();
+        var entry = HarnessModel.LoadServers(home)["demo"]!.AsObject();
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(result.Error).IsNull();
@@ -70,7 +70,7 @@ internal sealed class CodexRewriteTests
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list remove add list get app-server get");
-        await Assert.That(Kept(ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo("default_tools_approval_mode=\"approve\"");
+        await Assert.That(Kept(HarnessModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo("default_tools_approval_mode=\"approve\"");
         await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();
     }
 
@@ -100,7 +100,7 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
+        var before = HarnessModel.LoadServers(bench.CodexHome).ToJsonString();
         var run = await bench.RunAsync(Register(bench, ["--replace", "--timeout", timeout], "--stdio"));
         var result = run.Results[0];
 
@@ -110,7 +110,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Error!).Contains("the entry's command, arguments and variables in place: " + why);
         await Assert.That(result.Error!).EndsWith(". " + rest + " To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
+        await Assert.That(HarnessModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
         await Assert.That(result.Manual!).Contains("mcp add demo");
         await Assert.That(result.Advice).IsEmpty();
     }
@@ -130,14 +130,14 @@ internal sealed class CodexRewriteTests
         Bench.SetCodexKeys(bench.CodexHome, [.. PersonsKeys(), ("env", new JsonObject { ["NEW"] = "1" })]);
         bench.Variables[AppServerModel.ModeVariable] = "crash";
 
-        var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
+        var before = HarnessModel.LoadServers(bench.CodexHome).ToJsonString();
         var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "NEW=2"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
         await Assert.That(result.Error).IsEqualTo(
             "Codex's app-server stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry reads back the same either way, because RegisterAI compares a variable by its name alone, so whether it was written is not known. Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
+        await Assert.That(HarnessModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
     /// <summary>
@@ -156,15 +156,15 @@ internal sealed class CodexRewriteTests
 
         var lists = 0;
 
-        bench.Runner.Answer = arguments => ClientModel.Overrides(arguments).Command is [_, "list", ..] && ++lists is 2 ? new RunOutcome(1, "the fake list was told to fail", false, null) { Printed = "the fake list was told to fail" } : null;
+        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, "list", ..] && ++lists is 2 ? new RunOutcome(1, "the fake list was told to fail", false, null) { Printed = "the fake list was told to fail" } : null;
 
-        var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
+        var before = HarnessModel.LoadServers(bench.CodexHome).ToJsonString();
         var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
         await Assert.That(result.Error).Contains("the fake app-server was told to crash. The entry could not be read back, so whether it was written is not known: 'codex mcp list --json' exited 1, saying: the fake list was told to fail, so what Codex has registered is not known. Run it again, after an update of Codex if it keeps failing.");
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
+        await Assert.That(HarnessModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
     /// <summary>
@@ -182,7 +182,7 @@ internal sealed class CodexRewriteTests
         bench.Variables[AppServerModel.ModeVariable] = "crash-after-batch";
 
         var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
-        var entry = ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
+        var entry = HarnessModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
 
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(result.Error).IsNull();
@@ -226,7 +226,7 @@ internal sealed class CodexRewriteTests
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
         Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
 
-        var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
+        var before = HarnessModel.LoadServers(bench.CodexHome).ToJsonString();
 
         bench.Clock = clock;
         Spend(bench, clock, "get", 30 - 2.99);
@@ -238,7 +238,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
         await Assert.That(result.Ran[^1].Argv[^1]).IsEqualTo("app-server");
         await Assert.That(result.Ran[^1].ExitCode).IsNull();
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
+        await Assert.That(HarnessModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
     /// <summary>
@@ -266,9 +266,9 @@ internal sealed class CodexRewriteTests
             }
         };
 
-        var run = await bench.RunAsync(Register(bench, ["--replace", "--codex-tool-timeout", "600"]));
+        var run = await bench.RunAsync(Register(bench, ["--replace", "--tool-timeout", "600"]));
         var result = run.Results[0];
-        var entry = ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
+        var entry = HarnessModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
 
         await Assert.That(run.ExitCode).IsEqualTo(6);
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
@@ -325,7 +325,7 @@ internal sealed class CodexRewriteTests
         string.Join(' ', table.Where(pair => pair.Key is not ("command" or "args" or "env") && pair.Value is not null).Select(pair => pair.Key + "=" + pair.Value!.ToJsonString()).Order(StringComparer.Ordinal));
 
     private static string[] Register(Bench bench, string[] options, params string[] arguments) =>
-        ["register", "--name", "demo", "--client", "codex", "--owned-root", bench.Root, .. options, "--", bench.Server, .. arguments];
+        ["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, .. options, "--", bench.Server, .. arguments];
 
     private static string Sequence(IEnumerable<string> items) => string.Join(' ', items);
 

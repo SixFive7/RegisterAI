@@ -7,7 +7,7 @@ using System.Text;
 namespace RegisterAI.Tests.Support;
 
 /// <summary>
-/// Copies of the fake client's executable carrying a version resource of a test's choosing,
+/// Copies of the fake harness's executable carrying a version resource of a test's choosing,
 /// for the search routes that take a file only when its product name is Claude Code.
 /// </summary>
 /// <remarks>
@@ -35,7 +35,7 @@ internal static partial class VersionResources
     public static byte[] ClaudeCode => Placeholder.Value;
 
     /// <summary>
-    /// Writes a copy of the fake client's executable whose version resource names a product,
+    /// Writes a copy of the fake harness's executable whose version resource names a product,
     /// or which has no resources at all.
     /// </summary>
     /// <param name="target">The file to write; its folder is created.</param>
@@ -44,7 +44,7 @@ internal static partial class VersionResources
     public static string Write(string target, string? productName)
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.Copy(FakeClients.Executable, target);
+        File.Copy(FakeHarnesses.Executable, target);
 
         var update = BeginUpdateResourceW(target, deleteExistingResources: true);
 

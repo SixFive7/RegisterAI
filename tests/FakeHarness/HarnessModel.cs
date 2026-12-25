@@ -6,23 +6,23 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace RegisterAI.FakeClient;
+namespace RegisterAI.FakeHarness;
 
-/// <summary>What one invocation of a client printed and exited with.</summary>
+/// <summary>What one invocation of a harness printed and exited with.</summary>
 /// <param name="ExitCode">The exit code.</param>
 /// <param name="Output">What it wrote to stdout.</param>
 /// <param name="Error">What it wrote to stderr.</param>
 /// <param name="SleepMilliseconds">How long the process waits before exiting, to provoke a timeout.</param>
-/// <param name="ReadsInput">Whether the process reads its input to the end before it answers, and exits <see cref="ClientModel.InputHeldSomething"/> when that held anything.</param>
+/// <param name="ReadsInput">Whether the process reads its input to the end before it answers, and exits <see cref="HarnessModel.InputHeldSomething"/> when that held anything.</param>
 /// <param name="Latin1">Whether it writes both streams in Latin-1, the way a program that writes in a code page of its own would, so that a letter beyond ASCII is not UTF-8.</param>
-/// <param name="OutputBytes">Bytes it writes to stdout as they are, in hex, in place of <paramref name="Output"/>; each <c>|</c> sends what came before it and waits <see cref="ClientModel.BytesPause"/>.</param>
+/// <param name="OutputBytes">Bytes it writes to stdout as they are, in hex, in place of <paramref name="Output"/>; each <c>|</c> sends what came before it and waits <see cref="HarnessModel.BytesPause"/>.</param>
 /// <param name="ErrorBytes">The same for stderr, in place of <paramref name="Error"/>.</param>
 internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false, bool Latin1 = false, string? OutputBytes = null, string? ErrorBytes = null);
 
 /// <summary>
-/// A model of the two clients' MCP commands, close enough to the real ones that the
+/// A model of the two harnesses' MCP commands, close enough to the real ones that the
 /// tool cannot tell them apart by what it asks: Claude Code's <c>mcp add</c> and
-/// <c>mcp remove</c> edit the same JSON files the real client edits, and Codex's
+/// <c>mcp remove</c> edit the same JSON files the real harness edits, and Codex's
 /// <c>mcp add</c>, <c>remove</c>, <c>list --json</c>, <c>get</c> and <c>get --json</c>
 /// keep their state in a file of the model's own, which <see cref="AppServerModel"/>
 /// writes as <c>codex app-server</c>.
@@ -33,33 +33,33 @@ internal sealed record ModelOutcome(int ExitCode, string Output, string Error, i
 /// <c>codex.exe</c>, so one build serves both.
 /// </para>
 /// <para>
-/// Variables steer it. <c>FAKECLIENT_SCRIPT</c> names a JSON file of rules,
+/// Variables steer it. <c>FAKEHARNESS_SCRIPT</c> names a JSON file of rules,
 /// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false,"latin1":false,"stdoutBytes":null,"stderrBytes":null}]}</c>;
 /// the first rule whose <c>args</c> begin the argument vector answers in place of the
-/// model. <c>FAKECLIENT_LOG</c> names a file that gets one JSON line per invocation.
-/// <c>FAKECLIENT_LOOK</c> names a file that gets each process's <see cref="FirstLook"/>,
-/// and <c>FAKECLIENT_STARTS</c> asks for a <see cref="StandIn"/>.
-/// <c>FAKECLIENT_CODEX_LACKS</c> names, comma-separated, the Codex keys the modelled
+/// model. <c>FAKEHARNESS_LOG</c> names a file that gets one JSON line per invocation.
+/// <c>FAKEHARNESS_LOOK</c> names a file that gets each process's <see cref="FirstLook"/>,
+/// and <c>FAKEHARNESS_STARTS</c> asks for a <see cref="StandIn"/>.
+/// <c>FAKEHARNESS_CODEX_LACKS</c> names, comma-separated, the Codex keys the modelled
 /// version does not know: it stores them and never prints them, as Codex 0.103 and
-/// older do with <c>default_tools_approval_mode</c>. <c>FAKECLIENT_CODEX_MANAGED</c>
+/// older do with <c>default_tools_approval_mode</c>. <c>FAKEHARNESS_CODEX_MANAGED</c>
 /// holds, comma-separated, <c>key=value</c> pairs that a layer above the user
-/// configuration sets for every server. <c>FAKECLIENT_APPSERVER</c> is read by
+/// configuration sets for every server. <c>FAKEHARNESS_APPSERVER</c> is read by
 /// <see cref="AppServerModel"/>.
 /// </para>
 /// </remarks>
-internal static class ClientModel
+internal static class HarnessModel
 {
     /// <summary>The variable naming the rules file.</summary>
-    public const string ScriptVariable = "FAKECLIENT_SCRIPT";
+    public const string ScriptVariable = "FAKEHARNESS_SCRIPT";
 
     /// <summary>The variable naming the invocation log.</summary>
-    public const string LogVariable = "FAKECLIENT_LOG";
+    public const string LogVariable = "FAKEHARNESS_LOG";
 
     /// <summary>The variable naming the Codex keys the modelled version does not know.</summary>
-    public const string LacksVariable = "FAKECLIENT_CODEX_LACKS";
+    public const string LacksVariable = "FAKEHARNESS_CODEX_LACKS";
 
     /// <summary>The variable holding the keys a layer above the user configuration sets.</summary>
-    public const string ManagedVariable = "FAKECLIENT_CODEX_MANAGED";
+    public const string ManagedVariable = "FAKEHARNESS_CODEX_MANAGED";
 
     /// <summary>The exit code of a call that was told to read its input and found anything in it.</summary>
     public const int InputHeldSomething = 97;
@@ -103,7 +103,7 @@ internal static class ClientModel
         {
             "CLAUDE" => Claude(arguments, workingDirectory, variable),
             "CODEX" => Codex(arguments, variable),
-            _ => new ModelOutcome(9, string.Empty, $"The fake client does not know a client named '{executable}'.\n"),
+            _ => new ModelOutcome(9, string.Empty, $"The fake harness does not know a harness named '{executable}'.\n"),
         };
     }
 
@@ -164,7 +164,7 @@ internal static class ClientModel
 
         if (scope is not "user")
         {
-            return new ModelOutcome(1, string.Empty, $"The fake client models user scope only, not '{scope}'.\n");
+            return new ModelOutcome(1, string.Empty, $"The fake harness models user scope only, not '{scope}'.\n");
         }
 
         var file = Path.Combine(variable("CLAUDE_CONFIG_DIR") ?? variable("USERPROFILE") ?? workingDirectory, ".claude.json");
@@ -561,7 +561,7 @@ internal static class ClientModel
         return null;
     }
 
-    /// <summary>Writes one invocation's line to the log <c>FAKECLIENT_LOG</c> names, if it names one.</summary>
+    /// <summary>Writes one invocation's line to the log <c>FAKEHARNESS_LOG</c> names, if it names one.</summary>
     /// <param name="executable">The executable's file name.</param>
     /// <param name="arguments">The argument vector.</param>
     /// <param name="workingDirectory">Where it runs.</param>

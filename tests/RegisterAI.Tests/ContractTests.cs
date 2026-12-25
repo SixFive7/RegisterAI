@@ -25,7 +25,7 @@ internal sealed partial class ContractTests
         yield return () => (["help", "frobnicate"], "help");
         yield return () => (["status"], "status");
         yield return () => (["status", "--name", "bad name"], "status");
-        yield return () => (["status", "--name", "demo", "--client", "cursor"], "status");
+        yield return () => (["status", "--name", "demo", "--harness", "cursor"], "status");
         yield return () => (["status", "--name", "demo", "--scope", "project"], "status");
         yield return () => (["status", "--name", "demo", "--project", @"C:\src\repo"], "status");
         yield return () => (["status", "--name", "demo", "--scope", "project", "--project", "relative"], "status");
@@ -34,34 +34,34 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "demo", "--owned-root", "relative"], "status");
         yield return () => (["status", "--name", "demo", "stray"], "status");
         yield return () => (["status", "--name", "demo", "--name", "again"], "status");
-        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--"], "register");
         yield return () => (["register", "--name", "demo", "--scope", "user", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--env", "1BAD=x", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--client-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
-        yield return () => (["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--take-over"], "unregister");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--env", "1BAD=x", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--harness-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
+        yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--take-over"], "unregister");
 
         // The Codex settings: a word or a whole number of seconds, by register only, for a
-        // run that includes Codex, at --scope user. Each client a row names is an
+        // run that includes Codex, at --scope user. Each harness a row names is an
         // executable no machine has, so not even a parser that let the row through could
-        // run a client.
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "never", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "Approve", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-startup-timeout", "0", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-startup-timeout", "86401", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "1.5", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "60s", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600", "--codex-tool-timeout", "700", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
+        // run a harness.
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "never", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "Approve", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--startup-timeout", "0", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--startup-timeout", "86401", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "1.5", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "60s", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600", "--tool-timeout", "700", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--harness-exe", @"claude-code=X:\none\claude.exe", "--codex-tool-approval", "approve", "--", "x.exe"], "register");
 
-        // The approval for every client: approve or unset, by register only.
-        yield return () => (["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
-        yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve"], "status");
-        yield return () => (["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
+        // The approval for every harness: approve or unset, by register only.
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
+        yield return () => (["status", "--name", "demo", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve"], "status");
+        yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
 
-        yield return () => (["status", "--name", "demo", "--client-exe", @"claude-code=X:\none\claude.exe", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve"], "status");
-        yield return () => (["unregister", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", @"codex=X:\none\codex.exe", "--codex-tool-timeout", "600"], "unregister");
+        yield return () => (["status", "--name", "demo", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--codex-tool-approval", "approve"], "status");
+        yield return () => (["unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600"], "unregister");
         yield return () => (["describe", "--name", "demo"], "describe");
         yield return () => (["license", "--", "x"], "license");
 
@@ -74,7 +74,7 @@ internal sealed partial class ContractTests
         yield return () => (["help", "path"], "help");
         yield return () => (["help", "path", "add"], "help");
         yield return () => (["status", "--name", "demo", "--path-folder", @"X:\Demo"], "status");
-        yield return () => (["register", "--name", "demo", "--client", "codex", "--client-exe", @"codex=X:\none\codex.exe", "--path-folder", @"X:\Demo", "--", "demo-mcp.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--path-folder", @"X:\Demo", "--", "demo-mcp.exe"], "register");
     }
 
     /// <summary>--version prints the version and a line feed, and nothing else.</summary>
@@ -242,7 +242,7 @@ internal sealed partial class ContractTests
     public async Task StdinIsNeverRead()
     {
         using var scratch = Scratch.Create("stdin");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
 
         foreach (var arguments in new[] { new[] { "describe" }, ["status", "--name", "demo", .. fakes.Arguments], ["frobnicate"] })
         {
@@ -275,10 +275,10 @@ internal sealed partial class ContractTests
             "--stdio",
         ];
 
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var run = await Tool.RunAsync(
             Tool.Sandbox(scratch),
-            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--dry-run", "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", .. tail]);
+            ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--dry-run", "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", .. tail]);
 
         using var document = Tool.Document(run);
         var server = document.RootElement.GetProperty("server");

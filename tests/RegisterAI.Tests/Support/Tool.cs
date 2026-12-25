@@ -7,7 +7,7 @@ namespace RegisterAI.Tests.Support;
 
 /// <summary>
 /// Runs the published RegisterAI.exe the way a caller does, in an environment that
-/// points every client at scratch folders.
+/// points every harness at scratch folders.
 /// </summary>
 internal static class Tool
 {
@@ -15,9 +15,9 @@ internal static class Tool
     public static TimeSpan Budget { get; } = TimeSpan.FromSeconds(90);
 
     /// <summary>
-    /// The variables every run gets: the client configuration folders, the profile
+    /// The variables every run gets: the harness configuration folders, the profile
     /// variables and the temporary folder point into the scratch folder, so neither the
-    /// tool nor a client it starts can reach a real configuration through them, and a
+    /// tool nor a harness it starts can reach a real configuration through them, and a
     /// scratch Codex home the tool makes is made there too.
     /// </summary>
     /// <param name="scratch">The test's scratch folder.</param>

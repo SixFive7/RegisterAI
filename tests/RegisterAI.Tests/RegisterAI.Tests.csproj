@@ -24,12 +24,12 @@
     <ProjectReference Include="..\..\src\RegisterAI\RegisterAI.csproj" />
     <!-- Built first so its output exists; the tests copy it as claude.exe and
          codex.exe. Its model is also compiled in here, for the decision tests,
-         and what the client start tests ask the process for. -->
-    <ProjectReference Include="..\FakeClient\FakeClient.csproj" ReferenceOutputAssembly="false" />
-    <Compile Include="..\FakeClient\ClientModel.cs" Link="Support\ClientModel.cs" />
-    <Compile Include="..\FakeClient\AppServerModel.cs" Link="Support\AppServerModel.cs" />
-    <Compile Include="..\FakeClient\FirstLook.cs" Link="Support\FirstLook.cs" />
-    <Compile Include="..\FakeClient\StandIn.cs" Link="Support\StandIn.cs" />
+         and what the harness start tests ask the process for. -->
+    <ProjectReference Include="..\FakeHarness\FakeHarness.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="..\FakeHarness\HarnessModel.cs" Link="Support\HarnessModel.cs" />
+    <Compile Include="..\FakeHarness\AppServerModel.cs" Link="Support\AppServerModel.cs" />
+    <Compile Include="..\FakeHarness\FirstLook.cs" Link="Support\FirstLook.cs" />
+    <Compile Include="..\FakeHarness\StandIn.cs" Link="Support\StandIn.cs" />
   </ItemGroup>
 
 </Project>

@@ -10,7 +10,7 @@ namespace RegisterAI.Tests.Support;
 /// </summary>
 /// <remarks>
 /// Nothing a test writes lands anywhere else: not the profile, not the temp
-/// folder, and never a client's real configuration.
+/// folder, and never a harness's real configuration.
 /// </remarks>
 internal sealed class Scratch : IDisposable
 {

@@ -35,14 +35,14 @@ internal sealed class DecisionTableTests
         yield return () => (Verb.Register, State.Foreign, "replace", false, Change.RefusedForeign, 3);
         yield return () => (Verb.Register, State.Foreign, "take-over", false, Change.Replaced, 0);
         yield return () => (Verb.Register, State.Unreadable, "take-over", false, Change.RefusedUnreadable, 4);
-        yield return () => (Verb.Register, State.Unknown, "", false, Change.ClientNotFound, 5);
+        yield return () => (Verb.Register, State.Unknown, "", false, Change.HarnessNotFound, 5);
 
         yield return () => (Verb.Unregister, State.Absent, "", false, Change.None, 0);
         yield return () => (Verb.Unregister, State.Ours, "", true, Change.Removed, 0);
         yield return () => (Verb.Unregister, State.OursStale, "", false, Change.Removed, 0);
         yield return () => (Verb.Unregister, State.Foreign, "", false, Change.RefusedForeign, 3);
         yield return () => (Verb.Unregister, State.Unreadable, "", false, Change.RefusedUnreadable, 4);
-        yield return () => (Verb.Unregister, State.Unknown, "", false, Change.ClientNotFound, 5);
+        yield return () => (Verb.Unregister, State.Unknown, "", false, Change.HarnessNotFound, 5);
     }
 
     /// <summary>The state-by-verb table.</summary>
@@ -56,14 +56,14 @@ internal sealed class DecisionTableTests
         {
             Verb = row.Verb,
             Name = "demo",
-            Clients = [ClientId.ClaudeCode],
+            Harnesses = [HarnessId.ClaudeCode],
             Replace = row.Flags is "replace",
             TakeOver = row.Flags is "take-over",
         };
 
         var action = row.Verb is Verb.Status ? Change.None : Engine.Decide(request, row.State, row.NamesCommand);
         var view = new EntryView(row.State, null, [], [], null);
-        var result = new ClientResult { Client = ClientId.ClaudeCode, Before = view, Action = action, After = view };
+        var result = new HarnessResult { Harness = HarnessId.ClaudeCode, Before = view, Action = action, After = view };
 
         await Assert.That(action).IsEqualTo(row.Action);
         await Assert.That(Engine.ExitCode(request, [result])).IsEqualTo(row.ExitCode);
@@ -80,11 +80,11 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(' ', Vocabulary.States.Select(state => state.Word)))
             .IsEqualTo("absent ours ours-stale foreign unreadable unknown");
         await Assert.That(string.Join(' ', Vocabulary.Actions.Select(action => action.Word)))
-            .IsEqualTo("none added replaced updated removed refused-foreign refused-unreadable client-not-found failed");
+            .IsEqualTo("none added replaced updated removed refused-foreign refused-unreadable harness-not-found failed");
         await Assert.That(string.Join(' ', Vocabulary.Advice.Select(advice => advice.Code)))
-            .IsEqualTo("approval-overridden claude-restart-session claude-settings-not-set codex-new-thread codex-restart-for-path entry-disabled codex-settings-not-set");
+            .IsEqualTo("approval-overridden restart-session settings-not-set restart-session restart-for-path entry-disabled settings-not-set");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodes.Select(code => code.Code + "=" + code.Name)))
-            .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=client-not-found 6=settings-not-set");
+            .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=harness-not-found 6=settings-not-set");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodeOrder)).IsEqualTo("1 4 3 5 6 0");
         await Assert.That(Describe.Schema()).Contains("\"schema\": { \"const\": 2 }");
         await Assert.That(string.Join(", ", CommandLine.Verbs.Select(verb => verb.Name)))
@@ -96,32 +96,32 @@ internal sealed class DecisionTableTests
     }
 
     /// <summary>
-    /// With several clients the code is the first of 1, 4, 3, 5, 6 and 0 that applies, and
-    /// with --client all a missing client counts only when every client is missing.
+    /// With several harnesses the code is the first of 1, 4, 3, 5, 6 and 0 that applies, and
+    /// with --harness all a missing harness counts only when every harness is missing.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task SeveralClientsTakeTheFirstCodeThatAppliesAndAllForgivesOneMissingClient()
+    public async Task SeveralHarnessesTakeTheFirstCodeThatAppliesAndAllForgivesOneMissingHarness()
     {
-        static ClientResult of(Change change, string? error = null)
+        static HarnessResult of(Change change, string? error = null)
         {
             var view = new EntryView(State.Absent, null, [], [], null);
 
-            return new ClientResult { Client = ClientId.ClaudeCode, Before = view, Action = change, After = view, Error = error };
+            return new HarnessResult { Harness = HarnessId.ClaudeCode, Before = view, Action = change, After = view, Error = error };
         }
 
-        var named = Bench.Parse("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--", "x.exe");
-        var all = named with { AllClients = true };
+        var named = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--", "x.exe");
+        var all = named with { AllHarnesses = true };
 
         await Assert.That(Engine.ExitCode(named, [of(Change.RefusedForeign), of(Change.Failed)])).IsEqualTo(1);
         await Assert.That(Engine.ExitCode(named, [of(Change.RefusedForeign), of(Change.RefusedUnreadable)])).IsEqualTo(4);
-        await Assert.That(Engine.ExitCode(named, [of(Change.ClientNotFound), of(Change.RefusedForeign)])).IsEqualTo(3);
-        await Assert.That(Engine.ExitCode(named, [of(Change.Added), of(Change.ClientNotFound)])).IsEqualTo(5);
-        await Assert.That(Engine.ExitCode(all, [of(Change.Added), of(Change.ClientNotFound)])).IsEqualTo(0);
-        await Assert.That(Engine.ExitCode(all, [of(Change.ClientNotFound), of(Change.ClientNotFound)])).IsEqualTo(5);
+        await Assert.That(Engine.ExitCode(named, [of(Change.HarnessNotFound), of(Change.RefusedForeign)])).IsEqualTo(3);
+        await Assert.That(Engine.ExitCode(named, [of(Change.Added), of(Change.HarnessNotFound)])).IsEqualTo(5);
+        await Assert.That(Engine.ExitCode(all, [of(Change.Added), of(Change.HarnessNotFound)])).IsEqualTo(0);
+        await Assert.That(Engine.ExitCode(all, [of(Change.HarnessNotFound), of(Change.HarnessNotFound)])).IsEqualTo(5);
         await Assert.That(Engine.ExitCode(all, [of(Change.None), of(Change.Removed)])).IsEqualTo(0);
-        await Assert.That(Engine.ExitCode(named, [of(Change.Added, "no approval"), of(Change.ClientNotFound)])).IsEqualTo(5);
-        await Assert.That(Engine.ExitCode(all, [of(Change.Added, "no approval"), of(Change.ClientNotFound)])).IsEqualTo(6);
+        await Assert.That(Engine.ExitCode(named, [of(Change.Added, "no approval"), of(Change.HarnessNotFound)])).IsEqualTo(5);
+        await Assert.That(Engine.ExitCode(all, [of(Change.Added, "no approval"), of(Change.HarnessNotFound)])).IsEqualTo(6);
         await Assert.That(Engine.ExitCode(named, [of(Change.Added), of(Change.None, "no approval")])).IsEqualTo(6);
     }
 }

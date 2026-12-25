@@ -62,9 +62,9 @@ internal static class Report
             foreach (var item in result.Results)
             {
                 writer.WriteStartObject();
-                writer.WriteString("client", item.Client.Info().Word);
+                writer.WriteString("harness", item.Harness.Info().Word);
                 writer.WriteString("scope", "user");
-                writer.WriteNullableString("clientPath", item.ClientPath);
+                writer.WriteNullableString("harnessPath", item.HarnessPath);
                 writer.WriteNullableString("config", item.Config);
 
                 if (request.Verb is Verb.Status)

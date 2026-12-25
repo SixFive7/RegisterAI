@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>What the fake client found around itself, as <see cref="FakeClient.FirstLook"/> wrote it.</summary>
+/// <summary>What the fake harness found around itself, as <see cref="FakeHarness.FirstLook"/> wrote it.</summary>
 /// <param name="Pid">Its process id.</param>
 /// <param name="Arguments">Its argument vector.</param>
 /// <param name="Directory">The folder it runs in.</param>
@@ -21,7 +21,7 @@ internal sealed record Look(
     uint OnConsole)
 {
     /// <summary>The looks in a file, in the order the processes started.</summary>
-    /// <param name="file">The file <c>FAKECLIENT_LOOK</c> named.</param>
+    /// <param name="file">The file <c>FAKEHARNESS_LOOK</c> named.</param>
     /// <returns>The looks.</returns>
     public static async Task<List<Look>> ReadAsync(string file) =>
         [.. (await File.ReadAllLinesAsync(file)).Select(Parse)];

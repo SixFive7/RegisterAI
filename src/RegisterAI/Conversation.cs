@@ -3,35 +3,35 @@
 
 namespace RegisterAI;
 
-/// <summary>Lines to and from a client that is talked to over its standard input and output.</summary>
+/// <summary>Lines to and from a harness that is talked to over its standard input and output.</summary>
 internal interface IConversation
 {
-    /// <summary>Writes one line to the client's standard input.</summary>
+    /// <summary>Writes one line to the harness's standard input.</summary>
     /// <param name="line">The line, without its line feed.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>Whether it was written; false when the client has closed its input.</returns>
+    /// <returns>Whether it was written; false when the harness has closed its input.</returns>
     Task<bool> SendAsync(string line, CancellationToken cancellationToken);
 
-    /// <summary>The client's next line of standard output.</summary>
+    /// <summary>The harness's next line of standard output.</summary>
     /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>The line, or null when the client has closed its output.</returns>
+    /// <returns>The line, or null when the harness has closed its output.</returns>
     Task<string?> ReceiveAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Starts a client that is talked to line by line, and waits for it within a budget.</summary>
+/// <summary>Starts a harness that is talked to line by line, and waits for it within a budget.</summary>
 internal interface IConverser
 {
     /// <summary>
-    /// Starts a client, hands its standard input and output to <paramref name="talk"/>,
+    /// Starts a harness, hands its standard input and output to <paramref name="talk"/>,
     /// then ends its input and waits for it to exit, or stops it when the budget runs out.
     /// </summary>
-    /// <param name="executable">The client, a full path.</param>
+    /// <param name="executable">The harness, a full path.</param>
     /// <param name="arguments">Its arguments, passed one by one.</param>
     /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="environment">Variables to set on top of this process's own.</param>
     /// <param name="budget">How long the whole conversation may take.</param>
     /// <param name="talk">What is said; it gets a token that ends with the budget.</param>
-    /// <returns>How it ended, with what it wrote to stderr as the output. Never throws for a client that fails.</returns>
+    /// <returns>How it ended, with what it wrote to stderr as the output. Never throws for a harness that fails.</returns>
     Task<RunOutcome> ConverseAsync(
         string executable,
         IReadOnlyList<string> arguments,
@@ -42,7 +42,7 @@ internal interface IConverser
 }
 
 /// <summary>
-/// The real converser: a <see cref="ClientProcess"/> that is talked to until the talk is
+/// The real converser: a <see cref="HarnessProcess"/> that is talked to until the talk is
 /// over, and whose input is ended then.
 /// </summary>
 internal sealed class ProcessConverser : IConverser
@@ -58,15 +58,15 @@ internal sealed class ProcessConverser : IConverser
     {
         ArgumentNullException.ThrowIfNull(talk);
 
-        using var client = ClientProcess.Start(executable, arguments, workingDirectory, environment, out var failure);
+        using var harness = HarnessProcess.Start(executable, arguments, workingDirectory, environment, out var failure);
 
-        if (client is null)
+        if (harness is null)
         {
             return RunOutcome.NotStarted(failure);
         }
 
-        var error = client.ReadErrorAsync();
-        var conversation = new PipeConversation(client);
+        var error = harness.ReadErrorAsync();
+        var conversation = new PipeConversation(harness);
         int? exitCode = null;
         Task? talking = null;
         Task? draining = null;
@@ -85,23 +85,23 @@ internal sealed class ProcessConverser : IConverser
                 // Whatever it says after the last answer is read and dropped, so a full
                 // pipe never holds it up on its way out.
                 draining = conversation.DrainAsync();
-                exitCode = await client.EndAsync(limit.Token).ConfigureAwait(false);
+                exitCode = await harness.EndAsync(limit.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                await client.StopAsync().ConfigureAwait(false);
+                await harness.StopAsync().ConfigureAwait(false);
             }
         }
 
         await Settle(talking).ConfigureAwait(false);
         await Settle(draining).ConfigureAwait(false);
 
-        var said = await ClientProcess.CollectAsync(error).ConfigureAwait(false);
+        var said = await HarnessProcess.CollectAsync(error).ConfigureAwait(false);
 
-        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !client.OutputIsUtf8 };
+        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !harness.OutputIsUtf8 };
     }
 
-    /// <summary>Lets a talk or a drain that was cut off end, now that the client is gone, without its ending mattering.</summary>
+    /// <summary>Lets a talk or a drain that was cut off end, now that the harness is gone, without its ending mattering.</summary>
     private static async Task Settle(Task? pending)
     {
         if (pending is null || pending.IsCompleted)
@@ -111,7 +111,7 @@ internal sealed class ProcessConverser : IConverser
 
         try
         {
-            await pending.WaitAsync(ClientProcess.AfterTheEnd).ConfigureAwait(false);
+            await pending.WaitAsync(HarnessProcess.AfterTheEnd).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException)
         {
@@ -120,18 +120,18 @@ internal sealed class ProcessConverser : IConverser
     }
 
     /// <summary>
-    /// The two pipes of a started client, as lines. Its output ends, as far as the talk is
+    /// The two pipes of a started harness, as lines. Its output ends, as far as the talk is
     /// concerned, at the first line that is not UTF-8: an answer in it cannot be read as it
     /// was sent, and what the outcome says about it is the failure.
     /// </summary>
-    private sealed class PipeConversation(ClientProcess client) : IConversation
+    private sealed class PipeConversation(HarnessProcess harness) : IConversation
     {
         public async Task<bool> SendAsync(string line, CancellationToken cancellationToken)
         {
             try
             {
-                await client.Input.WriteAsync((line + "\n").AsMemory(), cancellationToken).ConfigureAwait(false);
-                await client.Input.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await harness.Input.WriteAsync((line + "\n").AsMemory(), cancellationToken).ConfigureAwait(false);
+                await harness.Input.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                 return true;
             }
@@ -145,7 +145,7 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                return await client.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                return await harness.ReadLineAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {
@@ -153,12 +153,12 @@ internal sealed class ProcessConverser : IConverser
             }
         }
 
-        /// <summary>Ends the client's input, which is how it learns the conversation is over.</summary>
+        /// <summary>Ends the harness's input, which is how it learns the conversation is over.</summary>
         public void End()
         {
             try
             {
-                client.Input.Close();
+                harness.Input.Close();
             }
             catch (IOException)
             {
@@ -170,11 +170,11 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                await client.DrainAsync().ConfigureAwait(false);
+                await harness.DrainAsync().ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {
-                // Gone with the client.
+                // Gone with the harness.
             }
         }
     }

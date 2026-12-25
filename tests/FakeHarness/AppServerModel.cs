@@ -7,13 +7,13 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace RegisterAI.FakeClient;
+namespace RegisterAI.FakeHarness;
 
 /// <summary>
 /// A model of <c>codex app-server</c> as far as RegisterAI talks to it: one JSON message
 /// per line without a <c>jsonrpc</c> member, <c>initialize</c> first, then
 /// <c>config/value/write</c> and <c>config/batchWrite</c> on the
-/// servers the Codex model of <see cref="ClientModel"/> keeps. It answers the way
+/// servers the Codex model of <see cref="HarnessModel"/> keeps. It answers the way
 /// codex-cli 0.178.0-alpha.5 does, measured 2026-12-15: a request before
 /// <c>initialize</c> is refused with <c>Not initialized</c>, a write into a server that
 /// does not exist or of a value the key does not take is refused with code -32600 and
@@ -24,7 +24,7 @@ namespace RegisterAI.FakeClient;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>FAKECLIENT_APPSERVER</c> makes it misbehave: <c>absent</c> exits at once the way a
+/// <c>FAKEHARNESS_APPSERVER</c> makes it misbehave: <c>absent</c> exits at once the way a
 /// Codex without the subcommand does, taking the word for a prompt and finding no
 /// terminal; <c>no-value-write</c> does not have <c>config/value/write</c>, and
 /// <c>no-batch-write</c> does not have <c>config/batchWrite</c>; <c>refuse-batch</c>
@@ -50,7 +50,7 @@ namespace RegisterAI.FakeClient;
 /// <para>
 /// Unless it is started with <c>-c features.plugins=false</c>, it syncs Codex's curated
 /// plugins at its start, the way the real one does: it takes the sync's lock under
-/// <c>.tmp</c> in the home, and the fake client's process starts a stand-in for the git
+/// <c>.tmp</c> in the home, and the fake harness's process starts a stand-in for the git
 /// the real sync starts, which inherits the app-server's handles and holds them for
 /// <see cref="PluginSyncHold"/> after the app-server is gone. Measured at codex-cli
 /// 0.178.0-alpha.5 on 2026-12-15: in each of 4 starts without the override that git was
@@ -60,7 +60,7 @@ namespace RegisterAI.FakeClient;
 internal sealed class AppServerModel
 {
     /// <summary>The variable that makes it misbehave.</summary>
-    public const string ModeVariable = "FAKECLIENT_APPSERVER";
+    public const string ModeVariable = "FAKEHARNESS_APPSERVER";
 
     /// <summary>Every way it misbehaves.</summary>
     public static IReadOnlyList<string> Modes { get; } =
@@ -69,7 +69,7 @@ internal sealed class AppServerModel
         "crash", "crash-quote-config", "refuse-quote-config", "noisy", "latin1", "warn-stuck",
     ];
 
-    /// <summary>The argument the fake client's process starts its stand-in for the plugin sync's git with.</summary>
+    /// <summary>The argument the fake harness's process starts its stand-in for the plugin sync's git with.</summary>
     public const string StandInArgument = "--fake-plugin-sync-git";
 
     /// <summary>JSON written the way a Rust program writes it, with nothing escaped beyond what JSON needs.</summary>
@@ -150,7 +150,7 @@ internal sealed class AppServerModel
     {
         ArgumentNullException.ThrowIfNull(variable);
 
-        ClientModel.Log(executable, arguments, workingDirectory, variable);
+        HarnessModel.Log(executable, arguments, workingDirectory, variable);
 
         var mode = variable(ModeVariable) ?? string.Empty;
 
@@ -165,9 +165,9 @@ internal sealed class AppServerModel
             return null;
         }
 
-        if (ClientModel.OpenHome(variable) is not { } home)
+        if (HarnessModel.OpenHome(variable) is not { } home)
         {
-            refused = ClientModel.HomeRefused(variable);
+            refused = HarnessModel.HomeRefused(variable);
             return null;
         }
 
@@ -185,7 +185,7 @@ internal sealed class AppServerModel
             }
         }
 
-        var pluginSync = !ClientModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
+        var pluginSync = !HarnessModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
 
         if (pluginSync)
         {
@@ -202,7 +202,7 @@ internal sealed class AppServerModel
     /// <returns>Whether it does.</returns>
     public static bool IsAppServer(string executable, IReadOnlyList<string> arguments) =>
         Path.GetFileNameWithoutExtension(executable).Equals("codex", StringComparison.OrdinalIgnoreCase)
-        && ClientModel.Overrides(arguments).Command is ["app-server", ..];
+        && HarnessModel.Overrides(arguments).Command is ["app-server", ..];
 
     /// <summary>The lines it writes in answer to one line of input.</summary>
     /// <param name="line">The line, without its line feed.</param>
@@ -317,7 +317,7 @@ internal sealed class AppServerModel
     /// </summary>
     private string VariableQuoted()
     {
-        var (key, value) = ClientModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last();
+        var (key, value) = HarnessModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last();
         var quote = value!.GetValue<string>().Contains('\\', StringComparison.Ordinal) ? '\'' : '"';
 
         return $"TOML parse error at line 4, column 1\n  |\n4 | {key} = {quote}{value}{quote}\n  | ^\n";
@@ -328,7 +328,7 @@ internal sealed class AppServerModel
 
     private string Write(JsonNode id, JsonObject parameters)
     {
-        var servers = ClientModel.LoadServers(Home);
+        var servers = HarnessModel.LoadServers(Home);
 
         if (Check(servers, parameters) is { } refused)
         {
@@ -337,15 +337,15 @@ internal sealed class AppServerModel
 
         var key = Apply(servers, parameters);
 
-        ClientModel.SaveServers(Home, servers);
+        HarnessModel.SaveServers(Home, servers);
 
-        return Result(id, Written(servers, ClientModel.Managed(_variable).ContainsKey(key)));
+        return Result(id, Written(servers, HarnessModel.Managed(_variable).ContainsKey(key)));
     }
 
     /// <summary>Writes every edit of a batch, or none of them when one is refused; null when it crashed before it answered.</summary>
     private string? Batch(JsonNode id, JsonObject parameters)
     {
-        var servers = ClientModel.LoadServers(Home);
+        var servers = HarnessModel.LoadServers(Home);
         var edits = (parameters["edits"] as JsonArray ?? []).Select(edit => edit as JsonObject ?? []).ToList();
 
         // The values it was sent first, so that a cut does not take them away, escaped the
@@ -375,10 +375,10 @@ internal sealed class AppServerModel
 
         foreach (var edit in edits)
         {
-            managed |= ClientModel.Managed(_variable).ContainsKey(Apply(servers, edit));
+            managed |= HarnessModel.Managed(_variable).ContainsKey(Apply(servers, edit));
         }
 
-        ClientModel.SaveServers(Home, servers);
+        HarnessModel.SaveServers(Home, servers);
 
         if (_mode is "crash-after-batch")
         {
@@ -408,7 +408,7 @@ internal sealed class AppServerModel
             return $"Invalid configuration: invalid transport\nin `mcp_servers.{name}`\n";
         }
 
-        return value is not null && !ClientModel.Lacks(_variable).Contains(key) && Invalid(key, value) is { } invalid
+        return value is not null && !HarnessModel.Lacks(_variable).Contains(key) && Invalid(key, value) is { } invalid
             ? $"Invalid configuration: {invalid}\nin `mcp_servers.{name}.{key}`\n"
             : null;
     }
@@ -436,7 +436,7 @@ internal sealed class AppServerModel
     {
         ["status"] = managed ? "okOverridden" : "ok",
         ["version"] = Version(servers),
-        ["filePath"] = Path.Combine(Home, ClientModel.CodexStateFile),
+        ["filePath"] = Path.Combine(Home, HarnessModel.CodexStateFile),
         ["overriddenMetadata"] = managed ? new JsonObject { ["message"] = "Managed configuration sets this key." } : null,
     };
 

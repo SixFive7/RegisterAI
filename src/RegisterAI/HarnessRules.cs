@@ -6,13 +6,13 @@ using System.Text.Json;
 namespace RegisterAI;
 
 /// <summary>
-/// How each client is found, written to and described. Every difference between the
-/// two clients that the engine acts on lives here, so the engine has no branch on
-/// which client it holds.
+/// How each harness is found, written to and described. Every difference between the
+/// two harnesses that the engine acts on lives here, so the engine has no branch on
+/// which harness it holds.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Both clients are written only through their own commands, <c>mcp add</c> and
+/// Both harnesses are written only through their own commands, <c>mcp add</c> and
 /// <c>mcp remove</c>, and never by editing their files: the file formats are theirs, and
 /// a hand-rolled writer is a second implementation of somebody else's schema.
 /// </para>
@@ -22,7 +22,7 @@ namespace RegisterAI;
 /// own, so RegisterAI leaves that variable as the caller has it.
 /// </para>
 /// </remarks>
-internal static class ClientRules
+internal static class HarnessRules
 {
     /// <summary>Codex's configuration folder in the profile, where <c>CODEX_HOME</c> is not set.</summary>
     public const string CodexFolder = ".codex";
@@ -49,73 +49,73 @@ internal static class ClientRules
     private static readonly string[] ClaudeCodePlatformPackages = ["claude-code-win32-x64", "claude-code-win32-arm64"];
 
     /// <summary>
-    /// Finds a client's executable: the one <c>--client-exe</c> names, else the first on
-    /// PATH, else the places each client's own installers use. Every place but
-    /// <c>--client-exe</c> takes a <c>claude.exe</c> only when its version resource names the
+    /// Finds a harness's executable: the one <c>--harness-exe</c> names, else the first on
+    /// PATH, else the places each harness's own installers use. Every place but
+    /// <c>--harness-exe</c> takes a <c>claude.exe</c> only when its version resource names the
     /// product Claude Code, because the Claude desktop app has a <c>claude.exe</c> as well.
     /// A <c>codex.exe</c> is taken by its name.
     /// </summary>
-    /// <param name="client">The client.</param>
-    /// <param name="request">The request, for <c>--client-exe</c>.</param>
+    /// <param name="harness">The harness.</param>
+    /// <param name="request">The request, for <c>--harness-exe</c>.</param>
     /// <param name="machine">Where to look.</param>
     /// <returns>A full path, or null.</returns>
-    public static string? Locate(ClientId client, Request request, Machine machine) => Search(client, request, machine, new Looked());
+    public static string? Locate(HarnessId harness, Request request, Machine machine) => Search(harness, request, machine, new Looked());
 
     /// <summary>
-    /// The sentence for a client that was not found, naming every place looked and every
-    /// file passed over because it is not the client.
+    /// The sentence for a harness that was not found, naming every place looked and every
+    /// file passed over because it is not the harness.
     /// </summary>
-    /// <param name="client">The client.</param>
-    /// <param name="request">The request, for <c>--client-exe</c>.</param>
+    /// <param name="harness">The harness.</param>
+    /// <param name="request">The request, for <c>--harness-exe</c>.</param>
     /// <param name="machine">The machine.</param>
     /// <param name="forStatus">Whether a status asked, which ran nothing either way.</param>
     /// <returns>The sentence.</returns>
-    public static string NotFound(ClientId client, Request request, Machine machine, bool forStatus = false)
+    public static string NotFound(HarnessId harness, Request request, Machine machine, bool forStatus = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(machine);
 
-        var info = client.Info();
+        var info = harness.Info();
         var consequence = forStatus ? $"so what {info.Name} has registered is not known" : $"so nothing was run for {info.Name}";
 
-        if (request.ClientExecutables.TryGetValue(client, out var named))
+        if (request.HarnessExecutables.TryGetValue(harness, out var named))
         {
-            return $"--client-exe names '{named}', which does not exist, {consequence}.";
+            return $"--harness-exe names '{named}', which does not exist, {consequence}.";
         }
 
         var looked = new Looked();
-        _ = Search(client, request, machine, looked);
+        _ = Search(harness, request, machine, looked);
 
         var passed = string.Join("; ", looked.PassedOver.Select(file => $"'{file.Path}', {file.Why}"));
 
-        if (client is ClientId.Codex)
+        if (harness is HarnessId.Codex)
         {
             var passedOver = passed.Length is 0 ? string.Empty : $" Passed over: {passed}.";
 
-            return $"{info.Executable} was not found on PATH, in '{LocalBin(machine)}', in the Codex desktop app's package '{CodexPackageFamily}', in the app's manifest '{CodexManifest(machine)}' or under '{NpmPackage(machine)}', {consequence}.{passedOver} Install it, or name it with --client-exe {info.Word}=<path>.";
+            return $"{info.Executable} was not found on PATH, in '{LocalBin(machine)}', in the Codex desktop app's package '{CodexPackageFamily}', in the app's manifest '{CodexManifest(machine)}' or under '{NpmPackage(machine)}', {consequence}.{passedOver} Install it, or name it with --harness-exe {info.Word}=<path>.";
         }
 
         var places = $"on PATH, in '{LocalBin(machine)}', in the npm package {Alternatives(looked.Packages)}, or in the VS Code extensions folder '{VsCodeExtensions(machine)}'";
         var notClaudeCode = passed.Length is 0 ? string.Empty : $" Passed over as not {ClaudeCodeProduct}: {passed}.";
 
-        return $"{info.Executable} was not found {places}, {consequence}.{notClaudeCode} Install it, or name it with --client-exe {info.Word}=<path>.";
+        return $"{info.Executable} was not found {places}, {consequence}.{notClaudeCode} Install it, or name it with --harness-exe {info.Word}=<path>.";
     }
 
     /// <summary>The file an entry lives in, whether or not it exists.</summary>
-    /// <param name="client">The client.</param>
+    /// <param name="harness">The harness.</param>
     /// <param name="machine">The machine.</param>
     /// <returns>The file.</returns>
     /// <remarks>
     /// Claude Code keeps its user configuration in <c>.config.json</c> inside its
     /// configuration folder when that file exists, and otherwise in <c>.claude.json</c>:
     /// inside <c>CLAUDE_CONFIG_DIR</c> when that is set, beside the profile when it is not.
-    /// Read from the client's own code on 2026-09-22 at Claude Code 2.1.278.
+    /// Read from the harness's own code on 2026-09-22 at Claude Code 2.1.278.
     /// </remarks>
-    public static string ConfigFile(ClientId client, Machine machine)
+    public static string ConfigFile(HarnessId harness, Machine machine)
     {
         ArgumentNullException.ThrowIfNull(machine);
 
-        if (client is ClientId.Codex)
+        if (harness is HarnessId.Codex)
         {
             return Path.Combine(machine.Variable(CodexHome) is { Length: > 0 } home ? home : Path.Combine(machine.Profile, CodexFolder), "config.toml");
         }
@@ -127,22 +127,22 @@ internal static class ClientRules
     }
 
     /// <summary>The arguments that write the entry.</summary>
-    /// <param name="client">The client.</param>
+    /// <param name="harness">The harness.</param>
     /// <param name="request">The name, environment and command line.</param>
     /// <returns>The arguments, one element each.</returns>
     /// <remarks>
-    /// <c>--</c> ends the client's own options, so a command or an argument that starts
+    /// <c>--</c> ends the harness's own options, so a command or an argument that starts
     /// with a dash is never read as one. The environment goes after the name: Claude
     /// Code's <c>--env</c> takes every value up to the next option, and a name written
     /// after it would be read as one more value.
     /// </remarks>
-    public static List<string> AddArguments(ClientId client, Request request)
+    public static List<string> AddArguments(HarnessId harness, Request request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var arguments = new List<string> { "mcp", "add", request.Name };
 
-        if (client is ClientId.ClaudeCode)
+        if (harness is HarnessId.ClaudeCode)
         {
             arguments.AddRange(["--scope", "user"]);
         }
@@ -160,11 +160,11 @@ internal static class ClientRules
     }
 
     /// <summary>The arguments that remove the entry. Claude Code is told the scope, so a remove never reaches a project's entry.</summary>
-    /// <param name="client">The client.</param>
+    /// <param name="harness">The harness.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>The arguments.</returns>
-    public static List<string> RemoveArguments(ClientId client, string name) =>
-        client is ClientId.ClaudeCode ? ["mcp", "remove", name, "--scope", "user"] : ["mcp", "remove", name];
+    public static List<string> RemoveArguments(HarnessId harness, string name) =>
+        harness is HarnessId.ClaudeCode ? ["mcp", "remove", name, "--scope", "user"] : ["mcp", "remove", name];
 
     /// <summary>Codex's read: every server, as JSON.</summary>
     /// <returns>The arguments.</returns>
@@ -182,18 +182,18 @@ internal static class ClientRules
     public static List<string> SettingsArguments(string name) => ["-c", $"mcp_servers.{name}.enabled=true", "mcp", "get", name];
 
     /// <summary>The PowerShell line that makes the same change by hand, with environment values as <c>&lt;value&gt;</c>.</summary>
-    /// <param name="client">The client.</param>
+    /// <param name="harness">The harness.</param>
     /// <param name="request">The request.</param>
     /// <param name="add">Whether the change writes the entry; otherwise it removes it.</param>
     /// <returns>The line.</returns>
-    public static string Manual(ClientId client, Request request, bool add)
+    public static string Manual(HarnessId harness, Request request, bool add)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var shown = request with { Environment = [.. request.Environment.Select(pair => new KeyValuePair<string, string>(pair.Key, "<value>"))] };
-        var arguments = add && request.Command is not null ? AddArguments(client, shown) : RemoveArguments(client, request.Name);
+        var arguments = add && request.Command is not null ? AddArguments(harness, shown) : RemoveArguments(harness, request.Name);
 
-        return Path.GetFileNameWithoutExtension(client.Info().Executable) + " " + string.Join(' ', arguments.Select(Shell.Quote));
+        return Path.GetFileNameWithoutExtension(harness.Info().Executable) + " " + string.Join(' ', arguments.Select(Shell.Quote));
     }
 
     private static string LocalBin(Machine machine) => Path.Combine(machine.Profile, ".local", "bin");
@@ -216,7 +216,7 @@ internal static class ClientRules
     /// <summary>
     /// The CLI the Codex desktop app names in its native-host manifest, which can be an
     /// older copy than the one in its package. The manifest can name any file, and a batch
-    /// file it names is passed over, because cmd.exe would read the client's arguments a
+    /// file it names is passed over, because cmd.exe would read the harness's arguments a
     /// second time.
     /// </summary>
     private static string? FromCodexManifest(Machine machine, Looked looked)
@@ -253,7 +253,7 @@ internal static class ClientRules
 
                 var full = Path.GetFullPath(candidate);
 
-                if (!ClientProcess.IsBatchFile(full))
+                if (!HarnessProcess.IsBatchFile(full))
                 {
                     return full;
                 }
@@ -286,17 +286,17 @@ internal static class ClientRules
     }
 
     /// <summary>The search behind <see cref="Locate"/> and <see cref="NotFound"/>, noting in <paramref name="looked"/> where it looked.</summary>
-    private static string? Search(ClientId client, Request request, Machine machine, Looked looked)
+    private static string? Search(HarnessId harness, Request request, Machine machine, Looked looked)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(machine);
 
-        if (request.ClientExecutables.TryGetValue(client, out var named))
+        if (request.HarnessExecutables.TryGetValue(harness, out var named))
         {
             return File.Exists(named) ? named : null;
         }
 
-        var executable = client.Info().Executable;
+        var executable = harness.Info().Executable;
 
         foreach (var folder in PathFolders(machine).Append(LocalBin(machine)))
         {
@@ -305,7 +305,7 @@ internal static class ClientRules
                 var candidate = Path.Combine(folder, executable);
 
                 if (Path.IsPathFullyQualified(candidate)
-                    && (client is ClientId.ClaudeCode ? looked.Take(candidate) : File.Exists(candidate) ? Path.GetFullPath(candidate) : null) is { } found)
+                    && (harness is HarnessId.ClaudeCode ? looked.Take(candidate) : File.Exists(candidate) ? Path.GetFullPath(candidate) : null) is { } found)
                 {
                     return found;
                 }
@@ -316,7 +316,7 @@ internal static class ClientRules
             }
         }
 
-        return client is ClientId.Codex
+        return harness is HarnessId.Codex
             ? FromCodexApp(machine) ?? FromCodexManifest(machine, looked) ?? FromNpm(machine)
             : FromClaudeCodeNpm(machine, looked) ?? FromVsCodeExtension(machine, looked);
     }
@@ -339,9 +339,9 @@ internal static class ClientRules
     /// taken, from the two places the install script reads: beside the package in the
     /// enclosing <c>node_modules</c>, then in the package's own. <c>claude.cmd</c> itself is
     /// never run: cmd.exe would read the arguments a second time, and the process started
-    /// would be cmd.exe and not the client.
+    /// would be cmd.exe and not the harness.
     /// </summary>
-    /// <remarks>Measured 2026-12-15 with npm 11.20.0 and @anthropic-ai/claude-code 2.1.347; see docs/clients.md.</remarks>
+    /// <remarks>Measured 2026-12-15 with npm 11.20.0 and @anthropic-ai/claude-code 2.1.347; see docs/harnesses.md.</remarks>
     private static string? FromClaudeCodeNpm(Machine machine, Looked looked)
     {
         foreach (var prefix in NpmPrefixes(machine))
@@ -415,7 +415,7 @@ internal static class ClientRules
     /// by number among those <c>.obsolete</c>, VS Code's list of the folders it replaced and
     /// will delete, does not name.
     /// </summary>
-    /// <remarks>Read from VS Code's files on 2026-12-15 with the extension at 2.1.347; see docs/clients.md.</remarks>
+    /// <remarks>Read from VS Code's files on 2026-12-15 with the extension at 2.1.347; see docs/harnesses.md.</remarks>
     private static string? FromVsCodeExtension(Machine machine, Looked looked)
     {
         var extensions = VsCodeExtensions(machine);

@@ -50,8 +50,8 @@ internal sealed record CodexSetting(string Key, string Option, string Member, Se
     public static IReadOnlyList<CodexSetting> All { get; } =
     [
         Approval,
-        new("startup_timeout_sec", "--codex-startup-timeout", "startupTimeout", SettingKind.Seconds, [], ["startup_timeout_ms"]),
-        new("tool_timeout_sec", "--codex-tool-timeout", "toolTimeout", SettingKind.Seconds, [], []),
+        new("startup_timeout_sec", "--startup-timeout", "startupTimeout", SettingKind.Seconds, [], ["startup_timeout_ms"]),
+        new("tool_timeout_sec", "--tool-timeout", "toolTimeout", SettingKind.Seconds, [], []),
     ];
 
     /// <summary>Whether two values, each as Codex prints it or null when not set, are the same.</summary>

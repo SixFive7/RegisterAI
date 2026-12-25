@@ -4,13 +4,13 @@
 namespace RegisterAI;
 
 /// <summary>
-/// Whether a client runs a server's tools without asking, in the words every client
+/// Whether a harness runs a server's tools without asking, in the words every harness
 /// shares: what <c>--tool-approval</c> takes, and what an entry's <c>toolApproval</c> says
-/// beside a word the client itself has for it.
+/// beside a word the harness itself has for it.
 /// </summary>
 internal static class ApprovalWords
 {
-    /// <summary>The register option that approves for every client, or takes the approval away.</summary>
+    /// <summary>The register option that approves for every harness, or takes the approval away.</summary>
     public const string Option = "--tool-approval";
 
     /// <summary>The tools run without asking. The default where an entry says nothing.</summary>
@@ -19,6 +19,6 @@ internal static class ApprovalWords
     /// <summary>Take an approval away, and write none in this run.</summary>
     public const string Unset = "unset";
 
-    /// <summary>The entry says nothing about it, so the client decides.</summary>
+    /// <summary>The entry says nothing about it, so the harness decides.</summary>
     public const string None = "none";
 }

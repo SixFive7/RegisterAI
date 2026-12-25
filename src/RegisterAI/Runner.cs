@@ -3,7 +3,7 @@
 
 namespace RegisterAI;
 
-/// <summary>What one client invocation did.</summary>
+/// <summary>What one harness invocation did.</summary>
 /// <param name="ExitCode">The exit code, or null when it did not run to an exit.</param>
 /// <param name="Output">What it said: both streams, each trimmed, standard output first. For a conversation, whose output the talk reads, its standard error alone.</param>
 /// <param name="TimedOut">Whether it ran past its budget and was stopped.</param>
@@ -12,8 +12,8 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
 {
     /// <summary>
     /// Its standard output alone, trimmed: the only text a reading parses, so that what a
-    /// client writes to its standard error never makes its answer unreadable. Empty for a
-    /// conversation, whose output the talk reads, and for a client that did not start.
+    /// harness writes to its standard error never makes its answer unreadable. Empty for a
+    /// conversation, whose output the talk reads, and for a harness that did not start.
     /// </summary>
     public required string Printed { get; init; }
 
@@ -37,27 +37,27 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
         _ => "exited " + ExitCode,
     };
 
-    /// <summary>A client that was not started, and why.</summary>
+    /// <summary>A harness that was not started, and why.</summary>
     /// <param name="failure">Why.</param>
     /// <returns>The outcome, with nothing said and no exit code.</returns>
     public static RunOutcome NotStarted(string? failure) => new(null, string.Empty, false, failure) { Printed = string.Empty };
 }
 
-/// <summary>Starts a client and waits for it within a budget.</summary>
+/// <summary>Starts a harness and waits for it within a budget.</summary>
 internal interface IRunner
 {
-    /// <summary>Runs a client to completion, or stops it when the budget runs out.</summary>
-    /// <param name="executable">The client, a full path.</param>
+    /// <summary>Runs a harness to completion, or stops it when the budget runs out.</summary>
+    /// <param name="executable">The harness, a full path.</param>
     /// <param name="arguments">Its arguments, passed one by one.</param>
     /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="environment">Variables to set on top of this process's own.</param>
     /// <param name="budget">How long it may run.</param>
-    /// <returns>What it did. Never throws for a client that fails.</returns>
+    /// <returns>What it did. Never throws for a harness that fails.</returns>
     Task<RunOutcome> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, TimeSpan budget);
 }
 
 /// <summary>
-/// The real runner: a <see cref="ClientProcess"/> whose input is ended at once and whose
+/// The real runner: a <see cref="HarnessProcess"/> whose input is ended at once and whose
 /// output is read to its end.
 /// </summary>
 internal sealed class ProcessRunner : IRunner
@@ -70,38 +70,38 @@ internal sealed class ProcessRunner : IRunner
         IReadOnlyDictionary<string, string> environment,
         TimeSpan budget)
     {
-        using var client = ClientProcess.Start(executable, arguments, workingDirectory, environment, out var failure);
+        using var harness = HarnessProcess.Start(executable, arguments, workingDirectory, environment, out var failure);
 
-        if (client is null)
+        if (harness is null)
         {
             return RunOutcome.NotStarted(failure);
         }
 
-        // A client that asks a question gets end of input at once.
-        client.Input.Close();
+        // A harness that asks a question gets end of input at once.
+        harness.Input.Close();
 
-        var output = client.ReadOutputAsync();
-        var error = client.ReadErrorAsync();
+        var output = harness.ReadOutputAsync();
+        var error = harness.ReadErrorAsync();
         int? exitCode = null;
 
         using (var limit = new CancellationTokenSource(budget))
         {
             try
             {
-                exitCode = await client.EndAsync(limit.Token).ConfigureAwait(false);
+                exitCode = await harness.EndAsync(limit.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                await client.StopAsync().ConfigureAwait(false);
+                await harness.StopAsync().ConfigureAwait(false);
             }
         }
 
-        var said = await ClientProcess.CollectAsync(output, error).ConfigureAwait(false);
+        var said = await HarnessProcess.CollectAsync(output, error).ConfigureAwait(false);
 
-        // The output alone, which has come to its end also when a process the client left
+        // The output alone, which has come to its end also when a process the harness left
         // behind holds only its error.
         var printed = output.IsCompletedSuccessfully ? (await output.ConfigureAwait(false)).Trim() : string.Empty;
 
-        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !client.OutputIsUtf8 };
+        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !harness.OutputIsUtf8 };
     }
 }

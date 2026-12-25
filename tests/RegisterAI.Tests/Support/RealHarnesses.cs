@@ -11,41 +11,41 @@ namespace RegisterAI.Tests.Support;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every run of a real client goes through <see cref="Tool.Sandbox"/>, so
+/// Every run of a real harness goes through <see cref="Tool.Sandbox"/>, so
 /// <c>CLAUDE_CONFIG_DIR</c>, <c>CODEX_HOME</c>, <c>USERPROFILE</c> and <c>HOME</c>
-/// point into the test's scratch folder and the client's own updater is off. The
+/// point into the test's scratch folder and the harness's own updater is off. The
 /// person's real configuration is read once at the end of each test, only to show that
 /// this run's folder is not in it.
 /// </para>
 /// <para>
-/// A machine without one of the clients skips these tests, loudly, and this is the one
+/// A machine without one of the harnesses skips these tests, loudly, and this is the one
 /// place in the suite allowed to skip at run time. With <c>REGISTERAI_RELEASE_RUN=1</c>
-/// a missing client fails instead, so no release is cut without them.
+/// a missing harness fails instead, so no release is cut without them.
 /// </para>
 /// </remarks>
-internal static class RealClients
+internal static class RealHarnesses
 {
-    /// <summary>The variable that turns a missing client from a skip into a failure.</summary>
+    /// <summary>The variable that turns a missing harness from a skip into a failure.</summary>
     public const string ReleaseVariable = "REGISTERAI_RELEASE_RUN";
 
     private static readonly SemaphoreSlim CopyGate = new(1, 1);
 
-    /// <summary>Both real clients, copied into scratch, or a skip when this machine lacks one.</summary>
+    /// <summary>Both real harnesses, copied into scratch, or a skip when this machine lacks one.</summary>
     /// <returns>The copies.</returns>
-    public static async Task<FakeClients> RequireAsync()
+    public static async Task<FakeHarnesses> RequireAsync()
     {
         var plain = new Request { Verb = Verb.Status };
         var machine = Machine.Real();
-        var claude = ClientRules.Locate(ClientId.ClaudeCode, plain, machine);
-        var codex = ClientRules.Locate(ClientId.Codex, plain, machine);
+        var claude = HarnessRules.Locate(HarnessId.ClaudeCode, plain, machine);
+        var codex = HarnessRules.Locate(HarnessId.Codex, plain, machine);
 
         if (claude is null || codex is null)
         {
-            var missing = $"This machine has no {(claude is null ? "claude.exe" : "codex.exe")} where RegisterAI looks, so the real-client tests cannot run.";
+            var missing = $"This machine has no {(claude is null ? "claude.exe" : "codex.exe")} where RegisterAI looks, so the real-harness tests cannot run.";
 
             if (Environment.GetEnvironmentVariable(ReleaseVariable) is "1")
             {
-                throw new InvalidOperationException(missing + " A release run needs both clients.");
+                throw new InvalidOperationException(missing + " A release run needs both harnesses.");
             }
 
             Skip.Test(missing);
@@ -55,7 +55,7 @@ internal static class RealClients
 
         try
         {
-            return new FakeClients(Copy(claude!), Copy(codex!));
+            return new FakeHarnesses(Copy(claude!), Copy(codex!));
         }
         finally
         {
@@ -160,14 +160,14 @@ internal static class RealClients
         return string.Join(' ', holding);
     }
 
-    /// <summary>Copies a client into scratch once per installed build, keyed by its size and time.</summary>
+    /// <summary>Copies a harness into scratch once per installed build, keyed by its size and time.</summary>
     private static string Copy(string source)
     {
         var info = new FileInfo(source);
         var folder = Path.Combine(
             RepositoryTree.Root,
             ".work",
-            "real-clients",
+            "real-harnesses",
             string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileNameWithoutExtension(source)}-{info.Length}-{info.LastWriteTimeUtc.Ticks}"));
         var copy = Path.Combine(folder, info.Name);
 

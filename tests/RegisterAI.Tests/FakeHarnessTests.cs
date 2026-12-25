@@ -7,13 +7,13 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// The fake client speaks each client's dialect as it was measured: Claude Code exits 1
+/// The fake harness speaks each harness's dialect as it was measured: Claude Code exits 1
 /// on a duplicate add and on removing nothing, Codex exits 0 on both and lists its
-/// servers as a JSON array. The real-client tests hold the same facts against the real
-/// clients, so a client that changes shows up as a disagreement and not as a fake that
+/// servers as a JSON array. The real-harness tests hold the same facts against the real
+/// harnesses, so a harness that changes shows up as a disagreement and not as a fake that
 /// quietly drifted.
 /// </summary>
-internal sealed class FakeClientTests
+internal sealed class FakeHarnessTests
 {
     /// <summary>Claude Code's add, duplicate add, remove and remove of nothing, at user scope.</summary>
     /// <returns>The test.</returns>
@@ -21,7 +21,7 @@ internal sealed class FakeClientTests
     public async Task TheClaudeDialectRefusesADuplicateAndAMissingNameWithExit1()
     {
         using var scratch = Scratch.Create("fake-claude");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var directory = scratch.Folder;
         var file = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json");
@@ -55,7 +55,7 @@ internal sealed class FakeClientTests
     public async Task TheCodexDialectIsIdempotentAndListsJson()
     {
         using var scratch = Scratch.Create("fake-codex");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
 
         await Assert.That((await RunAsync(fakes.Codex, sandbox, scratch.Folder, "mcp", "add", "demo", "--env", "A=1", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio")).ExitCode).IsEqualTo(0);
@@ -84,21 +84,21 @@ internal sealed class FakeClientTests
         await Assert.That(Directory.Exists(missing)).IsFalse();
     }
 
-    private static Task<ChildResult> RunAsync(string client, IReadOnlyDictionary<string, string?> environment, string directory, params string[] arguments) =>
-        Child.RunAsync(client, arguments, TimeSpan.FromSeconds(60), directory, environment);
+    private static Task<ChildResult> RunAsync(string harness, IReadOnlyDictionary<string, string?> environment, string directory, params string[] arguments) =>
+        Child.RunAsync(harness, arguments, TimeSpan.FromSeconds(60), directory, environment);
 
     /// <summary>
     /// Codex's settings: written through app-server, which refuses a bad word, a server
     /// that does not exist and a method it does not have; printed by mcp get, with the
     /// override refused for a name that has no entry; and dropped by an add of the same
-    /// name. The real-client tests hold the real Codex to the same line.
+    /// name. The real-harness tests hold the real Codex to the same line.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task TheCodexDialectTakesSettingsThroughAppServerAndPrintsThemInGet()
     {
         using var scratch = Scratch.Create("fake-settings");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
 
         await Assert.That(await CodexDialect.SettingsHeardAsync(fakes.Codex, scratch)).IsEqualTo(CodexDialect.Expected);
     }

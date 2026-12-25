@@ -32,7 +32,7 @@ internal sealed class ClaudeElsewhereTests
         _ = Project(bench, "broken", "settings.json", "{\"permissions\":{\"deny\":\"mcp__demo\"}}");
         List(bench, "asks", "denies", "one-tool", "broken", "gone");
 
-        var register = (await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+        var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(register.After.ToolApproval).IsEqualTo("approve");
         await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
@@ -185,23 +185,23 @@ internal sealed class ClaudeElsewhereTests
         using var bench = Bench.Create("elsewhere-write");
         _ = Managed(bench, "managed-settings.json", Rules("ask", "mcp__demo"));
 
-        var register = (await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+        var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(register.Action).IsEqualTo(Change.Added);
         await Assert.That(register.After.ToolApproval).IsEqualTo("ask");
         await Assert.That(register.Advice.Count(item => item.Code is Overridden)).IsEqualTo(1);
-        await Assert.That(register.Advice.Any(item => item.Code is "claude-settings-not-set")).IsFalse();
+        await Assert.That(register.Advice.Any(item => item.Code is "settings-not-set")).IsFalse();
         await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
 
-        var foreign = (await bench.RunAsync("status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Scratch.In("elsewhere"))).Results[0];
+        var foreign = (await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Scratch.In("elsewhere"))).Results[0];
 
         await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
         await Assert.That(foreign.Before.ToolApproval).IsNull();
         await Assert.That(foreign.Advice.Any(item => item.Code is Overridden)).IsFalse();
     }
 
-    private static async Task<ClientResult> StatusAsync(Bench bench) =>
-        (await bench.RunAsync("status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root)).Results[0];
+    private static async Task<HarnessResult> StatusAsync(Bench bench) =>
+        (await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root)).Results[0];
 
     private static string Rules(string list, string rule) => $"{{\"permissions\":{{\"{list}\":[\"{rule}\"]}}}}";
 

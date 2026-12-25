@@ -9,7 +9,7 @@
 ; console is set to, and every Console stream drops what its handle does not take
 ; without a word.
 ;
-; A client is started in one place, ClientProcess, which hides its window and refuses
+; A harness is started in one place, HarnessProcess, which hides its window and refuses
 ; what Windows should not be handed.
 ;
 ; RegisterAI writes nothing in the registry. It reads the PATH a new program gets,
@@ -18,7 +18,7 @@
 ; refused here; HouseRuleTests reads the native imports an analyzer cannot see.
 
 T:System.Console;stdout carries exactly one document per run and Terminal owns it. Write through Terminal.
-T:System.Diagnostics.ProcessStartInfo;A client is started through ClientProcess and nowhere else.
+T:System.Diagnostics.ProcessStartInfo;A harness is started through HarnessProcess and nowhere else.
 M:Microsoft.Win32.RegistryKey.SetValue(System.String,System.Object);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
 M:Microsoft.Win32.RegistryKey.SetValue(System.String,System.Object,Microsoft.Win32.RegistryValueKind);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.
 M:Microsoft.Win32.RegistryKey.CreateSubKey(System.String);RegisterAI writes nothing in the registry. Read a key through OpenSubKey(String), which opens it read-only.

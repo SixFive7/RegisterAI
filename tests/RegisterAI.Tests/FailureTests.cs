@@ -4,7 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Microsoft.Win32.SafeHandles;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -16,7 +16,7 @@ namespace RegisterAI.Tests;
 /// </summary>
 internal sealed class FailureTests
 {
-    /// <summary>What a client command can come to beside doing its work.</summary>
+    /// <summary>What a harness command can come to beside doing its work.</summary>
     private static readonly (string How, RunOutcome Outcome)[] Faults =
     [
         ("exits 1", new RunOutcome(1, "it went wrong", false, null) { Printed = string.Empty }),
@@ -41,8 +41,8 @@ internal sealed class FailureTests
     ];
 
     /// <summary>
-    /// The whole rule, one row for each failure the fake clients and the planted faults can
-    /// produce, and rows that must succeed as the control. A command is the verb, the client
+    /// The whole rule, one row for each failure the fake harnesses and the planted faults can
+    /// produce, and rows that must succeed as the control. A command is the verb, the harness
     /// and the options beyond the name, the owned root and the server.
     /// </summary>
     private static IEnumerable<Row> Rows()
@@ -62,8 +62,8 @@ internal sealed class FailureTests
             yield return new($"a rewrite, app-server {mode}", mode is "noisy" or "no-value-write" or "crash-after-batch" ? 0 : 1, [.. codex, "--replace", .. options], OldCodex + Mode(mode));
         }
 
-        yield return new("a rewrite, and a setting beside it that is not taken", 6, [.. codex, "--replace", "--codex-tool-timeout", "700"], OwnCodex + Mode("no-value-write"));
-        yield return new("a Codex that does not know the key", 6, codex, bench => bench.Variables[ClientModel.LacksVariable] = "default_tools_approval_mode");
+        yield return new("a rewrite, and a setting beside it that is not taken", 6, [.. codex, "--replace", "--tool-timeout", "700"], OwnCodex + Mode("no-value-write"));
+        yield return new("a Codex that does not know the key", 6, codex, bench => bench.Variables[HarnessModel.LacksVariable] = "default_tools_approval_mode");
 
         foreach (var (how, outcome) in Faults)
         {
@@ -138,13 +138,13 @@ internal sealed class FailureTests
         yield return new(".claude.json holds half a character in a name", 4, claude, bench => File.WriteAllText(bench.ClaudeUserFile, "{\"mcpServers\": {\"\\ud800\": {}}}"));
         yield return new(".claude.json holds half a character in a project's name", 6, withoutClaude, bench => File.WriteAllText(bench.ClaudeUserFile, "{\"projects\": {\"C:/src\": {\"mcpServers\": {\"\\ud800\": {}}}}}"));
 
-        yield return new("claude is not found, register", 5, claude, NoClient);
-        yield return new("claude is not found, unregister", 5, withoutClaude, OwnClaude + NoClient);
-        yield return new("codex is not found, register", 5, codex, NoClient);
-        yield return new("codex is not found, unregister", 5, withoutCodex, NoClient);
-        yield return new("codex is not found, status", 5, ["status", "codex"], NoClient);
-        yield return new("no client is found, all", 5, ["register", "all"], NoClient);
-        yield return new("a missing client beside one that lacks its approval", 6, ["register", "all"], NoCodex + (bench => File.WriteAllText(bench.ClaudeSettingsFile, "[]")));
+        yield return new("claude is not found, register", 5, claude, NoHarness);
+        yield return new("claude is not found, unregister", 5, withoutClaude, OwnClaude + NoHarness);
+        yield return new("codex is not found, register", 5, codex, NoHarness);
+        yield return new("codex is not found, unregister", 5, withoutCodex, NoHarness);
+        yield return new("codex is not found, status", 5, ["status", "codex"], NoHarness);
+        yield return new("no harness is found, all", 5, ["register", "all"], NoHarness);
+        yield return new("a missing harness beside one that lacks its approval", 6, ["register", "all"], NoCodex + (bench => File.WriteAllText(bench.ClaudeSettingsFile, "[]")));
 
         yield return new("the time is spent before the entry is written", 1, codex, Spend("list", 29));
         yield return new("the time is spent before the entry is removed", 1, withoutCodex, OwnCodex + Spend("list", 29));
@@ -152,7 +152,7 @@ internal sealed class FailureTests
         yield return new("the time is spent between the remove and the add", 1, [.. codex, "--take-over"], ForeignCodex + Spend("remove", 30));
         yield return new("the time is spent before Claude Code's approval", 6, claude, Spend("add", 29));
         yield return new("the time is spent before Codex's approval", 6, codex, Spend("add", 29));
-        yield return new("the time is spent by the client before", 4, ["register", "all"], Spend("add", 30));
+        yield return new("the time is spent by the harness before", 4, ["register", "all"], Spend("add", 30));
 
         yield return new("a name that gets no approval", 6, [.. claude, "--name", "demo__x"]);
         yield return new("a name that gets no approval, approve", 6, [.. claude, "--name", "demo__x", "--tool-approval", "approve"]);
@@ -160,31 +160,31 @@ internal sealed class FailureTests
         yield return new("another's entry, unregister", 3, withoutClaude, bench => Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe"));
         yield return new("a command line that is not understood", 2, ["register"]);
         yield return new("no verb", 2, ["nonsense"]);
-        yield return new("a client that cannot be started at all", 1, claude, bench => bench.Runner.Throws = true);
+        yield return new("a harness that cannot be started at all", 1, claude, bench => bench.Runner.Throws = true);
         yield return new("a defect in RegisterAI", 1, claude, bench => bench.Runner.Answer = _ => throw new NotSupportedException("planted"));
 
         // The control: all of it was done, or a person or their organisation chose otherwise.
-        foreach (var client in new[] { "claude-code", "codex", "all" })
+        foreach (var harness in new[] { "claude-code", "codex", "all" })
         {
-            yield return new($"{client}, a new entry", 0, ["register", client]);
-            yield return new($"{client}, a kept entry", 0, ["register", client], OwnClaude + OwnCodex);
-            yield return new($"{client}, a rewrite", 0, ["register", client, "--replace"], OwnClaude + OwnCodex);
-            yield return new($"{client}, an entry taken over", 0, ["register", client, "--take-over"], ForeignCodex + (bench => Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe")));
-            yield return new($"{client}, approve", 0, ["register", client, "--tool-approval", "approve"]);
-            yield return new($"{client}, unset", 0, ["register", client, "--tool-approval", "unset"], OwnClaude + OwnCodex);
-            yield return new($"{client}, a dry run", 0, ["register", client, "--dry-run"]);
-            yield return new($"{client}, unregister", 0, ["unregister", client], OwnClaude + OwnCodex);
-            yield return new($"{client}, unregister of nothing", 0, ["unregister", client]);
-            yield return new($"{client}, a dry run of unregister", 0, ["unregister", client, "--dry-run"], OwnClaude + OwnCodex);
-            yield return new($"{client}, status", 0, ["status", client], OwnClaude + OwnCodex);
-            yield return new($"{client}, status of nothing", 0, ["status", client]);
+            yield return new($"{harness}, a new entry", 0, ["register", harness]);
+            yield return new($"{harness}, a kept entry", 0, ["register", harness], OwnClaude + OwnCodex);
+            yield return new($"{harness}, a rewrite", 0, ["register", harness, "--replace"], OwnClaude + OwnCodex);
+            yield return new($"{harness}, an entry taken over", 0, ["register", harness, "--take-over"], ForeignCodex + (bench => Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe")));
+            yield return new($"{harness}, approve", 0, ["register", harness, "--tool-approval", "approve"]);
+            yield return new($"{harness}, unset", 0, ["register", harness, "--tool-approval", "unset"], OwnClaude + OwnCodex);
+            yield return new($"{harness}, a dry run", 0, ["register", harness, "--dry-run"]);
+            yield return new($"{harness}, unregister", 0, ["unregister", harness], OwnClaude + OwnCodex);
+            yield return new($"{harness}, unregister of nothing", 0, ["unregister", harness]);
+            yield return new($"{harness}, a dry run of unregister", 0, ["unregister", harness, "--dry-run"], OwnClaude + OwnCodex);
+            yield return new($"{harness}, status", 0, ["status", harness], OwnClaude + OwnCodex);
+            yield return new($"{harness}, status of nothing", 0, ["status", harness]);
         }
 
-        yield return new("a missing client with all", 0, ["register", "all"], NoCodex) { Said = true };
-        yield return new("a missing client with all, status", 0, ["status", "all"], NoCodex) { Said = true };
+        yield return new("a missing harness with all", 0, ["register", "all"], NoCodex) { Said = true };
+        yield return new("a missing harness with all, status", 0, ["status", "all"], NoCodex) { Said = true };
         yield return new("an own entry with other arguments, which is kept", 0, codex, OldCodex);
         yield return new("an entry a person switched off", 0, codex, OwnCodex + (bench => Bench.SetCodexKeys(bench.CodexHome, ("enabled", false))));
-        yield return new("a setting an organisation's layer overrides", 0, [.. codex, "--codex-tool-approval", "approve"], bench => bench.Variables[ClientModel.ManagedVariable] = "default_tools_approval_mode=prompt");
+        yield return new("a setting an organisation's layer overrides", 0, [.. codex, "--codex-tool-approval", "approve"], bench => bench.Variables[HarnessModel.ManagedVariable] = "default_tools_approval_mode=prompt");
         yield return new("an ask rule of a person that wins", 0, [.. claude, "--tool-approval", "approve"], bench => File.WriteAllText(bench.ClaudeSettingsFile, "{\"permissions\": {\"ask\": [\"mcp__*\"]}}"));
         yield return new("a deny rule of an organisation that wins", 0, claude, bench => bench.MachinePolicy = "{\"permissions\": {\"deny\": [\"mcp__demo__*\"]}}");
         yield return new("a first codex mcp get that fails", 0, codex, Answers("get", Faults[0].Outcome, to: 1));
@@ -194,7 +194,7 @@ internal sealed class FailureTests
 
     /// <summary>
     /// Each row ends with its exit code, and an error is in the document, for the whole run
-    /// or for a client, where the row says so: with every exit code but 0.
+    /// or for a harness, where the row says so: with every exit code but 0.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -214,7 +214,7 @@ internal sealed class FailureTests
 
     /// <summary>
     /// A defect ends in a document with exit code 1 that names it, with the exception on
-    /// standard error, and says where a person finds what the clients hold now.
+    /// standard error, and says where a person finds what the harnesses hold now.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -223,12 +223,12 @@ internal sealed class FailureTests
         using var bench = Bench.Create("defect");
         bench.Runner.Answer = _ => throw new NotSupportedException("planted");
 
-        var (exitCode, output, error) = await RunAsync(bench, ["register", "--name", "demo", "--client", "claude-code", "--", bench.Server]);
+        var (exitCode, output, error) = await RunAsync(bench, ["register", "--name", "demo", "--harness", "claude-code", "--", bench.Server]);
         var document = JsonNode.Parse(output)!;
 
         await Assert.That(exitCode).IsEqualTo(1);
         await Assert.That((int)document["exitCode"]!).IsEqualTo(1);
-        await Assert.That((string)document["error"]!).IsEqualTo("RegisterAI stopped on an unexpected error: NotSupportedException: planted. Run 'registerai status' to see what each client holds.");
+        await Assert.That((string)document["error"]!).IsEqualTo("RegisterAI stopped on an unexpected error: NotSupportedException: planted. Run 'registerai status' to see what each harness holds.");
         await Assert.That(error).StartsWith("System.NotSupportedException: planted\n");
     }
 
@@ -236,7 +236,7 @@ internal sealed class FailureTests
     /// The published executable with a standard output nobody reads ends with an exit code
     /// that is not 0 and says why on standard error, also when it did all that was asked.
     /// </summary>
-    /// <param name="command">The command line, before the fake clients.</param>
+    /// <param name="command">The command line, before the fake harnesses.</param>
     /// <param name="exitCode">How it ends.</param>
     /// <param name="own">The exit code the document would have held.</param>
     /// <returns>The test.</returns>
@@ -244,7 +244,7 @@ internal sealed class FailureTests
     [Arguments("--version", 1, 0)]
     [Arguments("describe", 1, 0)]
     [Arguments("register", 2, 2)]
-    [Arguments("register --name demo --client claude-code", 1, 0)]
+    [Arguments("register --name demo --harness claude-code", 1, 0)]
     public async Task ADocumentNobodyReadsIsAFailure(string command, int exitCode, int own)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -255,7 +255,7 @@ internal sealed class FailureTests
 
         if (arguments.Length > 1)
         {
-            arguments = [.. arguments, .. FakeClients.Install(scratch).Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"];
+            arguments = [.. arguments, .. FakeHarnesses.Install(scratch).Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"];
         }
 
         var run = await Child.RunAsync(Published.Require(), arguments, Tool.Budget, environment: sandbox, closeOutput: true);
@@ -322,9 +322,9 @@ internal sealed class FailureTests
 
     private static readonly Action<Bench> ForeignCodex = bench => bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
 
-    private static readonly Action<Bench> NoClient = bench => bench.Variables["PATH"] = string.Empty;
+    private static readonly Action<Bench> NoHarness = bench => bench.Variables["PATH"] = string.Empty;
 
-    private static readonly Action<Bench> NoCodex = bench => File.Delete(Path.Combine(bench.Clients, "codex.exe"));
+    private static readonly Action<Bench> NoCodex = bench => File.Delete(Path.Combine(bench.Harnesses, "codex.exe"));
 
     private static Action<Bench> At(Action<Bench, string> plant, Func<Bench, string> file) => bench => plant(bench, file(bench));
 
@@ -357,8 +357,8 @@ internal sealed class FailureTests
 
         row.Plant?.Invoke(bench);
 
-        var arguments = row.Command is [var verb, var client, .. var options]
-            ? [verb, .. options.Contains("--name") ? [] : new[] { "--name", "demo" }, "--client", client, "--owned-root", bench.Root, .. options, .. verb is "register" ? ["--", bench.Server] : Array.Empty<string>()]
+        var arguments = row.Command is [var verb, var harness, .. var options]
+            ? [verb, .. options.Contains("--name") ? [] : new[] { "--name", "demo" }, "--harness", harness, "--owned-root", bench.Root, .. options, .. verb is "register" ? ["--", bench.Server] : Array.Empty<string>()]
             : row.Command;
         var (exitCode, output, _) = await RunAsync(bench, arguments);
         var document = JsonNode.Parse(output)!;
@@ -387,11 +387,11 @@ internal sealed class FailureTests
     /// <summary>One way a run can go.</summary>
     /// <param name="Name">What goes wrong, or what must succeed.</param>
     /// <param name="ExitCode">The exit code that says so.</param>
-    /// <param name="Command">The verb, the client and further options, or a whole command line of one word.</param>
+    /// <param name="Command">The verb, the harness and further options, or a whole command line of one word.</param>
     /// <param name="Plant">What makes it go that way.</param>
     private sealed record Row(string Name, int ExitCode, string[] Command, Action<Bench>? Plant = null)
     {
-        /// <summary>Whether an error is in the document: with every exit code but 0, and for a client that <c>--client all</c> did not find.</summary>
+        /// <summary>Whether an error is in the document: with every exit code but 0, and for a harness that <c>--harness all</c> did not find.</summary>
         public bool Said { get; init; } = ExitCode is not 0;
 
         /// <summary>How the row has to end.</summary>

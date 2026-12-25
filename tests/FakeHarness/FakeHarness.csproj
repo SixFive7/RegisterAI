@@ -3,13 +3,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Plays claude.exe or codex.exe, chosen by its own file name, so the
-       contract tests can run the published RegisterAI.exe against a client
+       contract tests can run the published RegisterAI.exe against a harness
        whose answers they control. The same model runs in process for the
        decision tests. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RootNamespace>RegisterAI.FakeClient</RootNamespace>
+    <RootNamespace>RegisterAI.FakeHarness</RootNamespace>
     <IsPackable>false</IsPackable>
     <!-- FirstLook.cs asks Windows about its own process through LibraryImport,
          whose marshalling code needs this. -->

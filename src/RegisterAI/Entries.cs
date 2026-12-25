@@ -7,21 +7,21 @@ using System.Text.Unicode;
 
 namespace RegisterAI;
 
-/// <summary>One server entry, as a client holds it.</summary>
+/// <summary>One server entry, as a harness holds it.</summary>
 /// <param name="Command">The command, or null when the entry names none.</param>
 /// <param name="Arguments">Its arguments.</param>
 /// <param name="EnvironmentNames">The names of its environment variables. Values are never kept.</param>
 /// <param name="IsStdio">Whether it is a local command at all: an entry with a URL or another transport is not.</param>
 internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, bool IsStdio)
 {
-    /// <summary>Whether the client has the entry switched on, or null when it does not say.</summary>
+    /// <summary>Whether the harness has the entry switched on, or null when it does not say.</summary>
     public bool? Enabled { get; init; }
 
-    /// <summary>Why the client has it switched off, in its own words, or null when it gives no reason beyond a person's choice.</summary>
+    /// <summary>Why the harness has it switched off, in its own words, or null when it gives no reason beyond a person's choice.</summary>
     public string? DisabledReason { get; init; }
 }
 
-/// <summary>What reading a client's configuration found.</summary>
+/// <summary>What reading a harness's configuration found.</summary>
 /// <param name="Entry">The entry under the name, or null when there is none.</param>
 /// <param name="Unreadable">Why the configuration could not be read, when it could not.</param>
 internal sealed record Reading(Entry? Entry, string? Unreadable)
@@ -31,7 +31,7 @@ internal sealed record Reading(Entry? Entry, string? Unreadable)
 }
 
 /// <summary>
-/// Reads an entry the way each client keeps it, and never writes. Claude Code's
+/// Reads an entry the way each harness keeps it, and never writes. Claude Code's
 /// configuration is a JSON file this tool reads; Codex's is asked of Codex itself.
 /// </summary>
 /// <remarks>
@@ -60,7 +60,7 @@ internal static class Entries
 
         try
         {
-            // The client may hold the file open; sharing read, write and delete
+            // The harness may hold the file open; sharing read, write and delete
             // keeps this reader from failing because a session is running.
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: true);
@@ -80,7 +80,7 @@ internal static class Entries
             return new Reading(null, $"'{file}' is not UTF-8, so what is registered there is not known.");
         }
 
-        // A file that exists and is empty is what a write cut short leaves. The client
+        // A file that exists and is empty is what a write cut short leaves. The harness
         // never writes one, so it is not taken to mean that nothing is registered.
         if (text.Trim().Length is 0)
         {
@@ -179,7 +179,7 @@ internal static class Entries
     /// <remarks>
     /// A bare array is the shape measured; an object wrapping the array under
     /// <c>servers</c>, <c>mcp_servers</c> or <c>mcpServers</c> is accepted as well, so
-    /// that a client release which adds a wrapper reads as a change of shape and not as
+    /// that a harness release which adds a wrapper reads as a change of shape and not as
     /// an empty configuration.
     /// </remarks>
     public static Reading FromCodexList(string json, string name)

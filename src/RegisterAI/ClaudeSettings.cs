@@ -69,7 +69,7 @@ internal static class ClaudeSettings
     {
         ArgumentNullException.ThrowIfNull(machine);
 
-        var folder = machine.Variable(ClientRules.ClaudeConfigDir) is { Length: > 0 } overridden ? overridden : Path.Combine(machine.Profile, ".claude");
+        var folder = machine.Variable(HarnessRules.ClaudeConfigDir) is { Length: > 0 } overridden ? overridden : Path.Combine(machine.Profile, ".claude");
 
         return Path.Combine(folder, "settings.json");
     }

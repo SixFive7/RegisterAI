@@ -14,9 +14,9 @@
   },
   "results": [
     {
-      "client": "claude-code",
+      "harness": "claude-code",
       "scope": "user",
-      "clientPath": "<scratch>\\clients\\claude.exe",
+      "harnessPath": "<scratch>\\harnesses\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "before": {
         "state": "ours",
@@ -46,7 +46,7 @@
       "ran": [
         {
           "argv": [
-            "<scratch>\\clients\\claude.exe",
+            "<scratch>\\harnesses\\claude.exe",
             "mcp",
             "remove",
             "demo",
@@ -60,7 +60,7 @@
       "said": "Removed MCP server demo from user config\nFile modified: <scratch>\\profile\\.claude\\.claude.json",
       "advice": [
         {
-          "code": "claude-restart-session",
+          "code": "restart-session",
           "text": "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
           "command": null
         }
@@ -69,9 +69,9 @@
       "error": null
     },
     {
-      "client": "codex",
+      "harness": "codex",
       "scope": "user",
-      "clientPath": "<scratch>\\clients\\codex.exe",
+      "harnessPath": "<scratch>\\harnesses\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "before": {
         "state": "ours",
@@ -101,7 +101,7 @@
       "ran": [
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "mcp",
             "list",
             "--json"
@@ -111,7 +111,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "mcp",
             "remove",
             "demo"
@@ -121,7 +121,7 @@
         },
         {
           "argv": [
-            "<scratch>\\clients\\codex.exe",
+            "<scratch>\\harnesses\\codex.exe",
             "mcp",
             "list",
             "--json"
@@ -133,7 +133,7 @@
       "said": "Removed global MCP server 'demo'.",
       "advice": [
         {
-          "code": "codex-new-thread",
+          "code": "restart-session",
           "text": "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.",
           "command": null
         }

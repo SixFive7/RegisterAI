@@ -6,7 +6,7 @@ namespace RegisterAI;
 /// <summary>A rewrite of the caller's own Codex entry, written in place.</summary>
 internal static partial class Engine
 {
-    private sealed partial class ClientRun
+    private sealed partial class HarnessRun
     {
         /// <summary>
         /// Writes the caller's own Codex entry again in place: its command, arguments and
@@ -20,11 +20,11 @@ internal static partial class Engine
         /// <param name="before">The entry as it was found.</param>
         /// <param name="manual">The command a person would run instead.</param>
         /// <returns>What was done.</returns>
-        private async Task<ClientResult> WriteInPlaceAsync(EntryView before, string manual)
+        private async Task<HarnessResult> WriteInPlaceAsync(EntryView before, string manual)
         {
             if (Left < Needed(1))
             {
-                return NotStarted(before, [_clientPath!, .. CodexAppServer.Arguments], manual, "writing the entry again", Needed(1));
+                return NotStarted(before, [_harnessPath!, .. CodexAppServer.Arguments], manual, "writing the entry again", Needed(1));
             }
 
             var talked = await TalkAsync([], new CodexAppServer.Entry(request.Name, request.Command!, request.Arguments, request.Environment)).ConfigureAwait(false);

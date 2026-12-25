@@ -9,7 +9,7 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// The published executable against the fake client, out of process: golden documents,
+/// The published executable against the fake harness, out of process: golden documents,
 /// a repeat, a timeout, a non-ASCII path through every hop, and the documents' shape
 /// against the schema describe publishes.
 /// </summary>
@@ -24,7 +24,7 @@ internal sealed class EndToEndTests
     public async Task RegisterStatusAndUnregisterMatchTheirGoldenDocuments()
     {
         using var scratch = Scratch.Create("golden");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
         var server = Path.Combine(root, "demo-mcp.exe");
@@ -32,9 +32,9 @@ internal sealed class EndToEndTests
 
         string[][] runs =
         [
-            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", server, "--stdio"],
+            ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. fakes.Arguments, "--", server, "--stdio"],
             ["status", "--name", "demo", "--owned-root", root, .. fakes.Arguments, "--", server, "--stdio"],
-            ["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, .. fakes.Arguments],
+            ["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", root, .. fakes.Arguments],
         ];
 
         foreach (var arguments in runs)
@@ -64,12 +64,12 @@ internal sealed class EndToEndTests
     public async Task ARepeatedRegisterChangesNothing()
     {
         using var scratch = Scratch.Create("repeat2");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
         await File.WriteAllTextAsync(server, "a server");
 
-        string[] register = ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", server];
+        string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", server];
 
         _ = await Tool.RunAsync(sandbox, register);
         var again = await Tool.RunAsync(sandbox, register);
@@ -88,7 +88,7 @@ internal sealed class EndToEndTests
     }
 
     /// <summary>
-    /// The Codex settings through the published executable and the fake client as a
+    /// The Codex settings through the published executable and the fake harness as a
     /// process: written in one conversation with app-server over its pipes, read back,
     /// reported by status, and left alone by a repeat that starts no app-server. No
     /// app-server it starts begins the plugin sync, which would take its lock under
@@ -102,14 +102,14 @@ internal sealed class EndToEndTests
     public async Task TheCodexSettingsAreWrittenOverAppServersPipesAndReadBack()
     {
         using var scratch = Scratch.Create("settings");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
         await File.WriteAllTextAsync(server, "a server");
 
-        string[] register(params string[] options) => ["register", "--name", "demo", "--client", "codex", "--scope", "user", .. fakes.Arguments, .. options, "--", server];
+        string[] register(params string[] options) => ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, .. options, "--", server];
 
-        var first = await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700"));
+        var first = await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"));
 
         await Assert.That(first.ExitCode).IsEqualTo(0);
 
@@ -123,12 +123,12 @@ internal sealed class EndToEndTests
             await Assert.That(result.GetProperty("said").GetString()!).Contains("config/value/write mcp_servers.demo.tool_timeout_sec = 700: ok");
         }
 
-        using (var status = Tool.Document(await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--client", "codex", .. fakes.Arguments, "--", server])))
+        using (var status = Tool.Document(await Tool.RunAsync(sandbox, ["status", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", server])))
         {
             await Assert.That(ResultText.Codex(status.RootElement.GetProperty("results")[0])).IsEqualTo("approve 60 700");
         }
 
-        using (var again = Tool.Document(await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700"))))
+        using (var again = Tool.Document(await Tool.RunAsync(sandbox, register("--codex-tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"))))
         {
             var result = again.RootElement.GetProperty("results")[0];
 
@@ -147,10 +147,10 @@ internal sealed class EndToEndTests
             ("absent", [], "tool_timeout_sec asked 800, reads 700: 'codex app-server' exited 1"),
         })
         {
-            sandbox["FAKECLIENT_APPSERVER"] = mode;
+            sandbox["FAKEHARNESS_APPSERVER"] = mode;
 
             var clock = Stopwatch.StartNew();
-            var run = await Tool.RunAsync(sandbox, register(["--codex-tool-timeout", "800", .. timeout]));
+            var run = await Tool.RunAsync(sandbox, register(["--tool-timeout", "800", .. timeout]));
             clock.Stop();
 
             using var document = Tool.Document(run);
@@ -160,7 +160,7 @@ internal sealed class EndToEndTests
             await Assert.That(run.ExitCode).IsEqualTo(6);
             await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("none");
             await Assert.That(result.GetProperty("after").GetProperty("state").GetString()).IsEqualTo("ours");
-            await Assert.That(ResultText.Advice(result, "codex-settings-not-set")!).Contains(why);
+            await Assert.That(ResultText.Advice(result, "settings-not-set")!).Contains(why);
             await Assert.That(result.GetProperty("error").GetString()!).Contains(why);
             await Assert.That(appServer.GetProperty("timedOut").GetBoolean()).IsEqualTo(mode is "silent");
             await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(50));
@@ -170,23 +170,23 @@ internal sealed class EndToEndTests
     }
 
     /// <summary>
-    /// A client that hangs is stopped when the run's budget is spent: the run fails with
-    /// exit code 1 well before the client would have finished.
+    /// A harness that hangs is stopped when the run's budget is spent: the run fails with
+    /// exit code 1 well before the harness would have finished.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AHangingClientIsStoppedWhenTheBudgetIsSpent()
+    public async Task AHangingHarnessIsStoppedWhenTheBudgetIsSpent()
     {
         using var scratch = Scratch.Create("timeout");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var script = scratch.In("script.json");
 
         await File.WriteAllTextAsync(script, "{\"rules\":[{\"args\":[\"mcp\",\"add\"],\"sleepMs\":60000}]}");
-        sandbox["FAKECLIENT_SCRIPT"] = script;
+        sandbox["FAKEHARNESS_SCRIPT"] = script;
 
         var clock = Stopwatch.StartNew();
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--timeout", "3", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--timeout", "3", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         clock.Stop();
 
         using var document = Tool.Document(run);
@@ -200,7 +200,7 @@ internal sealed class EndToEndTests
 
     /// <summary>
     /// A server path with a non-ASCII letter is written and read back unchanged by both
-    /// clients: through the argument vector, Claude Code's file, Codex's list output and
+    /// harnesses: through the argument vector, Claude Code's file, Codex's list output and
     /// the document.
     /// </summary>
     /// <returns>The test.</returns>
@@ -208,13 +208,13 @@ internal sealed class EndToEndTests
     public async Task ANonAsciiPathSurvivesEveryHop()
     {
         using var scratch = Scratch.Create("utf8");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var root = Directory.CreateDirectory(scratch.In("apps", "D" + "\u00EB" + "mo")).FullName;
         var server = Path.Combine(root, "d" + "\u00EB" + "mo-mcp.exe");
         await File.WriteAllTextAsync(server, "a server");
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", root, .. fakes.Arguments, "--", server]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", root, .. fakes.Arguments, "--", server]);
 
         using var document = Tool.Document(run);
 
@@ -237,7 +237,7 @@ internal sealed class EndToEndTests
     public async Task TheDocumentsHoldTheShapeDescribePublishes()
     {
         using var scratch = Scratch.Create("shape");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var described = await Tool.RunAsync(sandbox, "describe");
 
@@ -247,10 +247,10 @@ internal sealed class EndToEndTests
 
         string[][] runs =
         [
-            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
-            ["register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--dry-run", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
+            ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
+            ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--dry-run", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ["status", "--name", "demo", .. fakes.Arguments],
-            ["unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
+            ["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ["status", "--name", "bad name"],
         ];
 
@@ -267,7 +267,7 @@ internal sealed class EndToEndTests
                 var expected = Required(definitions.GetProperty("place")) + " " + Required(definitions.GetProperty(kind));
 
                 await Assert.That(Keys(result)).IsEqualTo(string.Join(' ', expected.Split(' ').Order(StringComparer.Ordinal)));
-                await Assert.That(Words(definitions.GetProperty("place").GetProperty("properties").GetProperty("client"))).Contains(result.GetProperty("client").GetString()!);
+                await Assert.That(Words(definitions.GetProperty("place").GetProperty("properties").GetProperty("harness"))).Contains(result.GetProperty("harness").GetString()!);
 
                 foreach (var advice in result.GetProperty("advice").EnumerateArray())
                 {

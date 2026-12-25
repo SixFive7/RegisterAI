@@ -7,13 +7,13 @@ using Microsoft.Win32.SafeHandles;
 namespace RegisterAI;
 
 /// <summary>
-/// The job this process puts itself in, so that a client it starts ends with it. Whatever
+/// The job this process puts itself in, so that a harness it starts ends with it. Whatever
 /// a process in a job starts is in that job from its creation, and Windows ends everything
 /// in a job with <c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c> when the last handle to the job
 /// closes, whatever ended the holder. This process holds the only one.
 /// </summary>
 /// <remarks>
-/// At this process's own end the limit goes first, so what a client left running then lives
+/// At this process's own end the limit goes first, so what a harness left running then lives
 /// on. Only a RegisterAI that is ended from outside takes it along, unless it was started
 /// with <c>CREATE_BREAKAWAY_FROM_JOB</c>, which the job allows.
 /// </remarks>
@@ -29,7 +29,7 @@ internal static partial class OwnJob
 
     /// <summary>
     /// Puts this process in its job, and keeps its three standard handles from what it
-    /// starts: a process a client left running would hold them open for whoever reads this
+    /// starts: a process a harness left running would hold them open for whoever reads this
     /// process's output to its end.
     /// </summary>
     /// <returns>Why Windows made no job of it, in its own words, or null when it did. What is started then outlives a RegisterAI that is ended from outside, and nothing else changes.</returns>

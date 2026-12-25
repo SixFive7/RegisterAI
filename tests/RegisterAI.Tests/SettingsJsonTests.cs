@@ -167,7 +167,7 @@ internal sealed class SettingsJsonTests
     public async Task ThePublishedExecutableEditsAFileWithContent()
     {
         using var scratch = Scratch.Create("settings-json");
-        var fakes = FakeClients.Install(scratch);
+        var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
         var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
         var settings = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, "settings.json");
@@ -175,9 +175,9 @@ internal sealed class SettingsJsonTests
         await File.WriteAllTextAsync(server, "a server");
         await File.WriteAllTextAsync(settings, "{\"zz\":[1.0,true,null,\"\u00EB \U0001F600\"],\"permissions\":{\"allow\":[\"x\"],\"ask\":[\"mcp__demo\"]}}");
 
-        var register = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--client", "claude-code", "--tool-approval", "approve", .. fakes.Arguments, "--", server]);
+        var register = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--tool-approval", "approve", .. fakes.Arguments, "--", server]);
         var registered = await File.ReadAllTextAsync(settings);
-        var unregister = await Tool.RunAsync(sandbox, ["unregister", "--name", "demo", "--client", "claude-code", "--owned-root", scratch.In("apps"), .. fakes.Arguments]);
+        var unregister = await Tool.RunAsync(sandbox, ["unregister", "--name", "demo", "--harness", "claude-code", "--owned-root", scratch.In("apps"), .. fakes.Arguments]);
 
         const string Start = "{\n  \"zz\": [\n    1.0,\n    true,\n    null,\n    \"\u00EB \U0001F600\"\n  ],\n  \"permissions\": {\n    \"allow\": [\n      \"x\"";
         const string End = "\n    ],\n    \"ask\": []\n  }\n}\n";

@@ -6,7 +6,7 @@ using System.Text;
 namespace RegisterAI;
 
 /// <summary>
-/// Whose an entry is. One rule for both clients, because two rules are two answers to
+/// Whose an entry is. One rule for both harnesses, because two rules are two answers to
 /// "may this be deleted", and the cost of their disagreeing is somebody else's entry.
 /// </summary>
 /// <remarks>
@@ -26,9 +26,9 @@ namespace RegisterAI;
 /// with a variable are compared as written, case aside.
 /// </para>
 /// <para>
-/// How a command becomes a file is each client's own: Claude Code expands
+/// How a command becomes a file is each harness's own: Claude Code expands
 /// <c>${NAME}</c> and <c>${NAME:-default}</c>, and Codex expands nothing. A bare file
-/// name is looked up on the PATH a newly started program gets, the way both clients
+/// name is looked up on the PATH a newly started program gets, the way both harnesses
 /// start one.
 /// </para>
 /// </remarks>
@@ -119,12 +119,12 @@ internal static class Ownership
         }
     }
 
-    /// <summary>The file a client would start for a command.</summary>
+    /// <summary>The file a harness would start for a command.</summary>
     /// <param name="command">The command, as the entry spells it.</param>
-    /// <param name="client">The client, whose rules turn it into a file.</param>
+    /// <param name="harness">The harness, whose rules turn it into a file.</param>
     /// <param name="machine">Where variables and the PATH are read.</param>
     /// <returns>A full path, or null when the command names no file this tool can find.</returns>
-    public static string? Resolve(string? command, ClientId client, Machine machine)
+    public static string? Resolve(string? command, HarnessId harness, Machine machine)
     {
         ArgumentNullException.ThrowIfNull(machine);
 
@@ -133,7 +133,7 @@ internal static class Ownership
             return null;
         }
 
-        var text = client is ClientId.ClaudeCode ? Expand(command, machine.Variable) : command;
+        var text = harness is HarnessId.ClaudeCode ? Expand(command, machine.Variable) : command;
 
         if (IsBareName(text))
         {
@@ -202,7 +202,7 @@ internal static class Ownership
         return result.ToString();
     }
 
-    /// <summary>Whether a command is a file name with no folder, which a client finds through PATH.</summary>
+    /// <summary>Whether a command is a file name with no folder, which a harness finds through PATH.</summary>
     /// <param name="command">The command.</param>
     /// <returns>Whether it names no folder.</returns>
     public static bool IsBareName(string command) =>

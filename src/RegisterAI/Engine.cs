@@ -15,22 +15,22 @@ namespace RegisterAI;
 internal sealed record EntryView(State State, string? Command, IReadOnlyList<string> Arguments, IReadOnlyList<string> EnvironmentNames, string? ResolvesTo, CodexSettings? Codex = null)
 {
     /// <summary>
-    /// How the entry's tools are approved, in one word for every client:
-    /// <see cref="ApprovalWords.Approve"/>, another word the client has for it,
+    /// How the entry's tools are approved, in one word for every harness:
+    /// <see cref="ApprovalWords.Approve"/>, another word the harness has for it,
     /// <see cref="ApprovalWords.None"/> when the entry says nothing, or null when this
-    /// version does not set it for that client or it is not known.
+    /// version does not set it for that harness or it is not known.
     /// </summary>
     public string? ToolApproval { get; init; }
 
-    /// <summary>Whether the client has the entry switched on, or null where there is no entry or the client does not say.</summary>
+    /// <summary>Whether the harness has the entry switched on, or null where there is no entry or the harness does not say.</summary>
     public bool? Enabled { get; init; }
 
-    /// <summary>Why the client has it switched off, in its own words, or null when it gives none.</summary>
+    /// <summary>Why the harness has it switched off, in its own words, or null when it gives none.</summary>
     public string? DisabledReason { get; init; }
 }
 
-/// <summary>One client command that ran.</summary>
-/// <param name="Argv">The client and its arguments, environment values redacted.</param>
+/// <summary>One harness command that ran.</summary>
+/// <param name="Argv">The harness and its arguments, environment values redacted.</param>
 /// <param name="ExitCode">Its exit code, or null.</param>
 /// <param name="TimedOut">Whether it was stopped for running too long.</param>
 internal sealed record Ran(IReadOnlyList<string> Argv, int? ExitCode, bool TimedOut);
@@ -41,14 +41,14 @@ internal sealed record Ran(IReadOnlyList<string> Argv, int? ExitCode, bool Timed
 /// <param name="Command">A command a person can run, or null.</param>
 internal sealed record AdviceItem(string Code, string Text, string? Command);
 
-/// <summary>What one verb found and did for one client.</summary>
-internal sealed record ClientResult
+/// <summary>What one verb found and did for one harness.</summary>
+internal sealed record HarnessResult
 {
-    /// <summary>The client.</summary>
-    public required ClientId Client { get; init; }
+    /// <summary>The harness.</summary>
+    public required HarnessId Harness { get; init; }
 
-    /// <summary>The client executable used, or null when none was found.</summary>
-    public string? ClientPath { get; init; }
+    /// <summary>The harness executable used, or null when none was found.</summary>
+    public string? HarnessPath { get; init; }
 
     /// <summary>The file the entry lives in.</summary>
     public string? Config { get; init; }
@@ -62,10 +62,10 @@ internal sealed record ClientResult
     /// <summary>The entry afterwards: read back after a write, predicted in a dry run.</summary>
     public required EntryView After { get; init; }
 
-    /// <summary>The client commands that ran, reads and writes.</summary>
+    /// <summary>The harness commands that ran, reads and writes.</summary>
     public IReadOnlyList<Ran> Ran { get; init; } = [];
 
-    /// <summary>What the client printed while writing.</summary>
+    /// <summary>What the harness printed while writing.</summary>
     public string? Said { get; init; }
 
     /// <summary>Conditions worth telling the caller.</summary>
@@ -79,13 +79,13 @@ internal sealed record ClientResult
 }
 
 /// <summary>A whole run's results and exit code.</summary>
-/// <param name="Results">One per client, in the fixed order.</param>
+/// <param name="Results">One per harness, in the fixed order.</param>
 /// <param name="ExitCode">The exit code.</param>
-internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int ExitCode);
+internal sealed record EngineResult(IReadOnlyList<HarnessResult> Results, int ExitCode);
 
 /// <summary>
-/// Reads each client's entry, decides, runs the client's own command, reads the entry
-/// back, and reports. It writes an entry only through the client's own command and never
+/// Reads each harness's entry, decides, runs the harness's own command, reads the entry
+/// back, and reports. It writes an entry only through the harness's own command and never
 /// touches an entry that is not the caller's own. The one file it edits itself is Claude
 /// Code's settings.json, for the approval of the caller's own server's tools, because
 /// Claude Code has no command that writes a permission rule.
@@ -93,7 +93,7 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// <remarks>
 /// <para>
 /// Every write is followed by a read of the same configuration, and the write counts
-/// as done only when that read shows the entry the caller asked for. A client's exit
+/// as done only when that read shows the entry the caller asked for. A harness's exit
 /// code alone is not trusted: Claude Code exits 1 for every failure it has, a duplicate
 /// included, and Codex exits 0 when it removes something that was not there.
 /// </para>
@@ -104,14 +104,14 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// key, or one whose app-server cannot write it, still gets its entry.
 /// </para>
 /// <para>
-/// A result whose entry is as asked and whose <see cref="ClientResult.Error"/> is not null
+/// A result whose entry is as asked and whose <see cref="HarnessResult.Error"/> is not null
 /// lacks a setting that goes with it, and makes the exit code 6. What a person or their
 /// organisation chose, an ask rule that wins over an approval, is advice and no error.
 /// </para>
 /// </remarks>
 internal static partial class Engine
 {
-    /// <summary>Runs status, register or unregister for every client asked about.</summary>
+    /// <summary>Runs status, register or unregister for every harness asked about.</summary>
     /// <param name="request">What was asked.</param>
     /// <param name="machine">The machine.</param>
     /// <returns>The results and the exit code.</returns>
@@ -121,11 +121,11 @@ internal static partial class Engine
         ArgumentNullException.ThrowIfNull(machine);
 
         var started = machine.Clock.GetTimestamp();
-        var results = new List<ClientResult>();
+        var results = new List<HarnessResult>();
 
-        foreach (var client in request.Clients)
+        foreach (var harness in request.Harnesses)
         {
-            var run = new ClientRun(client, request, machine, started);
+            var run = new HarnessRun(harness, request, machine, started);
             results.Add(await run.ExecuteAsync().ConfigureAwait(false));
         }
 
@@ -133,14 +133,14 @@ internal static partial class Engine
     }
 
     /// <summary>
-    /// The exit code: the first of 1, 4, 3, 5, 6 and 0 that any client's result calls for,
-    /// except that with <c>--client all</c> a client that was not found counts only when
+    /// The exit code: the first of 1, 4, 3, 5, 6 and 0 that any harness's result calls for,
+    /// except that with <c>--harness all</c> a harness that was not found counts only when
     /// none was found.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="results">The results.</param>
     /// <returns>The exit code.</returns>
-    public static int ExitCode(Request request, IReadOnlyList<ClientResult> results)
+    public static int ExitCode(Request request, IReadOnlyList<HarnessResult> results)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(results);
@@ -150,7 +150,7 @@ internal static partial class Engine
         foreach (var code in Vocabulary.ExitCodeOrder)
         {
             var applies = code is 5
-                ? codes.Contains(5) && (!request.AllClients || codes.All(each => each is 5))
+                ? codes.Contains(5) && (!request.AllHarnesses || codes.All(each => each is 5))
                 : code is 0 || codes.Contains(code);
 
             if (applies)
@@ -166,7 +166,7 @@ internal static partial class Engine
     /// <param name="verb">The verb.</param>
     /// <param name="result">The result.</param>
     /// <returns>1, 3, 4, 5, 6 or 0.</returns>
-    public static int CodeOf(Verb verb, ClientResult result)
+    public static int CodeOf(Verb verb, HarnessResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -187,14 +187,14 @@ internal static partial class Engine
             Change.Failed => 1,
             Change.RefusedUnreadable => 4,
             Change.RefusedForeign => 3,
-            Change.ClientNotFound => 5,
+            Change.HarnessNotFound => 5,
             _ => settings,
         };
     }
 
     /// <summary>
     /// What a verb does about a state: the state-by-verb table, in one place. A write
-    /// that needs a client which was not found becomes <see cref="Change.ClientNotFound"/>
+    /// that needs a harness which was not found becomes <see cref="Change.HarnessNotFound"/>
     /// in the caller.
     /// </summary>
     /// <param name="request">The verb and its flags.</param>
@@ -207,7 +207,7 @@ internal static partial class Engine
 
         return (request.Verb, state) switch
         {
-            (_, State.Unknown) => Change.ClientNotFound,
+            (_, State.Unknown) => Change.HarnessNotFound,
             (_, State.Unreadable) => Change.RefusedUnreadable,
             (Verb.Register, State.Foreign) => request.TakeOver ? Change.Replaced : Change.RefusedForeign,
             (Verb.Register, State.Absent) => Change.Added,
@@ -223,38 +223,38 @@ internal static partial class Engine
         };
     }
 
-    /// <summary>One client's part of a run.</summary>
-    private sealed partial class ClientRun(ClientId client, Request request, Machine machine, long started)
+    /// <summary>One harness's part of a run.</summary>
+    private sealed partial class HarnessRun(HarnessId harness, Request request, Machine machine, long started)
     {
-        private const string SettingsNotSet = "codex-settings-not-set";
-        private const string ClaudeNotSet = "claude-settings-not-set";
+        private const string SettingsNotSet = "settings-not-set";
+        private const string ClaudeNotSet = "settings-not-set";
         private const string Overriding = "Codex took the write and reports that a layer above the user configuration overrides it";
 
         /// <summary>
-        /// What a client command that writes needs left before it is started, 3 s, or half
-        /// of --timeout when that is less. A write cut off half way can leave the client's
+        /// What a harness command that writes needs left before it is started, 3 s, or half
+        /// of --timeout when that is less. A write cut off half way can leave the harness's
         /// own lock behind, and the next write then waits for it: measured 2026-12-15, a
         /// Claude Code add ended in the middle left it in 3 of 13 tries, and the next add
         /// took 10 to 13 s. A whole write took 0.47 to 2.4 s then. On 2026-12-21 a Claude
         /// Code write took 0.47 to 1.75 s in 90 tries and a Codex write 0.08 to 0.34 s in
         /// 45, and a conversation with app-server less than 3 s in 49 of 51 and 3.75 s and
-        /// 10.36 s in the other two (docs/clients.md).
+        /// 10.36 s in the other two (docs/harnesses.md).
         /// </summary>
         private static readonly TimeSpan WriteNeeds = TimeSpan.FromSeconds(3);
 
         private readonly List<Ran> _ran = [];
         private readonly List<string> _said = [];
-        private readonly string? _clientPath = ClientRules.Locate(client, request, machine);
-        private readonly string _config = ClientRules.ConfigFile(client, machine);
+        private readonly string? _harnessPath = HarnessRules.Locate(harness, request, machine);
+        private readonly string _config = HarnessRules.ConfigFile(harness, machine);
         private readonly string _settings = ClaudeSettings.UserFile(machine);
 
         /// <summary>What is left of the run's budget.</summary>
         private TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
 
-        /// <summary>What has to be left before client commands that write are started, one after the other: what one needs, for each.</summary>
+        /// <summary>What has to be left before harness commands that write are started, one after the other: what one needs, for each.</summary>
         private TimeSpan Needed(int commands) => TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks, request.Timeout.Ticks / 2) * commands);
 
-        public async Task<ClientResult> ExecuteAsync()
+        public async Task<HarnessResult> ExecuteAsync()
         {
             var (reading, unknown) = await ReadAsync().ConfigureAwait(false);
             var before = View(reading, unknown);
@@ -266,18 +266,18 @@ internal static partial class Engine
                 return Result(before, Change.None, before) with
                 {
                     Advice = [.. EntryAdvice(before), .. Overridden(before, ClaudeNow)],
-                    Error = reading.Unreadable ?? (unknown ? ClientRules.NotFound(client, request, machine, forStatus: true) : Unread(before)),
+                    Error = reading.Unreadable ?? (unknown ? HarnessRules.NotFound(harness, request, machine, forStatus: true) : Unread(before)),
                 };
             }
 
             var change = Decide(request, before.State, Ownership.NamesCommand(reading.Entry, request));
 
-            if ((change is Change.Added or Change.Replaced or Change.Removed) && _clientPath is null)
+            if ((change is Change.Added or Change.Replaced or Change.Removed) && _harnessPath is null)
             {
-                change = Change.ClientNotFound;
+                change = Change.HarnessNotFound;
             }
 
-            var manual = ClientRules.Manual(client, request, add: request.Verb is Verb.Register);
+            var manual = HarnessRules.Manual(harness, request, add: request.Verb is Verb.Register);
 
             if (change is not (Change.Added or Change.Replaced or Change.Removed))
             {
@@ -289,7 +289,7 @@ internal static partial class Engine
                     {
                         Change.RefusedForeign => Foreign(before),
                         Change.RefusedUnreadable => reading.Unreadable + " Nothing was changed.",
-                        Change.ClientNotFound => ClientRules.NotFound(client, request, machine),
+                        Change.HarnessNotFound => HarnessRules.NotFound(harness, request, machine),
                         _ => null,
                     },
                 };
@@ -304,8 +304,8 @@ internal static partial class Engine
                 return await SettleAsync(Result(before, change, predicted) with { Manual = manual, Advice = ChangeAdvice(change, predicted) }).ConfigureAwait(false);
             }
 
-            // The caller's own Codex entry is written again in place; every other write is the client's own command.
-            var written = client is ClientId.Codex && change is Change.Replaced && before.State is State.Ours or State.OursStale
+            // The caller's own Codex entry is written again in place; every other write is the harness's own command.
+            var written = harness is HarnessId.Codex && change is Change.Replaced && before.State is State.Ours or State.OursStale
                 ? WriteInPlaceAsync(before, manual)
                 : WriteAsync(before, change, manual);
 
@@ -318,9 +318,9 @@ internal static partial class Engine
         /// that differ are written, all in one conversation with <c>codex app-server</c>, and
         /// each is read back before it counts.
         /// </summary>
-        private async Task<ClientResult> SettleAsync(ClientResult result)
+        private async Task<HarnessResult> SettleAsync(HarnessResult result)
         {
-            if (client is ClientId.ClaudeCode)
+            if (harness is HarnessId.ClaudeCode)
             {
                 return request.Verb switch
                 {
@@ -330,7 +330,7 @@ internal static partial class Engine
                 };
             }
 
-            if (request.Verb is not Verb.Register || client is not ClientId.Codex || result.Action is not (Change.None or Change.Added or Change.Replaced))
+            if (request.Verb is not Verb.Register || harness is not HarnessId.Codex || result.Action is not (Change.None or Change.Added or Change.Replaced))
             {
                 return result;
             }
@@ -384,7 +384,7 @@ internal static partial class Engine
         /// <param name="result">What was found and done so far.</param>
         /// <param name="current">The settings the entry has now.</param>
         /// <returns>The advice when the settings of the caller's own entry, kept or written in place, could not be read: it may hold such a word, so nothing is written over it.</returns>
-        private AdviceItem? Approve(Dictionary<string, Wish> target, ClientResult result, CodexSettings current)
+        private AdviceItem? Approve(Dictionary<string, Wish> target, HarnessResult result, CodexSettings current)
         {
             var approval = CodexSetting.Approval;
 
@@ -424,7 +424,7 @@ internal static partial class Engine
         private string? Unread(EntryView entry) =>
             entry.State is not (State.Ours or State.OursStale) ? null
             : entry.Codex?.Error is { } codex ? "The entry's Codex settings could not be read. " + codex
-            : client is ClientId.ClaudeCode && ClaudeNow().Problem is { } claude ? $"RegisterAI cannot tell how Claude Code approves this server's tools: {claude}."
+            : harness is HarnessId.ClaudeCode && ClaudeNow().Problem is { } claude ? $"RegisterAI cannot tell how Claude Code approves this server's tools: {claude}."
             : null;
 
         /// <summary>An entry with its Codex settings, and from them how its tools are approved, once the settings were read.</summary>
@@ -442,7 +442,7 @@ internal static partial class Engine
         /// and unregister reports none.
         /// </summary>
         private EntryView Approved(EntryView view) =>
-            client is ClientId.ClaudeCode && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
+            harness is HarnessId.ClaudeCode && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
                 ? view with { ToolApproval = Elsewhere.Word(ClaudeNow()) }
                 : view;
 
@@ -452,7 +452,7 @@ internal static partial class Engine
 
         /// <summary>The advice that names each rule outside the user's settings.json that wins over it, for the caller's own Claude Code entry.</summary>
         private List<AdviceItem> Overridden(EntryView entry, Func<ClaudeApproval> user) =>
-            client is ClientId.ClaudeCode && entry.State is State.Ours or State.OursStale && Elsewhere.Advice(user()) is { } text
+            harness is HarnessId.ClaudeCode && entry.State is State.Ours or State.OursStale && Elsewhere.Advice(user()) is { } text
                 ? [new("approval-overridden", text, null)]
                 : [];
 
@@ -468,7 +468,7 @@ internal static partial class Engine
         /// counts. A running session picks the rule up on its next turn, so a kept entry whose
         /// rule was written is updated and needs no restart.
         /// </summary>
-        private async Task<ClientResult> ApproveClaudeAsync(ClientResult result)
+        private async Task<HarnessResult> ApproveClaudeAsync(HarnessResult result)
         {
             if (result.Action is not (Change.None or Change.Added or Change.Replaced) || result.After.State is not (State.Ours or State.OursStale))
             {
@@ -560,7 +560,7 @@ internal static partial class Engine
         /// <summary>
         /// Writes the user's settings.json with the time that is left: the one place every
         /// settings write of a run goes through. It is started only with what a
-        /// client command that writes needs, because a write cut off half way leaves Claude
+        /// harness command that writes needs, because a write cut off half way leaves Claude
         /// Code's lock folder behind as well; too late, it is not started, and the reason is
         /// the problem an advice names. After the entry was removed it is started with
         /// whatever is left, also with nothing: a later status reads the entry absent, so no
@@ -585,7 +585,7 @@ internal static partial class Engine
         /// in another form is not register's, and stays. The file is read again before the rule
         /// counts as gone.
         /// </summary>
-        private async Task<ClientResult> ForgetClaudeAsync(ClientResult result)
+        private async Task<HarnessResult> ForgetClaudeAsync(HarnessResult result)
         {
             if (result.Action is not Change.Removed && !(result.Action is Change.None && result.Before.State is State.Absent))
             {
@@ -665,7 +665,7 @@ internal static partial class Engine
         /// entry becomes <see cref="Change.Updated"/> only when a setting was written and
         /// reads back.
         /// </summary>
-        private ClientResult Settled(ClientResult result, EntryView after, bool updated, List<Missing> missing, AdviceItem? untold)
+        private HarnessResult Settled(HarnessResult result, EntryView after, bool updated, List<Missing> missing, AdviceItem? untold)
         {
             var action = result.Action is Change.None && updated ? Change.Updated : result.Action;
             var advice = action is Change.Updated && result.Action is Change.None ? ChangeAdvice(action, after) : [.. result.Advice];
@@ -776,7 +776,7 @@ internal static partial class Engine
                 try
                 {
                     outcome = await machine.Converser.ConverseAsync(
-                        _clientPath!,
+                        _harnessPath!,
                         CodexAppServer.Arguments,
                         machine.Profile,
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
@@ -789,7 +789,7 @@ internal static partial class Engine
                 }
             }
 
-            _ran.Add(new Ran([_clientPath!, .. CodexAppServer.Arguments], outcome.ExitCode, outcome.TimedOut));
+            _ran.Add(new Ran([_harnessPath!, .. CodexAppServer.Arguments], outcome.ExitCode, outcome.TimedOut));
             _said.AddRange(talk.Transcript);
 
             if (outcome.Output.Length > 0)
@@ -807,13 +807,13 @@ internal static partial class Engine
         /// neither costs a read.
         /// </summary>
         private async Task<CodexSettings?> ReadSettingsAsync(EntryView view) =>
-            client is ClientId.Codex && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
+            harness is HarnessId.Codex && request.Verb is not Verb.Unregister && view.State is State.Ours or State.OursStale
                 ? await GetSettingsAsync().ConfigureAwait(false)
                 : null;
 
         private async Task<CodexSettings> GetSettingsAsync()
         {
-            var got = await RunAsync(ClientRules.SettingsArguments(request.Name), write: false).ConfigureAwait(false);
+            var got = await RunAsync(HarnessRules.SettingsArguments(request.Name), write: false).ConfigureAwait(false);
 
             return got.Succeeded
                 ? CodexSettings.FromGet(got.Printed, request.Name)
@@ -832,18 +832,18 @@ internal static partial class Engine
         /// entry is as it was. Its settings, and with them how its tools are approved, are not
         /// known, as after a write that was started and failed.
         /// </summary>
-        private ClientResult NotStarted(EntryView before, IReadOnlyList<string> argv, string manual, string what, TimeSpan needed)
+        private HarnessResult NotStarted(EntryView before, IReadOnlyList<string> argv, string manual, string what, TimeSpan needed)
         {
             _ran.Add(new Ran(argv, null, false));
 
             return Result(before, Change.Failed, Holding(before, null)) with
             {
                 Manual = manual,
-                Error = $"{client.Info().Executable} was not started: {TooLate(what, needed, Left)}. Nothing was changed. Run it again with a larger --timeout.",
+                Error = $"{harness.Info().Executable} was not started: {TooLate(what, needed, Left)}. Nothing was changed. Run it again with a larger --timeout.",
             };
         }
 
-        private async Task<ClientResult> WriteAsync(EntryView before, Change change, string manual)
+        private async Task<HarnessResult> WriteAsync(EntryView before, Change change, string manual)
         {
             // A rewrite is two commands, started only with what one needs left for each. Once
             // the old entry is gone the new one is written with whatever is left, because
@@ -859,11 +859,11 @@ internal static partial class Engine
                     _ => "removing the entry and writing it again",
                 };
 
-                return NotStarted(before, Argv(change is Change.Added ? ClientRules.AddArguments(client, request) : ClientRules.RemoveArguments(client, request.Name)), manual, what, needed);
+                return NotStarted(before, Argv(change is Change.Added ? HarnessRules.AddArguments(harness, request) : HarnessRules.RemoveArguments(harness, request.Name)), manual, what, needed);
             }
 
-            var remove = change is Change.Added ? null : await RunAsync(ClientRules.RemoveArguments(client, request.Name), write: true).ConfigureAwait(false);
-            var add = change is Change.Removed ? null : await RunAsync(ClientRules.AddArguments(client, request), write: true).ConfigureAwait(false);
+            var remove = change is Change.Added ? null : await RunAsync(HarnessRules.RemoveArguments(harness, request.Name), write: true).ConfigureAwait(false);
+            var add = change is Change.Removed ? null : await RunAsync(HarnessRules.AddArguments(harness, request), write: true).ConfigureAwait(false);
             var (reading, unknown) = await ReadAsync().ConfigureAwait(false);
             var after = View(reading, unknown);
             var error = Confirm(remove, add, reading, after);
@@ -889,7 +889,7 @@ internal static partial class Engine
         /// <param name="after">The same, as the result reports it.</param>
         private string? Confirm(RunOutcome? remove, RunOutcome? add, Reading reading, EntryView after)
         {
-            var executable = client.Info().Executable;
+            var executable = harness.Info().Executable;
 
             if ((add ?? remove) is { Succeeded: false } failed)
             {
@@ -909,27 +909,27 @@ internal static partial class Engine
 
         private async Task<(Reading Reading, bool Unknown)> ReadAsync()
         {
-            if (client is ClientId.ClaudeCode)
+            if (harness is HarnessId.ClaudeCode)
             {
                 return (Entries.FromClaudeFile(_config, request.Name), false);
             }
 
-            if (_clientPath is null)
+            if (_harnessPath is null)
             {
                 return (Reading.Nothing, true);
             }
 
-            var listed = await RunAsync(ClientRules.ListArguments(), write: false).ConfigureAwait(false);
+            var listed = await RunAsync(HarnessRules.ListArguments(), write: false).ConfigureAwait(false);
 
             return listed.Succeeded
                 ? (Entries.FromCodexList(listed.Printed, request.Name), false)
                 : (new Reading(null, $"'codex mcp list --json' {listed.Ending}{(listed.Output.Length > 0 ? ", saying: " + Clip(Redact(listed.Output)) : string.Empty)}, so what Codex has registered is not known."), false);
         }
 
-        /// <summary>The client and its arguments as a result shows them: the value after each --env by its name alone.</summary>
+        /// <summary>The harness and its arguments as a result shows them: the value after each --env by its name alone.</summary>
         private List<string> Argv(List<string> arguments)
         {
-            var argv = new List<string> { _clientPath! };
+            var argv = new List<string> { _harnessPath! };
 
             for (var index = 0; index < arguments.Count; index++)
             {
@@ -956,7 +956,7 @@ internal static partial class Engine
                 try
                 {
                     outcome = await machine.Runner.RunAsync(
-                        _clientPath!,
+                        _harnessPath!,
                         arguments,
                         machine.Profile,
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
@@ -991,7 +991,7 @@ internal static partial class Engine
             }
 
             var entry = reading.Entry;
-            var resolved = Ownership.Resolve(entry?.Command, client, machine);
+            var resolved = Ownership.Resolve(entry?.Command, harness, machine);
 
             return new EntryView(
                 Ownership.Classify(entry, request, resolved),
@@ -1015,7 +1015,7 @@ internal static partial class Engine
         {
             var kept = before.State is State.Ours or State.OursStale;
             var wanted = new Entry(request.Command, request.Arguments, [.. request.Environment.Select(pair => pair.Key)], IsStdio: true);
-            var resolved = Ownership.Resolve(request.Command, client, machine);
+            var resolved = Ownership.Resolve(request.Command, harness, machine);
 
             return Holding(
                 new EntryView(
@@ -1025,18 +1025,18 @@ internal static partial class Engine
                     wanted.EnvironmentNames,
                     resolved)
                 {
-                    Enabled = client is ClientId.Codex ? !kept || before.Enabled is not false : null,
+                    Enabled = harness is HarnessId.Codex ? !kept || before.Enabled is not false : null,
                     DisabledReason = kept ? before.DisabledReason : null,
                 },
-                client is not ClientId.Codex ? null : kept ? before.Codex : CodexSettings.None);
+                harness is not HarnessId.Codex ? null : kept ? before.Codex : CodexSettings.None);
         }
 
         private static EntryView Empty(State state) => new(state, null, [], [], null);
 
-        private ClientResult Result(EntryView before, Change change, EntryView after) => new()
+        private HarnessResult Result(EntryView before, Change change, EntryView after) => new()
         {
-            Client = client,
-            ClientPath = _clientPath,
+            Harness = harness,
+            HarnessPath = _harnessPath,
             Config = _config,
             Before = before,
             Action = change,
@@ -1054,13 +1054,13 @@ internal static partial class Engine
             var advice = new List<AdviceItem>();
             var written = change is not Change.Removed;
 
-            if (client is ClientId.ClaudeCode)
+            if (harness is HarnessId.ClaudeCode)
             {
-                advice.Add(new("claude-restart-session", "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.", null));
+                advice.Add(new("restart-session", "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.", null));
             }
             else
             {
-                advice.Add(new("codex-new-thread", "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.", null));
+                advice.Add(new("restart-session", "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.", null));
             }
 
             if (written)
@@ -1092,15 +1092,15 @@ internal static partial class Engine
                 advice.Add(new("entry-disabled", $"The entry is switched off in Codex, so Codex does not start the server. {remedy}", null));
             }
 
-            if (client is ClientId.Codex && entry.Command is { } command && Ownership.IsBareName(command) && entry.ResolvesTo is not null)
+            if (harness is HarnessId.Codex && entry.Command is { } command && Ownership.IsBareName(command) && entry.ResolvesTo is not null)
             {
-                advice.Add(new("codex-restart-for-path", $"'{command}' is found on PATH at '{entry.ResolvesTo}'. A Codex started before that folder was on PATH does not find it until Codex is restarted.", null));
+                advice.Add(new("restart-for-path", $"'{command}' is found on PATH at '{entry.ResolvesTo}'. A Codex started before that folder was on PATH does not find it until Codex is restarted.", null));
             }
 
             return advice;
         }
 
-        /// <summary>Removes every value given with --env from a client's words, also where a message quotes it escaped, and what the message repeats of a file it cannot read. Values shorter than three characters are left, because they would match too much.</summary>
+        /// <summary>Removes every value given with --env from a harness's words, also where a message quotes it escaped, and what the message repeats of a file it cannot read. Values shorter than three characters are left, because they would match too much.</summary>
         private string Redact(string text) =>
             Redaction.Apply(text, request.Environment.Select(pair => pair.Value));
 

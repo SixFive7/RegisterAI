@@ -7,7 +7,7 @@ namespace RegisterAI;
 
 /// <summary>
 /// The contract as JSON, for a program or an agent: the verbs and options from the
-/// table the parser reads, the clients, the published words, the exit codes and the
+/// table the parser reads, the harnesses, the published words, the exit codes and the
 /// schema of every other document.
 /// </summary>
 internal static class Describe
@@ -49,7 +49,7 @@ internal static class Describe
             },
             "results": {
               "type": "array",
-              "description": "One per client, claude-code first. status writes statusResult, register and unregister write changeResult. Empty in a usage error.",
+              "description": "One per harness, claude-code first. status writes statusResult, register and unregister write changeResult. Empty in a usage error.",
               "items": { "oneOf": [{ "$ref": "#/$defs/statusResult" }, { "$ref": "#/$defs/changeResult" }] }
             }
           },
@@ -62,17 +62,17 @@ internal static class Describe
                 "command": { "type": ["string", "null"] },
                 "args": { "type": "array", "items": { "type": "string" } },
                 "env": { "type": "array", "items": { "type": "string" }, "description": "Variable names only." },
-                "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the client's own expansion and a PATH search for a bare name." },
-                "enabled": { "type": ["boolean", "null"], "description": "Whether the client has the entry switched on, read from codex mcp list. null for Claude Code, where there is no entry, and where Codex does not say." },
+                "resolvesTo": { "type": ["string", "null"], "description": "The file the command names after the harness's own expansion and a PATH search for a bare name." },
+                "enabled": { "type": ["boolean", "null"], "description": "Whether the harness has the entry switched on, read from codex mcp list. null for Claude Code, where there is no entry, and where Codex does not say." },
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
-                "codex": { "$ref": "#/$defs/codexSettings" }
+                "codex": { "$ref": "#/$defs/settings" }
               }
             },
             "toolApproval": {
               "type": ["string", "null"],
-              "description": "Whether the client runs the server's tools without asking, in one word for every client: approve, none when the entry says nothing, or another word the client has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
+              "description": "Whether the harness runs the server's tools without asking, in one word for every harness: approve, none when the entry says nothing, or another word the harness has for it: Codex's prompt, writes or auto, or Claude Code's ask or deny when a rule of that kind in the user's settings.json covers the server. For Claude Code it is read from that file. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
             },
-            "codexSettings": {
+            "settings": {
               "description": "The settings of the caller's own Codex entry, read with codex mcp get by status and register. null for Claude Code, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
               "oneOf": [
                 { "type": "null" },
@@ -101,18 +101,18 @@ internal static class Describe
               "type": "object",
               "required": ["argv", "exitCode", "timedOut"],
               "properties": {
-                "argv": { "type": "array", "items": { "type": "string" }, "description": "The client and its arguments, with --env values replaced by <redacted>." },
+                "argv": { "type": "array", "items": { "type": "string" }, "description": "The harness and its arguments, with --env values replaced by <redacted>." },
                 "exitCode": { "type": ["integer", "null"] },
                 "timedOut": { "type": "boolean" }
               }
             },
             "place": {
               "type": "object",
-              "required": ["client", "scope", "clientPath", "config"],
+              "required": ["harness", "scope", "harnessPath", "config"],
               "properties": {
-                "client": { "enum": "@CLIENTS@" },
+                "harness": { "enum": "@HARNESSES@" },
                 "scope": { "const": "user" },
-                "clientPath": { "type": ["string", "null"], "description": "The client executable used, or null when none was found." },
+                "harnessPath": { "type": ["string", "null"], "description": "The harness executable used, or null when none was found." },
                 "config": { "type": ["string", "null"], "description": "The file the entry lives in." }
               }
             },
@@ -128,7 +128,7 @@ internal static class Describe
                 "resolvesTo": { "type": ["string", "null"] },
                 "enabled": { "type": ["boolean", "null"] },
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
-                "codex": { "$ref": "#/$defs/codexSettings" },
+                "codex": { "$ref": "#/$defs/settings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
               }
@@ -142,7 +142,7 @@ internal static class Describe
                 "action": { "enum": "@ACTIONS@" },
                 "after": { "$ref": "#/$defs/entry", "description": "Read back after a write; predicted in a dry run." },
                 "ran": { "type": "array", "items": { "$ref": "#/$defs/ran" } },
-                "said": { "type": ["string", "null"], "description": "What the client printed while writing, with --env values and what it repeats of a file redacted." },
+                "said": { "type": ["string", "null"], "description": "What the harness printed while writing, with --env values and what it repeats of a file redacted." },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "manual": { "type": ["string", "null"], "description": "The PowerShell line that makes the same change by hand, with --env values as <value>." },
                 "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
@@ -160,7 +160,7 @@ internal static class Describe
             .Replace("\"@STATES@\"", Array(Vocabulary.States.Select(state => state.Word)), StringComparison.Ordinal)
             .Replace("\"@ACTIONS@\"", Array(Vocabulary.Actions.Select(action => action.Word)), StringComparison.Ordinal)
             .Replace("\"@ADVICE@\"", Array(Vocabulary.Advice.Select(advice => advice.Code)), StringComparison.Ordinal)
-            .Replace("\"@CLIENTS@\"", Array(Clients.All.Select(client => client.Word)), StringComparison.Ordinal);
+            .Replace("\"@HARNESSES@\"", Array(HarnessList.All.Select(harness => harness.Word)), StringComparison.Ordinal);
 
     /// <summary>The describe document.</summary>
     /// <returns>Its bytes.</returns>
@@ -169,7 +169,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");
-            writer.WriteString("summary", "Registers a local MCP server with coding agents by running each agent's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Every entry is the user's own and holds in every project. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to the user's settings.json itself and keeps every other key and value in it. A Codex entry's settings are written through Codex's own app-server and read back. It writes nothing in the registry.");
+            writer.WriteString("summary", "Registers a local MCP server with coding harnesses by running each harness's own command. It writes every entry through the agent's own command, never prompts, and never reads stdin. Every entry is the user's own and holds in every project. Claude Code has no command that approves a server or its tools, so RegisterAI adds one rule to the user's settings.json itself and keeps every other key and value in it. A Codex entry's settings are written through Codex's own app-server and read back. It writes nothing in the registry.");
 
             writer.WriteStartArray("verbs");
             foreach (var verb in CommandLine.Verbs)
@@ -179,21 +179,21 @@ internal static class Describe
 
             writer.WriteEndArray();
 
-            writer.WriteStartArray("clients");
-            foreach (var client in Clients.All)
+            writer.WriteStartArray("harnesses");
+            foreach (var harness in HarnessList.All)
             {
                 writer.WriteStartObject();
-                writer.WriteString("id", client.Word);
-                writer.WriteString("name", client.Name);
-                writer.WriteString("executable", client.Executable);
+                writer.WriteString("id", harness.Word);
+                writer.WriteString("name", harness.Name);
+                writer.WriteString("executable", harness.Executable);
                 writer.WriteStrings("scopes", ["user"]);
-                writer.WriteString("writes", Clients.Writes);
-                writer.WriteString("reads", client.Reads);
-                writer.WriteStrings("expandsVariables", client.ExpandsVariables);
+                writer.WriteString("writes", HarnessList.Writes);
+                writer.WriteString("reads", harness.Reads);
+                writer.WriteStrings("expandsVariables", harness.ExpandsVariables);
                 writer.WriteStartObject("config");
-                writer.WriteString("user", client.UserConfig);
+                writer.WriteString("user", harness.UserConfig);
                 writer.WriteEndObject();
-                writer.WriteStrings("search", client.Search);
+                writer.WriteStrings("search", harness.Search);
                 writer.WriteEndObject();
             }
 

@@ -17,8 +17,8 @@ M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);Never the timed wait a
 M:System.Diagnostics.Process.Start(System.String);Start a process through a ProcessStartInfo that sets CreateNoWindow and a UTF-8 output encoding. This overload can set neither.
 M:System.Diagnostics.Process.Start(System.String,System.String);Start a process through a ProcessStartInfo that sets CreateNoWindow and a UTF-8 output encoding. This overload can set neither.
 M:System.Diagnostics.Process.Start(System.String,System.Collections.Generic.IEnumerable{System.String});Start a process through a ProcessStartInfo that sets CreateNoWindow and a UTF-8 output encoding. This overload can set neither.
-M:System.Console.Read;This tool never reads stdin. A caller pipes nothing to it and a client may be waiting on the same console.
-M:System.Console.ReadLine;This tool never reads stdin. A caller pipes nothing to it and a client may be waiting on the same console.
+M:System.Console.Read;This tool never reads stdin. A caller pipes nothing to it and a harness may be waiting on the same console.
+M:System.Console.ReadLine;This tool never reads stdin. A caller pipes nothing to it and a harness may be waiting on the same console.
 M:System.Console.ReadKey;This tool never reads stdin, and ReadKey throws when stdin is redirected.
 M:System.Console.ReadKey(System.Boolean);This tool never reads stdin, and ReadKey throws when stdin is redirected.
 M:System.Console.OpenStandardInput;This tool never reads stdin.

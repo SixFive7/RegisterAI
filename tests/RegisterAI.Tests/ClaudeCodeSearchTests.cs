@@ -277,7 +277,7 @@ internal sealed class ClaudeCodeSearchTests
     /// PATH comes first and the profile's .local\bin next, before both other routes, and
     /// each takes a claude.exe only when it is Claude Code: a file of another product, or one
     /// with no product name, as an app execution alias has none that can be read, is passed
-    /// over, the search goes on, and the refusal names the file. A file --client-exe names is
+    /// over, the search goes on, and the refusal names the file. A file --harness-exe names is
     /// taken as it is.
     /// </summary>
     /// <returns>The test.</returns>
@@ -293,9 +293,9 @@ internal sealed class ClaudeCodeSearchTests
         ExtensionsJson(bench, ("anthropic.claude-code", "2.1.347", ActiveFolder));
 
         var others = Path.GetDirectoryName(desktop) + ";" + Path.GetDirectoryName(script);
-        bench.Variables["PATH"] = others + ";" + bench.Clients;
+        bench.Variables["PATH"] = others + ";" + bench.Harnesses;
 
-        await Assert.That(Locate(bench)).IsEqualTo(Path.Combine(bench.Clients, "claude.exe"));
+        await Assert.That(Locate(bench)).IsEqualTo(Path.Combine(bench.Harnesses, "claude.exe"));
 
         bench.Variables["PATH"] = others;
         _ = Fake(localBin);
@@ -312,7 +312,7 @@ internal sealed class ClaudeCodeSearchTests
 
         await Assert.That(Locate(bench)).IsNull();
         await Assert.That(NotFound(bench)).Contains($" Passed over as not Claude Code: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'. ");
-        await Assert.That(ClientRules.Locate(ClientId.ClaudeCode, Bench.Parse("status", "--name", "demo", "--client-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
+        await Assert.That(HarnessRules.Locate(HarnessId.ClaudeCode, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
     }
 
     /// <summary>
@@ -339,7 +339,7 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(refusal).StartsWith("claude.exe was not found on PATH, in ");
         await Assert.That(refusal).Contains($"'{Path.Combine(bench.Profile, ".local", "bin")}'");
         await Assert.That(refusal).Contains($"'{Path.Combine(bench.Profile, ".vscode", "extensions")}'");
-        await Assert.That(refusal).EndsWith("Install it, or name it with --client-exe claude-code=<path>.");
+        await Assert.That(refusal).EndsWith("Install it, or name it with --harness-exe claude-code=<path>.");
 
         foreach (var package in new[] { Package(shimA), Package(defaultPrefix), Package(shimB) })
         {
@@ -364,8 +364,8 @@ internal sealed class ClaudeCodeSearchTests
     [Test]
     public async Task DescribeListsThePlacesInTheOrderTheyAreSearched()
     {
-        var search = JsonNode.Parse(Describe.Document())!["clients"]!.AsArray()
-            .Single(client => (string?)client!["id"] == "claude-code")!["search"]!.AsArray()
+        var search = JsonNode.Parse(Describe.Document())!["harnesses"]!.AsArray()
+            .Single(harness => (string?)harness!["id"] == "claude-code")!["search"]!.AsArray()
             .Select(place => (string)place!)
             .ToList();
 
@@ -381,11 +381,11 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(search[3]).EndsWith("a file whose product name is Claude Code");
     }
 
-    private static string? Locate(Bench bench) => ClientRules.Locate(ClientId.ClaudeCode, Plain, bench.Machine);
+    private static string? Locate(Bench bench) => HarnessRules.Locate(HarnessId.ClaudeCode, Plain, bench.Machine);
 
-    private static string NotFound(Bench bench) => ClientRules.NotFound(ClientId.ClaudeCode, Plain, bench.Machine);
+    private static string NotFound(Bench bench) => HarnessRules.NotFound(HarnessId.ClaudeCode, Plain, bench.Machine);
 
-    /// <summary>A copy of the fake client's executable whose version resource names the product, or that has none.</summary>
+    /// <summary>A copy of the fake harness's executable whose version resource names the product, or that has none.</summary>
     private static string Fake(string file, string? productName = ClaudeCode) => VersionResources.Write(file, productName);
 
     /// <summary>The text file npm installs as bin\claude.exe, until the package's install script replaces it.</summary>

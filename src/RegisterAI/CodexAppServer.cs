@@ -58,7 +58,7 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
     /// after the app-server, the app-server exited about 20 ms after its input ended, and
     /// git was still running 45 s later, holding the app-server's output open. RegisterAI
     /// reads that output for 5 s after the app-server has gone, and the git, which is not
-    /// in the app-server's job, runs on. While a client was given every handle RegisterAI
+    /// in the app-server's job, runs on. While a harness was given every handle RegisterAI
     /// could pass on, that git held RegisterAI's own output as well, and one such git was
     /// found 11 minutes after its start with its only thread suspended and no CPU time
     /// used. In

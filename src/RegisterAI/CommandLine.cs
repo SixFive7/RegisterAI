@@ -52,7 +52,7 @@ internal sealed record OptionSpec(string Name, string? Value, string Summary, bo
 /// <summary>One verb in the table.</summary>
 /// <param name="Verb">The verb.</param>
 /// <param name="Name">Its word.</param>
-/// <param name="Writes">Whether it can change a client's configuration.</param>
+/// <param name="Writes">Whether it can change a harness's configuration.</param>
 /// <param name="Summary">What it does, in one line.</param>
 /// <param name="Usage">Its usage line, after the tool's name and the verb.</param>
 /// <param name="Required">The options it requires.</param>
@@ -76,14 +76,14 @@ internal sealed record Request
     /// <summary>The verb.</summary>
     public required Verb Verb { get; init; }
 
-    /// <summary>The server's name in the client.</summary>
+    /// <summary>The server's name in the harness.</summary>
     public string Name { get; init; } = string.Empty;
 
-    /// <summary>The clients asked about, in the fixed order, each once.</summary>
-    public IReadOnlyList<ClientId> Clients { get; init; } = [];
+    /// <summary>The harnesses asked about, in the fixed order, each once.</summary>
+    public IReadOnlyList<HarnessId> Harnesses { get; init; } = [];
 
-    /// <summary>Whether the clients were asked for as <c>all</c>, which changes when exit code 5 applies.</summary>
-    public bool AllClients { get; init; }
+    /// <summary>Whether the harnesses were asked for as <c>all</c>, which changes when exit code 5 applies.</summary>
+    public bool AllHarnesses { get; init; }
 
     /// <summary>Folders under which a command is the caller's own.</summary>
     public IReadOnlyList<string> OwnedRoots { get; init; } = [];
@@ -103,8 +103,8 @@ internal sealed record Request
     /// <summary>The budget for the whole run.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(CommandLine.DefaultTimeoutSeconds);
 
-    /// <summary>Executables named with <c>--client-exe</c>.</summary>
-    public IReadOnlyDictionary<ClientId, string> ClientExecutables { get; init; } = new Dictionary<ClientId, string>();
+    /// <summary>Executables named with <c>--harness-exe</c>.</summary>
+    public IReadOnlyDictionary<HarnessId, string> HarnessExecutables { get; init; } = new Dictionary<HarnessId, string>();
 
     /// <summary>The server's command, or null when none followed <c>--</c>.</summary>
     public string? Command { get; init; }
@@ -113,7 +113,7 @@ internal sealed record Request
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     /// <summary>
-    /// What <c>--tool-approval</c> asks for, for every client: <see cref="ApprovalWords.Approve"/>,
+    /// What <c>--tool-approval</c> asks for, for every harness: <see cref="ApprovalWords.Approve"/>,
     /// <see cref="ApprovalWords.Unset"/>, or null when the option was left out.
     /// </summary>
     public string? ToolApproval { get; init; }
@@ -164,20 +164,20 @@ internal static partial class CommandLine
     /// <summary>Every option, in the order help lists them.</summary>
     public static IReadOnlyList<OptionSpec> Options { get; } =
     [
-        new("--name", "server", "The server's name in the client. Letters, digits, '-' and '_'."),
-        new("--client", "id", "claude-code, codex or all. Repeatable. Default for status: all.", Repeatable: true, Values: ["claude-code", "codex", "all"]),
+        new("--name", "server", "The server's name in the harness. Letters, digits, '-' and '_'."),
+        new("--harness", "id", "claude-code, codex or all. Repeatable. Default for status: all.", Repeatable: true, Values: ["claude-code", "codex", "all"]),
         new("--scope", "scope", "user: every project of this Windows user, the one scope there is. It may be left out.", Values: ["user"]),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
-        new(ApprovalWords.Option, "word", "approve: the client runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every client. For Claude Code it is the rule mcp__<name>__* in the user's settings.json. For Codex it is the entry's default_tools_approval_mode.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
+        new(ApprovalWords.Option, "word", "approve: the harness runs the server's tools without asking, whatever the entry said. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where the entry says nothing. Taken for every harness. For Claude Code it is the rule mcp__<name>__* in the user's settings.json. For Codex it is the entry's default_tools_approval_mode.", Values: [ApprovalWords.Approve, ApprovalWords.Unset]),
         new("--codex-tool-approval", "mode", "Codex only: exactly what the entry's default_tools_approval_mode has to be, one of auto, prompt, writes and approve, or unset to remove it. For Codex it goes before --tool-approval.", Values: ["auto", "prompt", "writes", "approve", "unset"]),
-        new("--codex-startup-timeout", "seconds|unset", "Codex only: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
-        new("--codex-tool-timeout", "seconds|unset", "Codex only: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
+        new("--startup-timeout", "seconds|unset", "Codex only: the entry's startup_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
+        new("--tool-timeout", "seconds|unset", "Codex only: the entry's tool_timeout_sec, a whole number from 1 to 86400, or unset to remove it. Not given, it is left as it is."),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
         new("--timeout", "seconds", "Budget for the whole run. Default 30."),
-        new("--client-exe", "id=path", "Use this executable for a client, in place of the search. Not a batch file. Repeatable.", Repeatable: true),
+        new("--harness-exe", "id=path", "Use this executable for a harness, in place of the search. Not a batch file. Repeatable.", Repeatable: true),
     ];
 
     /// <summary>Every verb, in the order help lists them.</summary>
@@ -187,10 +187,10 @@ internal static partial class CommandLine
             Verb.Status,
             "status",
             Writes: false,
-            "Report, per client, whether <server> is registered and whose entry it is. Reads only.",
+            "Report, per harness, whether <server> is registered and whose entry it is. Reads only.",
             "--name <server> [options] [-- <command> [args...]]",
             ["--name"],
-            ["--client", "--scope", "--owned-root", "--timeout", "--client-exe"],
+            ["--harness", "--scope", "--owned-root", "--timeout", "--harness-exe"],
             Tail.Optional,
             [["status", "--name", "demo"], ["status", "--name", "demo", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"]]),
         new(
@@ -198,24 +198,24 @@ internal static partial class CommandLine
             "register",
             Writes: true,
             "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise. Safe to repeat.",
-            "--name <server> --client <id> [options] -- <command> [args...]",
-            ["--name", "--client"],
-            ["--scope", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--codex-startup-timeout", "--codex-tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--client-exe"],
+            "--name <server> --harness <id> [options] -- <command> [args...]",
+            ["--name", "--harness"],
+            ["--scope", "--owned-root", "--env", ApprovalWords.Option, "--codex-tool-approval", "--startup-timeout", "--tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--harness-exe"],
             Tail.Required,
             [
-                ["register", "--name", "demo", "--client", "all", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
+                ["register", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ]),
         new(
             Verb.Unregister,
             "unregister",
             Writes: true,
             "Remove the entry, only if it is the caller's own. Safe to repeat.",
-            "--name <server> --client <id> [options] [-- <command> [args...]]",
-            ["--name", "--client"],
-            ["--scope", "--owned-root", "--dry-run", "--timeout", "--client-exe"],
+            "--name <server> --harness <id> [options] [-- <command> [args...]]",
+            ["--name", "--harness"],
+            ["--scope", "--owned-root", "--dry-run", "--timeout", "--harness-exe"],
             Tail.Optional,
-            [["unregister", "--name", "demo", "--client", "all", "--owned-root", @"C:\Apps\Demo"]]),
-        new(Verb.Describe, "describe", Writes: false, "Print the verbs, options, clients, exit codes and output schema as JSON.", string.Empty, [], [], Tail.None, [["describe"]]),
+            [["unregister", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo"]]),
+        new(Verb.Describe, "describe", Writes: false, "Print the verbs, options, harnesses, exit codes and output schema as JSON.", string.Empty, [], [], Tail.None, [["describe"]]),
         new(Verb.License, "license", Writes: false, "Print the licence terms.", string.Empty, [], [], Tail.None, [["license"]]),
         new(Verb.Help, "help", Writes: false, "Print this text, or one verb's part of it.", "[verb]", [], [], Tail.None, [["help", "register"]]),
     ];
@@ -388,18 +388,18 @@ internal static partial class CommandLine
             return Usage(spec, $"'{name}' is not a server name. Use letters, digits, '-' and '_'.");
         }
 
-        var clientWords = many("--client");
-        var unknownClient = clientWords.FirstOrDefault(word => word is not "all" && Clients.All.All(client => client.Word != word));
+        var harnessWords = many("--harness");
+        var unknownHarness = harnessWords.FirstOrDefault(word => word is not "all" && HarnessList.All.All(harness => harness.Word != word));
 
-        if (unknownClient is not null)
+        if (unknownHarness is not null)
         {
-            return Usage(spec, $"'{unknownClient}' is not a client. Use claude-code, codex or all.");
+            return Usage(spec, $"'{unknownHarness}' is not a harness. Use claude-code, codex or all.");
         }
 
-        var all = clientWords.Count is 0 || clientWords.Contains("all");
-        IReadOnlyList<ClientId> clients = all
-            ? [.. Clients.All.Select(client => client.Id)]
-            : [.. Clients.All.Where(client => clientWords.Contains(client.Word)).Select(client => client.Id)];
+        var all = harnessWords.Count is 0 || harnessWords.Contains("all");
+        IReadOnlyList<HarnessId> harnesses = all
+            ? [.. HarnessList.All.Select(harness => harness.Id)]
+            : [.. HarnessList.All.Where(harness => harnessWords.Contains(harness.Word)).Select(harness => harness.Id)];
 
         if (one("--scope") is { } scope and not "user")
         {
@@ -446,7 +446,7 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
-        // Every client takes this one, so a caller can hand the same option to every call it
+        // Every harness takes this one, so a caller can hand the same option to every call it
         // makes.
         var approval = one(ApprovalWords.Option);
 
@@ -487,41 +487,41 @@ internal static partial class CommandLine
             }
         }
 
-        if (CodexSetting.All.FirstOrDefault(setting => given.ContainsKey(setting.Option)) is { } codexOption && !clients.Contains(ClientId.Codex))
+        if (CodexSetting.All.FirstOrDefault(setting => given.ContainsKey(setting.Option)) is { } codexOption && !harnesses.Contains(HarnessId.Codex))
         {
-            return Usage(spec, $"{codexOption.Option} sets a Codex setting, and --client names only Claude Code. Add --client codex, or leave {codexOption.Option} out.");
+            return Usage(spec, $"{codexOption.Option} sets a Codex setting, and --harness names only Claude Code. Add --harness codex, or leave {codexOption.Option} out.");
         }
 
-        var executables = new Dictionary<ClientId, string>();
+        var executables = new Dictionary<HarnessId, string>();
 
-        foreach (var pair in many("--client-exe"))
+        foreach (var pair in many("--harness-exe"))
         {
             var equals = pair.IndexOf('=', StringComparison.Ordinal);
             var word = equals < 0 ? pair : pair[..equals];
             var path = equals < 0 ? string.Empty : pair[(equals + 1)..];
 
-            if (Clients.All.FirstOrDefault(client => client.Word == word) is not { } client)
+            if (HarnessList.All.FirstOrDefault(harness => harness.Word == word) is not { } harness)
             {
-                return Usage(spec, $"--client-exe needs <id>=<path> with an id of claude-code or codex; '{word}' is not one.");
+                return Usage(spec, $"--harness-exe needs <id>=<path> with an id of claude-code or codex; '{word}' is not one.");
             }
 
             if (!Path.IsPathFullyQualified(path))
             {
-                return Usage(spec, $"--client-exe {word}= needs a full path to the executable.");
+                return Usage(spec, $"--harness-exe {word}= needs a full path to the executable.");
             }
 
             var full = Path.GetFullPath(path);
 
             // cmd.exe runs a batch file. It would expand and drop characters of the
-            // arguments, and what the file starts would leave the client's job.
-            if (ClientProcess.IsBatchFile(full))
+            // arguments, and what the file starts would leave the harness's job.
+            if (HarnessProcess.IsBatchFile(full))
             {
-                return Usage(spec, $"--client-exe {word}= '{path}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
+                return Usage(spec, $"--harness-exe {word}= '{path}' is a batch file, which RegisterAI does not run: cmd.exe would change the arguments on the way, and what the file starts would not end with RegisterAI. Name the program it runs.");
             }
 
-            if (!executables.TryAdd(client.Id, full))
+            if (!executables.TryAdd(harness.Id, full))
             {
-                return Usage(spec, $"--client-exe {word} was given more than once.");
+                return Usage(spec, $"--harness-exe {word} was given more than once.");
             }
         }
 
@@ -531,15 +531,15 @@ internal static partial class CommandLine
             {
                 Verb = spec.Verb,
                 Name = name,
-                Clients = clients,
-                AllClients = all,
+                Harnesses = harnesses,
+                AllHarnesses = all,
                 OwnedRoots = roots,
                 Environment = environment,
                 Replace = given.ContainsKey("--replace"),
                 TakeOver = given.ContainsKey("--take-over"),
                 DryRun = given.ContainsKey("--dry-run"),
                 Timeout = TimeSpan.FromSeconds(timeout),
-                ClientExecutables = executables,
+                HarnessExecutables = executables,
                 Command = tail.Count > 0 ? tail[0] : null,
                 Arguments = [.. tail.Skip(1)],
                 ToolApproval = approval,
@@ -549,7 +549,7 @@ internal static partial class CommandLine
     }
 
     /// <summary>What a command line that asks for a project's scope is told.</summary>
-    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 1.0.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the client's own command, which the README names.";
+    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 1.0.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the harness's own command, which the README names.";
 
     private static Parsed Usage(VerbSpec? spec, string error) => new(Outcome.Usage, Verb: spec, Error: error);
 

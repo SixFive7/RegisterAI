@@ -8,8 +8,8 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// The decisions, in process: what each verb does to each state, for both clients and
-/// both scopes, with the client model answering every call and every call recorded.
+/// The decisions, in process: what each verb does to each state, for both harnesses and
+/// both scopes, with the harness model answering every call and every call recorded.
 /// The calls a test expects to be absent are asserted absent, because "refused" and
 /// "tried and failed" differ only in whether anything ran.
 /// </summary>
@@ -21,14 +21,14 @@ internal sealed class EngineTests
 
     /// <summary>
     /// Register is safe to repeat: the first adds, the next leave the entry alone, and
-    /// only --replace rewrites it. One entry at the end, for each client.
+    /// only --replace rewrites it. One entry at the end, for each harness.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task RepeatedRegistersLeaveExactlyOneEntryAndOnlyReplaceRewritesIt()
     {
         using var bench = Bench.Create("repeat");
-        string[] register = ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+        string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         await Assert.That((await bench.RunAsync(register)).Results[0].Action).IsEqualTo(Change.Added);
         await Assert.That((await bench.RunAsync(register)).Results[0].Action).IsEqualTo(Change.None);
@@ -45,7 +45,7 @@ internal sealed class EngineTests
         // writes, and a rewrite of the caller's own entry is written in place by the
         // app-server, which keeps it.
         bench.Runner.Calls.Clear();
-        string[] codex = ["register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+        string[] codex = ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         await Assert.That((await bench.RunAsync(codex)).Results[0].Action).IsEqualTo(Change.Added);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list add list get app-server get");
@@ -68,7 +68,7 @@ internal sealed class EngineTests
     public async Task AnOwnStaleEntryIsRewrittenAndAForeignOneIsRefused()
     {
         using var bench = Bench.Create("stale");
-        string[] register = ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+        string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         // Own: under the root, naming a file an older version had.
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, Path.Combine(bench.Root, "old", "demo-mcp.exe"));
@@ -109,7 +109,7 @@ internal sealed class EngineTests
     public async Task AnOwnMatchingEntryIsLeftAloneArgumentsAndAll()
     {
         using var bench = Bench.Create("matching");
-        string[] register = ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+        string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, ["--added-by-a-person"]);
 
@@ -149,9 +149,9 @@ internal sealed class EngineTests
         {
             await File.WriteAllTextAsync(bench.ClaudeUserFile, text);
 
-            var status = await bench.RunAsync("status", "--name", "demo", "--client", "claude-code");
-            var register = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
-            var unregister = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root);
+            var status = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code");
+            var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+            var unregister = await bench.RunAsync("unregister", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root);
 
             await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Unreadable);
             await Assert.That(status.ExitCode).IsEqualTo(4);
@@ -169,7 +169,7 @@ internal sealed class EngineTests
             bench.Runner.Calls.Clear();
             bench.Runner.Answer = arguments => arguments is ["mcp", "list", ..] ? answer : null;
 
-            var refused = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+            var refused = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
 
             await Assert.That(refused.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
             await Assert.That(refused.Results[0].Error!).Contains("not known");
@@ -199,9 +199,9 @@ internal sealed class EngineTests
         {
             await File.WriteAllBytesAsync(file, bytes);
 
-            var status = await bench.RunAsync("status", "--name", "demo", "--client", "claude-code");
-            var register = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
-            var unregister = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root);
+            var status = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code");
+            var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
+            var unregister = await bench.RunAsync("unregister", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root);
 
             await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Unreadable);
             await Assert.That(status.ExitCode).IsEqualTo(4);
@@ -215,7 +215,7 @@ internal sealed class EngineTests
 
         await File.WriteAllBytesAsync(bench.ClaudeUserFile, [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(json)]);
 
-        var marked = await bench.RunAsync("status", "--name", "demo", "--client", "claude-code");
+        var marked = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code");
 
         await Assert.That(marked.Results[0].Before.State).IsEqualTo(State.Foreign);
         await Assert.That(marked.Results[0].Before.Command).IsEqualTo(Command);
@@ -224,7 +224,7 @@ internal sealed class EngineTests
 
     /// <summary>
     /// Neither register nor unregister touches an entry the caller did not write, for
-    /// either client, and an entry with a URL or another transport is never the caller's.
+    /// either harness, and an entry with a URL or another transport is never the caller's.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -241,7 +241,7 @@ internal sealed class EngineTests
         {
             bench.Runner.Calls.Clear();
 
-            var result = await bench.RunAsync([.. command[..1], "--client", "claude-code", "--client", "codex", .. command[1..]]);
+            var result = await bench.RunAsync([.. command[..1], "--harness", "claude-code", "--harness", "codex", .. command[1..]]);
 
             await Assert.That(result.Results.Select(item => item.Action)).IsEquivalentTo([Change.RefusedForeign, Change.RefusedForeign]);
             await Assert.That(result.ExitCode).IsEqualTo(3);
@@ -255,7 +255,7 @@ internal sealed class EngineTests
         {
             Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: extra);
 
-            var status = await bench.RunAsync("status", "--name", "demo", "--client", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
+            var status = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
 
             await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Foreign);
         }
@@ -263,7 +263,7 @@ internal sealed class EngineTests
         // With no owned root and no command, every entry is foreign.
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
 
-        var blind = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--scope", "user");
+        var blind = await bench.RunAsync("unregister", "--name", "demo", "--harness", "claude-code", "--scope", "user");
 
         await Assert.That(blind.Results[0].Action).IsEqualTo(Change.RefusedForeign);
     }
@@ -281,7 +281,7 @@ internal sealed class EngineTests
         var request = Bench.Parse("status", "--name", "demo", "--owned-root", bench.Root, "--", bench.Server);
 
         State stateOf(Reading reading) =>
-            Ownership.Classify(reading.Entry, request, Ownership.Resolve(reading.Entry?.Command, ClientId.ClaudeCode, bench.Machine));
+            Ownership.Classify(reading.Entry, request, Ownership.Resolve(reading.Entry?.Command, HarnessId.ClaudeCode, bench.Machine));
 
         await Assert.That(stateOf(Entries.FromClaudeFile(file, "demo"))).IsEqualTo(State.Absent);
 
@@ -316,7 +316,7 @@ internal sealed class EngineTests
     /// <summary>
     /// Claude Code expands ${NAME} and ${NAME:-default} and leaves an unset name as
     /// written; Codex expands nothing, so the same spelling is the caller's own in one
-    /// client and foreign in the other.
+    /// harness and foreign in the other.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -338,19 +338,19 @@ internal sealed class EngineTests
         var request = Bench.Parse("status", "--name", "demo", "--owned-root", bench.Root);
         var entry = new Entry(Spelled, [], [], IsStdio: true);
 
-        await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, ClientId.ClaudeCode, bench.Machine))).IsEqualTo(State.Ours);
-        await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, ClientId.Codex, bench.Machine))).IsEqualTo(State.Foreign);
+        await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, HarnessId.ClaudeCode, bench.Machine))).IsEqualTo(State.Ours);
+        await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, HarnessId.Codex, bench.Machine))).IsEqualTo(State.Foreign);
 
         // Named exactly, the spelling is the caller's own in Codex too, and stale there,
         // because Codex cannot start it.
         var named = Bench.Parse("status", "--name", "demo", "--", Spelled);
 
-        await Assert.That(Ownership.Classify(entry, named, Ownership.Resolve(Spelled, ClientId.Codex, bench.Machine))).IsEqualTo(State.OursStale);
+        await Assert.That(Ownership.Classify(entry, named, Ownership.Resolve(Spelled, HarnessId.Codex, bench.Machine))).IsEqualTo(State.OursStale);
     }
 
     /// <summary>
     /// Unregister removes an own entry; over nothing it runs nothing and reports none,
-    /// for both clients, even though Codex exits 0 when asked to remove nothing.
+    /// for both harnesses, even though Codex exits 0 when asked to remove nothing.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -358,10 +358,10 @@ internal sealed class EngineTests
     {
         using var bench = Bench.Create("unregister");
 
-        _ = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+        _ = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
         bench.Runner.Calls.Clear();
 
-        var removed = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root);
+        var removed = await bench.RunAsync("unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root);
 
         await Assert.That(removed.Results.Select(item => item.Action)).IsEquivalentTo([Change.Removed, Change.Removed]);
         await Assert.That(removed.Results.Select(item => item.After.State)).IsEquivalentTo([State.Absent, State.Absent]);
@@ -372,7 +372,7 @@ internal sealed class EngineTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("remove list remove list");
 
         bench.Runner.Calls.Clear();
-        var again = await bench.RunAsync("unregister", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root);
+        var again = await bench.RunAsync("unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root);
 
         await Assert.That(again.Results.Select(item => item.Action)).IsEquivalentTo([Change.None, Change.None]);
         await Assert.That(again.ExitCode).IsEqualTo(0);
@@ -380,19 +380,19 @@ internal sealed class EngineTests
     }
 
     /// <summary>
-    /// With no client anywhere the tool says where it looked and what to run, and runs
+    /// With no harness anywhere the tool says where it looked and what to run, and runs
     /// nothing. Claude Code's state is still read from its file; Codex's is unknown.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AMachineWithNoClientIsReportedAndNothingRuns()
+    public async Task AMachineWithNoHarnessIsReportedAndNothingRuns()
     {
-        using var bench = Bench.Create("noclient");
+        using var bench = Bench.Create("noharness");
         bench.Variables["PATH"] = string.Empty;
 
-        var register = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+        var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
 
-        await Assert.That(register.Results.Select(item => item.Action)).IsEquivalentTo([Change.ClientNotFound, Change.ClientNotFound]);
+        await Assert.That(register.Results.Select(item => item.Action)).IsEquivalentTo([Change.HarnessNotFound, Change.HarnessNotFound]);
         await Assert.That(register.ExitCode).IsEqualTo(5);
         await Assert.That(register.Results[0].Before.State).IsEqualTo(State.Absent);
         await Assert.That(register.Results[1].Before.State).IsEqualTo(State.Unknown);
@@ -400,31 +400,31 @@ internal sealed class EngineTests
         await Assert.That(register.Results[1].Error!).Contains("chrome-native-hosts-v2.json");
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
-        // status answers for Claude Code from its file; with all, a missing client is
-        // exit 5 only when every client is missing.
+        // status answers for Claude Code from its file; with all, a missing harness is
+        // exit 5 only when every harness is missing.
         var all = await bench.RunAsync("status", "--name", "demo");
-        var codex = await bench.RunAsync("status", "--name", "demo", "--client", "codex");
+        var codex = await bench.RunAsync("status", "--name", "demo", "--harness", "codex");
 
         await Assert.That(all.ExitCode).IsEqualTo(0);
         await Assert.That(codex.ExitCode).IsEqualTo(5);
         await Assert.That(codex.Results[0].Error!).Contains("not known");
 
         // A named executable that is not there is reported as such.
-        var named = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--client-exe", "codex=" + bench.Scratch.In("missing", "codex.exe"), "--", bench.Server);
+        var named = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--harness-exe", "codex=" + bench.Scratch.In("missing", "codex.exe"), "--", bench.Server);
 
-        await Assert.That(named.Results[0].Error!).Contains("--client-exe names");
+        await Assert.That(named.Results[0].Error!).Contains("--harness-exe names");
     }
 
     /// <summary>
-    /// A client that refuses, hangs, cannot be started or throws is a failure in its own
+    /// A harness that refuses, hangs, cannot be started or throws is a failure in its own
     /// words with the line to run by hand, and so is a success that does not read back.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AClientThatFailsIsReportedInItsOwnWordsWithTheManualLine()
+    public async Task AHarnessThatFailsIsReportedInItsOwnWordsWithTheManualLine()
     {
         using var bench = Bench.Create("failing");
-        string[] register = ["register", "--name", "demo", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+        string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(2, "some other failure", false, null) { Printed = "some other failure" } : null;
         var refused = await bench.RunAsync(register);
@@ -456,20 +456,20 @@ internal sealed class EngineTests
         await Assert.That(thrown.Results[0].Error!).Contains("could not be started");
     }
 
-    /// <summary>Each client's own commands, with the separator, and no scope flag for Codex.</summary>
+    /// <summary>Each harness's own commands, with the separator, and no scope flag for Codex.</summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheCommandsAreEachClientsOwnAndTheSeparatorIsThere()
+    public async Task TheCommandsAreEachHarnessesOwnAndTheSeparatorIsThere()
     {
-        var request = Bench.Parse("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--env", "A=1", "--", "-dash.exe", "--stdio");
+        var request = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--env", "A=1", "--", "-dash.exe", "--stdio");
 
-        await Assert.That(Sequence(ClientRules.AddArguments(ClientId.ClaudeCode, request)))
+        await Assert.That(Sequence(HarnessRules.AddArguments(HarnessId.ClaudeCode, request)))
             .IsEqualTo("mcp add demo --scope user --env A=1 -- -dash.exe --stdio");
-        await Assert.That(Sequence(ClientRules.AddArguments(ClientId.Codex, request)))
+        await Assert.That(Sequence(HarnessRules.AddArguments(HarnessId.Codex, request)))
             .IsEqualTo("mcp add demo --env A=1 -- -dash.exe --stdio");
-        await Assert.That(Sequence(ClientRules.RemoveArguments(ClientId.ClaudeCode, "demo"))).IsEqualTo("mcp remove demo --scope user");
-        await Assert.That(Sequence(ClientRules.RemoveArguments(ClientId.Codex, "demo"))).IsEqualTo("mcp remove demo");
-        await Assert.That(Sequence(ClientRules.ListArguments())).IsEqualTo("mcp list --json");
+        await Assert.That(Sequence(HarnessRules.RemoveArguments(HarnessId.ClaudeCode, "demo"))).IsEqualTo("mcp remove demo --scope user");
+        await Assert.That(Sequence(HarnessRules.RemoveArguments(HarnessId.Codex, "demo"))).IsEqualTo("mcp remove demo");
+        await Assert.That(Sequence(HarnessRules.ListArguments())).IsEqualTo("mcp list --json");
     }
 
     /// <summary>
@@ -484,19 +484,19 @@ internal sealed class EngineTests
         using var bench = Bench.Create("search");
         var plain = Bench.Parse("status", "--name", "demo");
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(bench.Clients, "codex.exe"));
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(bench.Harnesses, "codex.exe"));
 
         var named = Path.Combine(bench.Scratch.In("named"), "codex.exe");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(named)!);
         await File.WriteAllTextAsync(named, "named");
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, Bench.Parse("status", "--name", "demo", "--client-exe", "codex=" + named), bench.Machine)).IsEqualTo(named);
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, Bench.Parse("status", "--name", "demo", "--harness-exe", "codex=" + named), bench.Machine)).IsEqualTo(named);
 
         bench.Variables["PATH"] = string.Empty;
 
         var localBin = Directory.CreateDirectory(Path.Combine(bench.Profile, ".local", "bin")).FullName;
         await File.WriteAllBytesAsync(Path.Combine(localBin, "claude.exe"), VersionResources.ClaudeCode);
-        await Assert.That(ClientRules.Locate(ClientId.ClaudeCode, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "claude.exe"));
+        await Assert.That(HarnessRules.Locate(HarnessId.ClaudeCode, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "claude.exe"));
 
         // The desktop app names its CLI in a manifest, and puts it nowhere on PATH.
         var desktop = Path.Combine(bench.Profile, "desktop", "codex.exe");
@@ -506,7 +506,7 @@ internal sealed class EngineTests
         _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
         await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = desktop } }) }.ToJsonString());
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(desktop);
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(desktop);
 
         // The app's own package holds the command-line tool the app runs, and the manifest
         // can name an older copy. A package folder without the file is passed by.
@@ -516,10 +516,10 @@ internal sealed class EngineTests
         await File.WriteAllTextAsync(older, "the app's own");
         bench.PackageFolders["OpenAI.Codex_2p2nqsd0c76g0"] = [newest, Path.Combine(bench.Profile, "package-1")];
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(older);
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(older);
 
         await File.WriteAllTextAsync(Path.Combine(localBin, "codex.exe"), "the person's own");
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "codex.exe"));
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "codex.exe"));
         File.Delete(Path.Combine(localBin, "codex.exe"));
 
         bench.PackageFolders.Clear();
@@ -528,18 +528,18 @@ internal sealed class EngineTests
         _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
         await File.WriteAllTextAsync(npm, "npm");
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(npm);
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(npm);
 
         File.Delete(npm);
-        var refusal = ClientRules.NotFound(ClientId.Codex, plain, bench.Machine);
+        var refusal = HarnessRules.NotFound(HarnessId.Codex, plain, bench.Machine);
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsNull();
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsNull();
         await Assert.That(refusal).Contains("codex.exe was not found on PATH");
         await Assert.That(refusal).Contains(localBin);
         await Assert.That(refusal).Contains("in the Codex desktop app's package 'OpenAI.Codex_2p2nqsd0c76g0'");
         await Assert.That(refusal).Contains(manifest);
         await Assert.That(refusal).Contains(Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex"));
-        await Assert.That(refusal).Contains("--client-exe codex=<path>");
+        await Assert.That(refusal).Contains("--harness-exe codex=<path>");
     }
 
     /// <summary>
@@ -580,7 +580,7 @@ internal sealed class EngineTests
 
     /// <summary>
     /// A batch file the Codex desktop manifest names is passed over, as the search passes
-    /// over every batch file, because cmd.exe would read the client's arguments a second
+    /// over every batch file, because cmd.exe would read the harness's arguments a second
     /// time. The search goes on to npm, and the refusal names the file and why.
     /// </summary>
     /// <returns>The test.</returns>
@@ -601,24 +601,24 @@ internal sealed class EngineTests
         await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = shim } }) }.ToJsonString());
         await File.WriteAllTextAsync(npm, "npm");
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsEqualTo(npm);
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(npm);
 
         File.Delete(npm);
 
-        await Assert.That(ClientRules.Locate(ClientId.Codex, plain, bench.Machine)).IsNull();
-        await Assert.That(ClientRules.NotFound(ClientId.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
+        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsNull();
+        await Assert.That(HarnessRules.NotFound(HarnessId.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
     }
 
-    /// <summary>Both clients, always in the same order, whatever order they were asked in, and <c>all</c> for every client there is.</summary>
+    /// <summary>Both harnesses, always in the same order, whatever order they were asked in, and <c>all</c> for every harness there is.</summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task BothClientsAreListedInAFixedOrderWithDistinctIds()
+    public async Task BothHarnessesAreListedInAFixedOrderWithDistinctIds()
     {
-        await Assert.That(Sequence(Clients.All.Select(client => client.Word))).IsEqualTo("claude-code codex");
-        await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--client", "codex", "--client", "claude-code").Clients.Select(client => client.Info().Word)))
+        await Assert.That(Sequence(HarnessList.All.Select(harness => harness.Word))).IsEqualTo("claude-code codex");
+        await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "claude-code").Harnesses.Select(harness => harness.Info().Word)))
             .IsEqualTo("claude-code codex");
-        await Assert.That(Bench.Parse("status", "--name", "demo", "--client", "codex", "--client", "codex").Clients).IsEquivalentTo([ClientId.Codex]);
-        await Assert.That(Bench.Parse("register", "--name", "demo", "--client", "all", "--", "x.exe").Clients).IsEquivalentTo(Clients.All.Select(client => client.Id));
+        await Assert.That(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "codex").Harnesses).IsEquivalentTo([HarnessId.Codex]);
+        await Assert.That(Bench.Parse("register", "--name", "demo", "--harness", "all", "--", "x.exe").Harnesses).IsEquivalentTo(HarnessList.All.Select(harness => harness.Id));
     }
 
     /// <summary>
@@ -637,23 +637,23 @@ internal sealed class EngineTests
         bench.NewProgramPath.AddRange([first, second]);
         await File.WriteAllTextAsync(Path.Combine(second, "demo-mcp.exe"), "server");
 
-        await Assert.That(Ownership.Resolve("demo-mcp.exe", ClientId.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
-        await Assert.That(Ownership.Resolve("demo-mcp", ClientId.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
-        await Assert.That(Ownership.Resolve("no-such-server.exe", ClientId.Codex, bench.Machine)).IsNull();
+        await Assert.That(Ownership.Resolve("demo-mcp.exe", HarnessId.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
+        await Assert.That(Ownership.Resolve("demo-mcp", HarnessId.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
+        await Assert.That(Ownership.Resolve("no-such-server.exe", HarnessId.Codex, bench.Machine)).IsNull();
         await Assert.That(Ownership.IsBareName("demo-mcp.exe")).IsTrue();
         await Assert.That(Ownership.IsBareName(@"C:\Apps\demo-mcp.exe")).IsFalse();
 
-        var found = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--", "demo-mcp.exe");
+        var found = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--", "demo-mcp.exe");
 
         await Assert.That(found.Results[0].After.ResolvesTo).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
-        await Assert.That(found.Results[0].Advice.Select(advice => advice.Code)).Contains("codex-restart-for-path");
+        await Assert.That(found.Results[0].Advice.Select(advice => advice.Code)).Contains("restart-for-path");
 
-        var missing = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--", "demo-mcp.exe");
+        var missing = await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--", "demo-mcp.exe");
 
         await Assert.That(missing.Results[0].Before.State).IsEqualTo(State.Ours);
 
         File.Delete(Path.Combine(second, "demo-mcp.exe"));
-        var gone = await bench.RunAsync("status", "--name", "demo", "--client", "codex", "--", "demo-mcp.exe");
+        var gone = await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--", "demo-mcp.exe");
 
         await Assert.That(gone.Results[0].Before.State).IsEqualTo(State.OursStale);
         await Assert.That(gone.Results[0].Before.ResolvesTo).IsNull();
@@ -667,7 +667,7 @@ internal sealed class EngineTests
     {
         using var bench = Bench.Create("dryrun");
 
-        var result = await bench.RunAsync("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--", bench.Server);
+        var result = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--", bench.Server);
 
         await Assert.That(result.Results.Select(item => item.Action)).IsEquivalentTo([Change.Added, Change.Added]);
         await Assert.That(result.Results.Select(item => item.After.State)).IsEquivalentTo([State.Ours, State.Ours]);
@@ -678,7 +678,7 @@ internal sealed class EngineTests
     /// <summary>
     /// An own entry that names the asked command spelled another way, with forward
     /// slashes, in other case, with a doubled separator, '.' or '..', is current and is not
-    /// rewritten, for both clients. A hard link reaches the same file today and is another
+    /// rewritten, for both harnesses. A hard link reaches the same file today and is another
     /// path, which an update can point at another file, so that entry is rewritten.
     /// </summary>
     /// <returns>The test.</returns>
@@ -697,15 +697,15 @@ internal sealed class EngineTests
             folder + @"\.\" + file,
         ];
 
-        foreach (var client in new[] { "codex", "claude-code" })
+        foreach (var harness in new[] { "codex", "claude-code" })
         {
-            string[] register = ["register", "--name", "demo", "--client", client, "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
+            string[] register = ["register", "--name", "demo", "--harness", harness, "--scope", "user", "--owned-root", bench.Root, "--", bench.Server];
 
             foreach (var spelled in spellings)
             {
                 // The approval register writes is there, so the spelling is all that could
                 // make the entry change.
-                if (client is "codex")
+                if (harness is "codex")
                 {
                     bench.WriteCodexEntry(bench.CodexHome, spelled);
                     Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
@@ -720,8 +720,8 @@ internal sealed class EngineTests
 
                 var result = (await bench.RunAsync(register)).Results[0];
 
-                await Assert.That(result.Before.State).IsEqualTo(State.Ours).Because($"{client} names {spelled}");
-                await Assert.That(result.Action).IsEqualTo(Change.None).Because($"{client} names {spelled}");
+                await Assert.That(result.Before.State).IsEqualTo(State.Ours).Because($"{harness} names {spelled}");
+                await Assert.That(result.Action).IsEqualTo(Change.None).Because($"{harness} names {spelled}");
                 await Assert.That(bench.Runner.Verbs).DoesNotContain("add");
             }
         }
@@ -731,7 +731,7 @@ internal sealed class EngineTests
         FileNames.HardLink(link, bench.Server);
         bench.WriteCodexEntry(bench.CodexHome, link);
 
-        var relinked = (await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+        var relinked = (await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(relinked.Before.State).IsEqualTo(State.OursStale);
         await Assert.That(relinked.Action).IsEqualTo(Change.Replaced);
@@ -751,7 +751,7 @@ internal sealed class EngineTests
         bench.WriteCodexEntry(bench.CodexHome, shortName);
         Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
 
-        var result = (await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+        var result = (await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(result.Before.State).IsEqualTo(State.Ours);
         await Assert.That(result.Action).IsEqualTo(Change.None);

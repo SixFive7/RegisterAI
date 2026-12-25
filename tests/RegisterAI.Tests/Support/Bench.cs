@@ -3,16 +3,16 @@
 
 using System.Text;
 using System.Text.Json.Nodes;
-using RegisterAI.FakeClient;
+using RegisterAI.FakeHarness;
 
 namespace RegisterAI.Tests.Support;
 
 /// <summary>
-/// The in-process fake: the client model answers every call the engine makes, against
+/// The in-process fake: the harness model answers every call the engine makes, against
 /// files in the test's scratch folder, and every call is recorded. It also stands in for
 /// <c>codex app-server</c>, through <see cref="AppServerModel"/>.
 /// </summary>
-/// <param name="variables">The environment the clients see, before a call's own variables.</param>
+/// <param name="variables">The environment the harnesses see, before a call's own variables.</param>
 internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables) : IRunner, IConverser
 {
     /// <summary>Every call, a conversation included, in order.</summary>
@@ -24,7 +24,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <summary>An answer that replaces the model's for the calls it returns one for.</summary>
     public Func<IReadOnlyList<string>, RunOutcome?>? Answer { get; set; }
 
-    /// <summary>Whether every call throws, the way a runner fails when a client cannot be started.</summary>
+    /// <summary>Whether every call throws, the way a runner fails when a harness cannot be started.</summary>
     public bool Throws { get; set; }
 
     /// <summary>
@@ -34,7 +34,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     public Action<string>? DuringTalk { get; set; }
 
     /// <summary>The verb of each call: add, remove, list, get or app-server.</summary>
-    public List<string> Verbs => [.. Calls.Select(call => ClientModel.Overrides(call.Arguments).Command switch
+    public List<string> Verbs => [.. Calls.Select(call => HarnessModel.Overrides(call.Arguments).Command switch
     {
         ["app-server", ..] => "app-server",
         [_, var verb, ..] => verb,
@@ -48,7 +48,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
 
         if (Throws)
         {
-            throw new InvalidOperationException("The fake runner was asked to fail the way a client that cannot be started does.");
+            throw new InvalidOperationException("The fake runner was asked to fail the way a harness that cannot be started does.");
         }
 
         if (Answer?.Invoke(arguments) is { } scripted)
@@ -56,7 +56,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
             return Task.FromResult(scripted);
         }
 
-        var outcome = ClientModel.Run(
+        var outcome = HarnessModel.Run(
             executable,
             arguments,
             workingDirectory,
@@ -81,7 +81,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
 
         if (Throws)
         {
-            throw new InvalidOperationException("The fake runner was asked to fail the way a client that cannot be started does.");
+            throw new InvalidOperationException("The fake runner was asked to fail the way a harness that cannot be started does.");
         }
 
         var server = AppServerModel.Start(
@@ -184,8 +184,8 @@ internal sealed class StoppedClock : TimeProvider
 }
 
 /// <summary>
-/// A scratch machine for the decision tests: a profile, both fake clients on its PATH,
-/// an owned root holding a server, and the model answering for the clients.
+/// A scratch machine for the decision tests: a profile, both fake harnesses on its PATH,
+/// an owned root holding a server, and the model answering for the harnesses.
 /// </summary>
 internal sealed class Bench : IDisposable
 {
@@ -193,19 +193,19 @@ internal sealed class Bench : IDisposable
     {
         Scratch = Scratch.Create(label);
         Profile = Directory.CreateDirectory(Scratch.In("profile")).FullName;
-        Clients = Directory.CreateDirectory(Scratch.In("clients")).FullName;
+        Harnesses = Directory.CreateDirectory(Scratch.In("harnesses")).FullName;
         Root = Directory.CreateDirectory(Scratch.In("apps", "Demo")).FullName;
         Server = Path.Combine(Root, "demo-mcp.exe");
         File.WriteAllText(Server, "a server");
-        File.WriteAllBytes(Path.Combine(Clients, "claude.exe"), VersionResources.ClaudeCode);
-        File.WriteAllText(Path.Combine(Clients, "codex.exe"), "the model answers for it");
+        File.WriteAllBytes(Path.Combine(Harnesses, "claude.exe"), VersionResources.ClaudeCode);
+        File.WriteAllText(Path.Combine(Harnesses, "codex.exe"), "the model answers for it");
 
         Variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["USERPROFILE"] = Profile,
             ["CLAUDE_CONFIG_DIR"] = Directory.CreateDirectory(Path.Combine(Profile, ".claude")).FullName,
             ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(Profile, ".codex")).FullName,
-            ["PATH"] = Clients,
+            ["PATH"] = Harnesses,
         };
 
         Runner = new ModelRunner(Variables);
@@ -217,8 +217,8 @@ internal sealed class Bench : IDisposable
     /// <summary>The profile folder.</summary>
     public string Profile { get; }
 
-    /// <summary>The folder both fake clients sit in, which is on PATH.</summary>
-    public string Clients { get; }
+    /// <summary>The folder both fake harnesses sit in, which is on PATH.</summary>
+    public string Harnesses { get; }
 
     /// <summary>The caller's owned root.</summary>
     public string Root { get; }
@@ -226,7 +226,7 @@ internal sealed class Bench : IDisposable
     /// <summary>A server file under the owned root.</summary>
     public string Server { get; }
 
-    /// <summary>The environment the engine and the clients see.</summary>
+    /// <summary>The environment the engine and the harnesses see.</summary>
     public Dictionary<string, string?> Variables { get; }
 
     /// <summary>The PATH a new program would get.</summary>
@@ -241,7 +241,7 @@ internal sealed class Bench : IDisposable
     /// <summary>The Store app's install folders by package family name: none unless a test adds them.</summary>
     public Dictionary<string, List<string>> PackageFolders { get; } = [];
 
-    /// <summary>The fake client runner.</summary>
+    /// <summary>The fake harness runner.</summary>
     public ModelRunner Runner { get; }
 
     /// <summary>What a test holds open until the bench goes.</summary>
@@ -294,7 +294,7 @@ internal sealed class Bench : IDisposable
     /// <returns>The results.</returns>
     public Task<EngineResult> RunAsync(params string[] arguments) => Engine.RunAsync(Parse(arguments), Machine);
 
-    /// <summary>Writes an entry into a Claude Code configuration file, the way the client writes one.</summary>
+    /// <summary>Writes an entry into a Claude Code configuration file, the way the harness writes one.</summary>
     /// <param name="file">The file.</param>
     /// <param name="command">The command.</param>
     /// <param name="arguments">The arguments.</param>
@@ -323,7 +323,7 @@ internal sealed class Bench : IDisposable
     /// <param name="command">The command.</param>
     public void WriteCodexEntry(string home, string command)
     {
-        var outcome = ClientModel.Run("codex.exe", ["mcp", "add", "demo", "--", command], Profile, name => name is "CODEX_HOME" ? home : Variables.GetValueOrDefault(name));
+        var outcome = HarnessModel.Run("codex.exe", ["mcp", "add", "demo", "--", command], Profile, name => name is "CODEX_HOME" ? home : Variables.GetValueOrDefault(name));
 
         if (outcome.ExitCode is not 0)
         {
@@ -341,7 +341,7 @@ internal sealed class Bench : IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var servers = ClientModel.LoadServers(home);
+        var servers = HarnessModel.LoadServers(home);
         var server = servers["demo"]!.AsObject();
 
         foreach (var (key, value) in settings)
@@ -356,13 +356,13 @@ internal sealed class Bench : IDisposable
             }
         }
 
-        ClientModel.SaveServers(home, servers);
+        HarnessModel.SaveServers(home, servers);
     }
 
     /// <summary>The keys the Codex model's entry holds, beside its command, arguments and environment.</summary>
     /// <returns>The keys and their values as JSON.</returns>
     public Dictionary<string, string> CodexKeys() =>
-        ClientModel.LoadServers(CodexHome)["demo"] is JsonObject server
+        HarnessModel.LoadServers(CodexHome)["demo"] is JsonObject server
             ? server.Where(pair => pair.Key is not ("command" or "args" or "env")).ToDictionary(pair => pair.Key, pair => pair.Value?.ToJsonString() ?? "null", StringComparer.Ordinal)
             : [];
 
