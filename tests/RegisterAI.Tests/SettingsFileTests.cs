@@ -146,7 +146,9 @@ internal sealed class SettingsFileTests
     /// <summary>
     /// A program that holds the file without letting it be deleted, and saves into it in
     /// place while the rename waits for it, keeps its save: the file is read again before
-    /// each try of the rename, and planned again from what it then holds.
+    /// each try of the rename, and planned again from what it then holds. A save that lands
+    /// and is let go between one read and the rename after it is not seen; the holder here
+    /// lets go 30 ms after its save.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -171,6 +173,10 @@ internal sealed class SettingsFileTests
             holder.SetLength(0);
             await holder.WriteAsync("a saved"u8.ToArray());
             await holder.FlushAsync();
+
+            // The save is on the disk a while before the file is let go, longer than the time
+            // from one read of the file to the rename after it, which no read can guard.
+            await Task.Delay(TimeSpan.FromMilliseconds(30));
         }
 
         var wrote = await writing;
