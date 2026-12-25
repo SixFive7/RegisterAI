@@ -50,7 +50,9 @@ arguments a person added, and `--replace` is the explicit way to rewrite it.
 A write that needs a client which was not found becomes `client-not-found`. A dry run
 decides the same way and runs no write. `DecisionTableTests.TheStateByVerbTable` holds
 this table. For Codex, a register whose entry is kept becomes `updated` when one of its
-settings was written and reads back; see [Codex settings](#codex-settings).
+settings was written and reads back; see [Codex settings](#codex-settings). An entry that
+is as asked while a setting that goes with it is not gives exit code 6 in place of 0; see
+[what an exit code promises](#what-an-exit-code-promises).
 
 ## Finding a client
 
@@ -135,9 +137,9 @@ against the fake client, which writes down what it was given before it does anyt
   not UTF-8. The failure is reported where a failure of that command is: a
   `codex mcp list` that fails leaves the entries `unreadable` and the run is refused with
   exit code 4; an `mcp add` or `mcp remove` that fails is `failed` with exit code 1; a
-  `codex mcp get` that fails leaves the settings not known; and the talk with
-  `codex app-server` stops at the first line of output that is not UTF-8, so a setting it
-  did not answer gets `codex-settings-not-set`. Each message names the client and says
+  `codex mcp get` that fails leaves the settings not known, with exit code 6; and the talk
+  with `codex app-server` stops at the first line of output that is not UTF-8, so a setting
+  it did not answer is not set, with exit code 6. Each message names the client and says
   that its output was not UTF-8. The lines before that line are read as they came, also
   those that came in the same read. A setting the app-server
   took before that line and that reads back counts, because only what reads back counts.
@@ -189,25 +191,58 @@ entries are read from its file, so the entry reads absent. For Codex the read af
 `unreadable`. A read starts while anything is left.
 
 A write that is not started for this fails with the exit code 1 and changes nothing. Its
-command stands in `ran` with no exit code, and the error says how much was left, how much
-is needed and that a larger `--timeout` gives it. For the Codex settings the entry stays
-as it is, and `codex-settings-not-set` says the same. Claude Code's settings files are
-written under the same rule, because a write of `settings.json` cut off in the middle
-leaves Claude Code's lock folder behind: too late for one, the entry stays registered,
-that file is not written, and `claude-settings-not-set` says what was left and what is
-needed. Once unregister has removed the entry, the rule is taken out with whatever is
-left, also with nothing, because a later status reads the entry absent and no later call
-would take it out. The 3 s are above every whole write
-measured on an idle machine and below what one took on a busy one; see
-[the client notes](clients.md#how-long-a-client-command-takes). `TimeLeftTests` and
-`CodexRewriteTests` hold both sides of each limit, with a clock that stands still.
+command stands in `ran` with no exit code, and the error says how much was left, how
+much is needed and that a larger `--timeout` gives it. For the Codex settings the entry
+stays as it is, and `codex-settings-not-set` says the same, with exit code 6. Claude
+Code's settings files are written under the same rule, because a write of
+`settings.json` cut off in the middle leaves Claude Code's lock folder behind: too late
+for one, the entry stays registered, that file is not written, and
+`claude-settings-not-set` says what was left and what is needed, with exit code 6. Once
+unregister has removed the entry, the rule is taken out with whatever is left, also with
+nothing, because a later status reads the entry absent and no later call would take it
+out. The 3 s are above every whole write measured on an idle machine and below what one
+took on a busy one; see [the client notes](clients.md#how-long-a-client-command-takes).
+`TimeLeftTests` and `CodexRewriteTests` hold both sides of each limit, with a clock that
+stands still.
 
 ## Confirming a write
 
 Every write is followed by the same read that preceded it. A register counts only
 when the entry reads back with the command, arguments and environment names asked
 for; an unregister only when the entry reads back absent. Otherwise the action is
-`failed` and the exit code is 1, whatever the client's own exit code was.
+`failed` and the exit code is 1, whatever the client's own exit code was. The error of a
+rewrite whose remove worked and whose add did not says that the old entry is gone.
+
+## What an exit code promises
+
+Exit code 0 means that everything that was asked is there and was read back. Every other
+exit code comes with an `error`, of the document or of a client's result, that says what is
+not. `FailureTests.NoFailureIsSilent` holds this in one table: a row for each failure the
+fake clients and planted faults can produce, and rows that have to succeed.
+
+- **6 where the entry is as asked and a setting that goes with it is not.** The settings are
+  the approval of the server's tools and, for Codex, the two time limits, named by the
+  caller or written by default. The `action` is the entry's, `added` or `removed` for
+  one. The `error` says what `claude-settings-not-set` or `codex-settings-not-set` says.
+  `unregister` gives it when the approval could not be taken out, `status` when the
+  settings of the caller's own entry could not be read, and a dry run when it meets
+  something the run itself could not get past.
+- **0 where somebody chose otherwise.** An entry that is switched off, an ask or deny rule
+  that wins over the approval, and a Codex key that a layer above the user configuration
+  overrides are advice and no error. An own entry that names the command and has other
+  arguments or variables than the call is kept without either: a person may have added
+  them, `after` shows them, and `--replace` writes what was asked.
+- **A client that is not there.** Asked for by its own name it is exit code 5. With
+  `--client all` it counts only when no client is there, and its result says
+  `client-not-found` and where RegisterAI looked.
+- **A document that is not written.** The run has done its work by then, so an exit code of
+  0 becomes 1, any other stays, and standard error says why the output did not take the
+  document and which exit code the run itself had. That holds for a pipe nobody reads, for
+  an output that takes no more, and for a program that starts RegisterAI without any
+  standard output, detached from every console.
+- **A defect in RegisterAI** ends in exit code 1 with the exception on standard error and a
+  document whose `error` names it. What was done for a client before it is not in that
+  document; `status` shows what each client holds.
 
 ## An entry that is switched off
 
@@ -264,7 +299,7 @@ runs the real Codex through them.
   it stays: `prompt`, `writes` and `auto`, and one a layer above the user configuration
   gives. When the settings of a kept entry or of one written in place cannot be read,
   it is not known whether it has one, so nothing is written over it and
-  `codex-settings-not-set` says so; an entry that was added or taken over
+  `codex-settings-not-set` says so, with exit code 6; an entry that was added or taken over
   has none, and gets the default even when its read failed. Taking the line out does not keep
   Codex asking, because the next register writes it again: a person who wants to be asked
   sets `prompt`.
@@ -300,14 +335,14 @@ runs the real Codex through them.
   server; it gets the approval a new entry gets, and no advice names what it had. A
   register writes the caller's own entry again only when its command changed or
   `--replace` is given.
-- **A setting that does not take is reported, not failed.** The entry is added, kept or
-  replaced as the table above says, and the action and the exit code are the entry's. A
-  setting that does not read back as asked gets the advice `codex-settings-not-set`,
-  which names the key, what was asked, what it reads and why: Codex refused the write,
-  the app-server could not be started, stopped answering or printed output that is not
-  UTF-8, the read failed, a layer above the user configuration overrides the key, or
-  Codex took the write and does not print it back, which is how a Codex that does not
-  know the key answers.
+- **A setting that does not take leaves the entry, with exit code 6.** The entry is added,
+  kept or replaced as the table above says, and the action is the entry's. A setting that
+  does not read back as asked is named in `error` and in the advice
+  `codex-settings-not-set`, with what was asked, what it reads and why: Codex refused the
+  write, the app-server could not be started, stopped answering or printed output that is
+  not UTF-8, the read failed, or Codex took the write and does not print it back, which is
+  how a Codex that does not know the key answers. A key a layer above the user
+  configuration overrides gets the advice alone, and exit code 0.
 
 ## Claude Code's approval
 
@@ -334,7 +369,7 @@ and `SettingsFileTests` hold the edit and the write.
   the entry's `toolApproval` is null. A file that names a key twice is read by its last
   value, as Claude Code reads it, and not written, because one of the two would be lost; one
   with an escaped half of a surrogate pair is not written either, because UTF-8 cannot hold
-  it. Each gets the advice `claude-settings-not-set`, the run goes on, and nothing is thrown.
+  it. Each gets the advice `claude-settings-not-set` and exit code 6, and the run goes on.
 - **One step, under Claude Code's lock.** Claude Code makes a folder `settings.json.lock`
   beside the file while it writes it. RegisterAI takes that folder, waits up to two
   seconds for one somebody holds, takes over one older than ten seconds, and writes
@@ -389,8 +424,10 @@ and `SettingsFileTests` hold the edit and the write.
   name in a rule to end at the first `__` after `mcp__`: at 2.1.353, `mcp__demo__x__*`
   approved the tool `x__ping` of the server `demo`, and `mcp__demo___*` its tool `_ping`.
   So for a name that holds `__` or ends in `_`, register writes no rule, with any option or
-  none, `unset` and unregister take none out, and `claude-settings-not-set` says why. The
-  entry is registered all the same, and its `toolApproval` is read as for any other name.
+  none, and `unset` takes none out, and `claude-settings-not-set` says why. Unregister
+  leaves such a rule too, without a word, because it is not register's. The entry is
+  registered all the same, with exit code 6 where an approval was wanted, and its
+  `toolApproval` is read as for any other name.
 - **Picked up by a running session.** An open Claude Code session reads the change on its
   next turn, so a kept entry whose rule was written is `updated`, and gets no advice to
   restart a session. It is `updated` also where a deny rule, or an ask rule that covers

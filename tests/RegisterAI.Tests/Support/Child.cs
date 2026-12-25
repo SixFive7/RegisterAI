@@ -30,6 +30,7 @@ internal static class Child
     /// <param name="workingDirectory">Where it runs, or the repository root.</param>
     /// <param name="environment">Variables to set, or to remove when the value is null.</param>
     /// <param name="holdInputOpen">Whether stdin stays open until it exits, which a program that reads stdin would wait on.</param>
+    /// <param name="closeOutput">Whether nobody reads its stdout: the reading end is closed as soon as it has started.</param>
     /// <returns>What it did.</returns>
     public static async Task<ChildResult> RunAsync(
         string executable,
@@ -37,9 +38,10 @@ internal static class Child
         TimeSpan budget,
         string? workingDirectory = null,
         IReadOnlyDictionary<string, string?>? environment = null,
-        bool holdInputOpen = false)
+        bool holdInputOpen = false,
+        bool closeOutput = false)
     {
-        using var running = Start(executable, arguments, workingDirectory, environment, holdInputOpen);
+        using var running = Start(executable, arguments, workingDirectory, environment, holdInputOpen, closeOutput);
 
         return await running.EndAsync(budget);
     }
@@ -50,13 +52,15 @@ internal static class Child
     /// <param name="workingDirectory">Where it runs, or the repository root.</param>
     /// <param name="environment">Variables to set, or to remove when the value is null.</param>
     /// <param name="holdInputOpen">Whether stdin stays open until it exits.</param>
+    /// <param name="closeOutput">Whether the reading end of its stdout is closed at once.</param>
     /// <returns>The running program.</returns>
     public static RunningChild Start(
         string executable,
         IEnumerable<string> arguments,
         string? workingDirectory = null,
         IReadOnlyDictionary<string, string?>? environment = null,
-        bool holdInputOpen = false)
+        bool holdInputOpen = false,
+        bool closeOutput = false)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -90,7 +94,7 @@ internal static class Child
         var process = Process.Start(start)
             ?? throw new InvalidOperationException($"'{executable}' did not start.");
 
-        return new RunningChild(process, holdInputOpen);
+        return new RunningChild(process, holdInputOpen, closeOutput);
     }
 }
 
@@ -105,7 +109,8 @@ internal sealed class RunningChild : IDisposable
     /// <summary>Takes over a process that was just started with its three streams redirected.</summary>
     /// <param name="process">The process.</param>
     /// <param name="holdInputOpen">Whether stdin stays open until it exits.</param>
-    public RunningChild(Process process, bool holdInputOpen)
+    /// <param name="closeOutput">Whether the reading end of its stdout is closed at once.</param>
+    public RunningChild(Process process, bool holdInputOpen, bool closeOutput = false)
     {
         ArgumentNullException.ThrowIfNull(process);
 
@@ -117,7 +122,12 @@ internal sealed class RunningChild : IDisposable
             process.StandardInput.Close();
         }
 
-        _output = ReadAllAsync(process.StandardOutput.BaseStream);
+        if (closeOutput)
+        {
+            process.StandardOutput.Close();
+        }
+
+        _output = closeOutput ? Task.FromResult<byte[]>([]) : ReadAllAsync(process.StandardOutput.BaseStream);
         _error = process.StandardError.ReadToEndAsync();
     }
 

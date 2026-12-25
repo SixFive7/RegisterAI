@@ -62,6 +62,13 @@ internal sealed class AppServerModel
     /// <summary>The variable that makes it misbehave.</summary>
     public const string ModeVariable = "FAKECLIENT_APPSERVER";
 
+    /// <summary>Every way it misbehaves.</summary>
+    public static IReadOnlyList<string> Modes { get; } =
+    [
+        "absent", "no-value-write", "no-batch-write", "refuse-batch", "ignore-batch", "crash-after-batch", "silent", "stuck",
+        "crash", "crash-quote-config", "refuse-quote-config", "noisy", "latin1", "warn-stuck",
+    ];
+
     /// <summary>The argument the fake client's process starts its stand-in for the plugin sync's git with.</summary>
     public const string StandInArgument = "--fake-plugin-sync-git";
 
@@ -146,6 +153,11 @@ internal sealed class AppServerModel
         ClientModel.Log(executable, arguments, workingDirectory, variable);
 
         var mode = variable(ModeVariable) ?? string.Empty;
+
+        if (mode is not "" && !Modes.Contains(mode))
+        {
+            throw new InvalidOperationException($"'{mode}' is not one of the fake app-server's modes.");
+        }
 
         if (mode is "absent")
         {

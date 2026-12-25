@@ -12,51 +12,41 @@ namespace RegisterAI;
 /// </summary>
 internal static class Report
 {
-    /// <summary>A command line that was not understood. Nothing was run.</summary>
-    /// <param name="terminal">Where it goes.</param>
+    /// <summary>A run without results: a command line that was not understood, or a defect in this tool.</summary>
+    /// <param name="exitCode">The exit code.</param>
+    /// <param name="error">What was wrong.</param>
     /// <param name="verb">The verb, when one was recognised.</param>
-    /// <param name="error">What was wrong, and what to run instead.</param>
-    public static void WriteUsage(Terminal terminal, string? verb, string error) =>
-        Json.Write(terminal, writer =>
+    /// <param name="request">What was asked, when it was understood.</param>
+    /// <returns>The document.</returns>
+    public static byte[] Stopped(int exitCode, string error, string? verb, Request? request = null) =>
+        Json.Document(writer =>
         {
             writer.WriteStartObject();
             writer.WriteHeader(verb);
-            writer.WriteBoolean("dryRun", false);
-            writer.WriteNumber("exitCode", 2);
-            writer.WriteString("error", error);
-            writer.WriteNull("server");
-            writer.WriteStartArray("results");
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-        });
-
-    /// <summary>A run that stopped before any client was asked.</summary>
-    /// <param name="terminal">Where it goes.</param>
-    /// <param name="request">What was asked.</param>
-    /// <param name="exitCode">The exit code.</param>
-    /// <param name="error">Why it stopped.</param>
-    public static void WriteStopped(Terminal terminal, Request request, int exitCode, string error) =>
-        Json.Write(terminal, writer =>
-        {
-            ArgumentNullException.ThrowIfNull(request);
-
-            writer.WriteStartObject();
-            writer.WriteHeader(Name(request.Verb));
-            writer.WriteBoolean("dryRun", request.DryRun);
+            writer.WriteBoolean("dryRun", request is { DryRun: true });
             writer.WriteNumber("exitCode", exitCode);
             writer.WriteString("error", error);
-            WriteServer(writer, request);
+
+            if (request is null)
+            {
+                writer.WriteNull("server");
+            }
+            else
+            {
+                WriteServer(writer, request);
+            }
+
             writer.WriteStartArray("results");
             writer.WriteEndArray();
             writer.WriteEndObject();
         });
 
     /// <summary>A run's results.</summary>
-    /// <param name="terminal">Where it goes.</param>
     /// <param name="request">What was asked.</param>
     /// <param name="result">What was found and done.</param>
-    public static void Write(Terminal terminal, Request request, EngineResult result) =>
-        Json.Write(terminal, writer =>
+    /// <returns>The document.</returns>
+    public static byte[] Document(Request request, EngineResult result) =>
+        Json.Document(writer =>
         {
             ArgumentNullException.ThrowIfNull(request);
             ArgumentNullException.ThrowIfNull(result);

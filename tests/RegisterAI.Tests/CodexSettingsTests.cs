@@ -475,7 +475,7 @@ internal sealed class CodexSettingsTests
     /// <summary>
     /// A Codex that does not know a key, as 0.103 and older do not know
     /// <c>default_tools_approval_mode</c>, takes the write and never shows it: the entry
-    /// is registered, the run succeeds, and the advice says which setting did not take.
+    /// is registered, and exit code 6, the error and the advice say which setting did not take.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -489,13 +489,13 @@ internal sealed class CodexSettingsTests
         var result = await bench.RunAsync(asked);
         var codex = result.Results[0];
 
-        await Assert.That(result.ExitCode).IsEqualTo(0);
+        var advice = codex.Advice.Single(item => item.Code == NotSet);
+
+        await Assert.That(result.ExitCode).IsEqualTo(6);
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(codex.Error).IsNull();
+        await Assert.That(codex.Error).IsEqualTo(advice.Text);
         await Assert.That(codex.After.State).IsEqualTo(State.Ours);
         await Assert.That(Values(codex.After.Codex)).IsEqualTo("- - 700");
-
-        var advice = codex.Advice.Single(item => item.Code == NotSet);
 
         await Assert.That(advice.Text).Contains("default_tools_approval_mode asked approve, reads not set: Codex took the write, and 'codex mcp get' does not show it back");
         await Assert.That(advice.Text).DoesNotContain("tool_timeout_sec");
@@ -509,8 +509,8 @@ internal sealed class CodexSettingsTests
 
     /// <summary>
     /// An app-server that is not there, has no <c>config/value/write</c>, dies at the
-    /// first write or never answers leaves the entry registered and the run successful,
-    /// and the advice says what happened.
+    /// first write or never answers leaves the entry registered, with exit code 6, and the
+    /// advice and the error say what happened.
     /// </summary>
     /// <param name="mode">How the model's app-server misbehaves.</param>
     /// <param name="why">What the advice says about it.</param>
@@ -534,11 +534,11 @@ internal sealed class CodexSettingsTests
         var codex = result.Results[0];
         var appServer = codex.Ran.Single(ran => ran.Argv[^1] is "app-server");
 
-        await Assert.That(result.ExitCode).IsEqualTo(0);
+        await Assert.That(result.ExitCode).IsEqualTo(6);
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(codex.Error).IsNull();
+        await Assert.That(codex.Error!).Contains(why);
         await Assert.That(codex.After.State).IsEqualTo(State.Ours);
-        await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text).Contains(why);
+        await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(codex.Error);
         await Assert.That(appServer.TimedOut).IsEqualTo(mode is "silent");
         await Assert.That(appServer.ExitCode).IsEqualTo(mode switch
         {
@@ -619,10 +619,11 @@ internal sealed class CodexSettingsTests
         var result = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"));
         var codex = result.Results[0];
 
-        await Assert.That(result.ExitCode).IsEqualTo(0);
+        await Assert.That(result.ExitCode).IsEqualTo(6);
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
         await Assert.That(codex.After.Codex!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
-        await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text)
+        await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(codex.Error);
+        await Assert.That(codex.Error)
             .IsEqualTo("Codex did not take these settings for the entry, which is registered as it reads: default_tools_approval_mode by default approve, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed; tool_timeout_sec asked 700, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed.");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
     }
@@ -697,7 +698,7 @@ internal sealed class CodexSettingsTests
     /// <summary>
     /// An entry written in place still has its settings, so settings that cannot be read,
     /// before the rewrite or after it, are not reported gone, and the approval is not
-    /// written over them by default: the advice says that it cannot be told.
+    /// written over them by default: the advice and the error say that it cannot be told.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -716,6 +717,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(replaced.After.Codex!.Error).IsNotNull();
         await Assert.That(replaced.After.ToolApproval).IsNull();
         await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).StartsWith("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is set, and it did not write its default, approve.");
+        await Assert.That(replaced.Error).IsEqualTo(replaced.Advice.Single(item => item.Code == NotSet).Text);
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
     }
 
@@ -755,8 +757,8 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// Status reports every setting of the caller's own entry, says why when they could
-    /// not be read without failing over it, and reads nothing of a foreign entry.
+    /// Status reports every setting of the caller's own entry, says why with exit code 6
+    /// when they could not be read, and reads nothing of a foreign entry.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -775,7 +777,8 @@ internal sealed class CodexSettingsTests
 
         var unread = await bench.RunAsync(Status(bench));
 
-        await Assert.That(unread.ExitCode).IsEqualTo(0);
+        await Assert.That(unread.ExitCode).IsEqualTo(6);
+        await Assert.That(unread.Results[0].Error).IsEqualTo("The entry's Codex settings could not be read. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
         await Assert.That(unread.Results[0].Before.Codex!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
 
         bench.Runner.Answer = null;
@@ -903,7 +906,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(entry.DisabledReason).IsEqualTo(reason);
     }
 
-    /// <summary>A setting that a layer above the user configuration overrides is reported as such.</summary>
+    /// <summary>A setting that a layer above the user configuration overrides is reported as such, with exit code 0: an organisation chose it.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task ASettingAManagedLayerOverridesIsReportedAsOverridden()
@@ -912,12 +915,23 @@ internal sealed class CodexSettingsTests
 
         bench.Variables[ClientModel.ManagedVariable] = "default_tools_approval_mode=prompt";
 
-        var codex = (await bench.RunAsync(Register(bench, "--codex-tool-approval", "approve"))).Results[0];
+        var run = await bench.RunAsync(Register(bench, "--codex-tool-approval", "approve", "--codex-tool-timeout", "700"));
+        var codex = run.Results[0];
 
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(codex.Error).IsNull();
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(codex.After.Codex)).IsEqualTo("prompt - -");
+        await Assert.That(Values(codex.After.Codex)).IsEqualTo("prompt - 700");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text)
             .Contains("default_tools_approval_mode asked approve, reads prompt: Codex took the write and reports that a layer above the user configuration overrides it");
+
+        // Beside a setting that did fail, the error names that one alone.
+        bench.Variables[ClientModel.LacksVariable] = "startup_timeout_sec";
+
+        var both = await bench.RunAsync(Register(bench, "--codex-tool-approval", "approve", "--codex-startup-timeout", "60"));
+
+        await Assert.That(both.ExitCode).IsEqualTo(6);
+        await Assert.That(both.Results[0].Error!).StartsWith("Codex did not take this setting for the entry, which is registered as it reads: startup_timeout_sec asked 60, reads not set: ");
     }
 
     /// <summary>Two values are the same setting when Codex would print the same: seconds by number, words by spelling.</summary>

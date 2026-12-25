@@ -60,17 +60,16 @@ internal static class Entries
 
         try
         {
-            if (!File.Exists(file))
-            {
-                return Reading.Nothing;
-            }
-
             // The client may hold the file open; sharing read, write and delete
             // keeps this reader from failing because a session is running.
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: true);
 
             text = reader.ReadToEnd();
+        }
+        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Reading.Nothing;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -110,8 +109,9 @@ internal static class Entries
 
             return servers.TryGetProperty(name, out var entry) ? new Reading(ClaudeEntry(entry), null) : Reading.Nothing;
         }
-        catch (JsonException failure)
+        catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
+            // An escaped half of a surrogate pair is JSON, and no text can be made of it.
             return new Reading(null, $"'{file}' is not readable JSON ({failure.Message}), so what is registered there is not known.");
         }
     }

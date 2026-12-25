@@ -158,6 +158,7 @@ internal sealed class ClaudeApprovalTests
         var result = run.Results[0];
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(result.Error).IsNull();
         await Assert.That(result.Action).IsEqualTo(Change.Added);
         await Assert.That(result.After.ToolApproval).IsEqualTo(word);
         await Assert.That(await File.ReadAllTextAsync(settings)).Contains($"\"{rule}\"");
@@ -201,7 +202,7 @@ internal sealed class ClaudeApprovalTests
 
     /// <summary>
     /// A settings file Claude Code would not read is left byte for byte, its approval is
-    /// not known, and register says so beside an entry that is registered.
+    /// not known, and register says so beside an entry that is registered, with exit code 6.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -215,15 +216,18 @@ internal sealed class ClaudeApprovalTests
         var run = await bench.RunAsync(Register(bench));
         var result = run.Results[0];
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(run.ExitCode).IsEqualTo(6);
         await Assert.That(result.Action).IsEqualTo(Change.Added);
         await Assert.That(result.After.ToolApproval).IsNull();
-        await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).Contains("the way Claude Code reads it");
+        await Assert.That(result.Error!).Contains("the way Claude Code reads it");
+        await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(result.Error);
         await Assert.That((await File.ReadAllBytesAsync(settings)).AsSpan().SequenceEqual(before)).IsTrue();
 
-        var status = (await bench.RunAsync(Status(bench))).Results[0];
+        var status = await bench.RunAsync(Status(bench));
 
-        await Assert.That(status.Before.ToolApproval).IsNull();
+        await Assert.That(status.ExitCode).IsEqualTo(6);
+        await Assert.That(status.Results[0].Before.ToolApproval).IsNull();
+        await Assert.That(status.Results[0].Error!).StartsWith($"RegisterAI cannot tell how Claude Code approves this server's tools: '{settings}' cannot be read the way Claude Code reads it: ");
     }
 
     /// <summary>
@@ -243,7 +247,7 @@ internal sealed class ClaudeApprovalTests
 
         var user = await bench.RunAsync(Register(bench));
 
-        await Assert.That(user.ExitCode).IsEqualTo(0);
+        await Assert.That(user.ExitCode).IsEqualTo(6);
         await Assert.That(user.Results[0].Action).IsEqualTo(Change.Added);
         await Assert.That(user.Results[0].After.ToolApproval).IsNull();
         await Assert.That(user.Results[0].Advice.Single(item => item.Code == NotSet).Text).Contains("not UTF-8");
@@ -426,8 +430,8 @@ internal sealed class ClaudeApprovalTests
     /// <summary>
     /// Claude Code's settings files are written only with the time a write needs, as a
     /// client command is: 3 s, or half of --timeout when that is less. Too late, the entry
-    /// is registered all the same with exit code 0, neither file is written, and the
-    /// advice says what was left and what is needed. Once unregister has removed the entry,
+    /// is registered all the same with exit code 6, neither file is written, and the advice
+    /// and the error say what was left and what is needed. Once unregister has removed the entry,
     /// the rule is taken out with whatever is left, also with nothing: a later status reads
     /// the entry absent, so no later call would.
     /// </summary>
@@ -461,12 +465,11 @@ internal sealed class ClaudeApprovalTests
 
         var (late, noRule) = await run(2.99, "add");
 
-        await Assert.That(late.ExitCode).IsEqualTo(0);
+        await Assert.That(late.ExitCode).IsEqualTo(6);
         await Assert.That(late.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(late.Results[0].Error).IsNull();
+        await Assert.That(late.Results[0].Error!).Contains("needs 3 s, and 2.9 s of the run's --timeout of 30 s was left");
         await Assert.That(noRule).IsFalse();
-        await Assert.That(late.Results[0].Advice.Single(item => item.Code == NotSet).Text).Contains(
-            "needs 3 s, and 2.9 s of the run's --timeout of 30 s was left");
+        await Assert.That(late.Results[0].Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(late.Results[0].Error);
 
         foreach (var left in new[] { 2.99, 0 })
         {

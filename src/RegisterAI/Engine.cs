@@ -100,10 +100,13 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// <para>
 /// A Codex entry's settings are read with <c>codex mcp get</c> and written through
 /// <c>codex app-server</c>, only when one differs from what is asked or the entry does not
-/// say how its tools are approved, which register then approves. A setting that does not
-/// read back as written is reported with the <c>codex-settings-not-set</c> advice, never as
-/// a failed registration: a Codex too old for a key, or one whose app-server cannot write
-/// it, still gets its entry.
+/// say how its tools are approved, which register then approves. A Codex too old for a
+/// key, or one whose app-server cannot write it, still gets its entry.
+/// </para>
+/// <para>
+/// A result whose entry is as asked and whose <see cref="ClientResult.Error"/> is not null
+/// lacks a setting that goes with it, and makes the exit code 6. What a person or their
+/// organisation chose, an ask rule that wins over an approval, is advice and no error.
 /// </para>
 /// </remarks>
 internal static partial class Engine
@@ -130,7 +133,7 @@ internal static partial class Engine
     }
 
     /// <summary>
-    /// The exit code: the first of 1, 4, 3, 5 and 0 that any client's result calls for,
+    /// The exit code: the first of 1, 4, 3, 5, 6 and 0 that any client's result calls for,
     /// except that with <c>--client all</c> a client that was not found counts only when
     /// none was found.
     /// </summary>
@@ -162,10 +165,12 @@ internal static partial class Engine
     /// <summary>What one result calls for, alone.</summary>
     /// <param name="verb">The verb.</param>
     /// <param name="result">The result.</param>
-    /// <returns>1, 3, 4, 5 or 0.</returns>
+    /// <returns>1, 3, 4, 5, 6 or 0.</returns>
     public static int CodeOf(Verb verb, ClientResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
+
+        var settings = result.Error is null ? 0 : 6;
 
         if (verb is Verb.Status)
         {
@@ -173,7 +178,7 @@ internal static partial class Engine
             {
                 State.Unreadable => 4,
                 State.Unknown => 5,
-                _ => 0,
+                _ => settings,
             };
         }
 
@@ -183,7 +188,7 @@ internal static partial class Engine
             Change.RefusedUnreadable => 4,
             Change.RefusedForeign => 3,
             Change.ClientNotFound => 5,
-            _ => 0,
+            _ => settings,
         };
     }
 
@@ -223,6 +228,7 @@ internal static partial class Engine
     {
         private const string SettingsNotSet = "codex-settings-not-set";
         private const string ClaudeNotSet = "claude-settings-not-set";
+        private const string Overriding = "Codex took the write and reports that a layer above the user configuration overrides it";
 
         /// <summary>
         /// What a client command that writes needs left before it is started, 3 s, or half
@@ -260,7 +266,7 @@ internal static partial class Engine
                 return Result(before, Change.None, before) with
                 {
                     Advice = [.. EntryAdvice(before), .. Overridden(before, ClaudeNow)],
-                    Error = reading.Unreadable ?? (unknown ? ClientRules.NotFound(client, request, machine, forStatus: true) : null),
+                    Error = reading.Unreadable ?? (unknown ? ClientRules.NotFound(client, request, machine, forStatus: true) : Unread(before)),
                 };
             }
 
@@ -414,6 +420,13 @@ internal static partial class Engine
             return null;
         }
 
+        /// <summary>Why the settings that go with the caller's own entry are not known, as a sentence, or null when they are or it is not the caller's own.</summary>
+        private string? Unread(EntryView entry) =>
+            entry.State is not (State.Ours or State.OursStale) ? null
+            : entry.Codex?.Error is { } codex ? "The entry's Codex settings could not be read. " + codex
+            : client is ClientId.ClaudeCode && ClaudeNow().Problem is { } claude ? $"RegisterAI cannot tell how Claude Code approves this server's tools: {claude}."
+            : null;
+
         /// <summary>An entry with its Codex settings, and from them how its tools are approved, once the settings were read.</summary>
         private static EntryView Holding(EntryView view, CodexSettings? settings) => view with
         {
@@ -494,21 +507,22 @@ internal static partial class Engine
             var taken = request.ToolApproval switch
             {
                 ApprovalWords.Approve => read.Word is ApprovalWords.Approve,
-                ApprovalWords.Unset => read.Word is not (null or ApprovalWords.Approve),
+                ApprovalWords.Unset => read.Word is ApprovalWords.None || (failed is null && read.Word is ClaudeSettings.Ask or ClaudeSettings.Deny),
                 _ => read.Word is not (null or ApprovalWords.None),
             };
+            var told = another is not null && !quiet
+                ? request.ToolApproval is ApprovalWords.Unset
+                    ? $"RegisterAI took no rule out of '{_settings}': {another}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI."
+                    : $"RegisterAI wrote no approval of this server's tools into '{_settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule; with a name without them it gets one."
+                : taken ? null : ClaudeNotTaken(read, failed, written && !request.DryRun);
+
+            // A rule of a person that wins over the one written is their choice, and no error.
+            var chosen = another is null && failed is null && read.Word is ClaudeSettings.Ask or ClaudeSettings.Deny;
             var advice = new List<AdviceItem>(result.Advice);
 
-            if (another is not null && !quiet)
+            if (told is not null)
             {
-                advice.Add(new(ClaudeNotSet, request.ToolApproval is ApprovalWords.Unset
-                    ? $"RegisterAI took no rule out of '{_settings}': {another}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI."
-                    : $"RegisterAI wrote no approval of this server's tools into '{_settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule; with a name without them it gets one.", null));
-            }
-
-            if (failed is not null || (!taken && (another is null || quiet)))
-            {
-                advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed, written && !request.DryRun), null));
+                advice.Add(new(ClaudeNotSet, told, null));
             }
 
             advice.AddRange(Overridden(result.After, () => read));
@@ -519,6 +533,7 @@ internal static partial class Engine
                 Action = result.Action is Change.None && written ? Change.Updated : result.Action,
                 After = result.After with { ToolApproval = Elsewhere.Word(read) },
                 Advice = advice,
+                Error = taken || chosen ? null : told,
             };
         }
 
@@ -567,7 +582,8 @@ internal static partial class Engine
         /// stays while Claude Code's user file still holds an entry of
         /// that name, at user scope or at local scope in a project, because that entry uses
         /// it; a project's .mcp.json elsewhere cannot be seen from here. A rule a person wrote
-        /// in another form is not register's, and stays.
+        /// in another form is not register's, and stays. The file is read again before the rule
+        /// counts as gone.
         /// </summary>
         private async Task<ClientResult> ForgetClaudeAsync(ClientResult result)
         {
@@ -576,9 +592,6 @@ internal static partial class Engine
                 return result;
             }
 
-            var advice = new List<AdviceItem>(result.Advice);
-            var removed = result.Action is Change.Removed;
-
             // RegisterAI writes no rule for a name Claude Code reads as another server's as
             // well, and a rule of that form may be that server's: it stays.
             if (ClaudeSettings.ReadAsAnother(request.Name) is not null)
@@ -586,25 +599,28 @@ internal static partial class Engine
                 return result;
             }
 
-            var user = _config;
-            var used = Entries.ClaudeHoldsAnywhere(user, request.Name);
+            var used = Entries.ClaudeHoldsAnywhere(_config, request.Name);
             var rule = ClaudeSettings.Rule(request.Name);
+            string? told = null;
 
             if (used is null)
             {
-                advice.Add(new(ClaudeNotSet, $"'{user}' could not be read, so RegisterAI cannot tell whether another entry named '{request.Name}' still uses the approval {rule}, and left it in '{_settings}'.", null));
+                told = $"'{_config}' could not be read, so RegisterAI cannot tell whether another entry named '{request.Name}' still uses the approval {rule}, and left it in '{_settings}'.";
             }
-            else if (used is false && !request.DryRun)
+            else if (used is false || request.DryRun)
             {
-                var wrote = await WriteSettingsAsync(_settings, ClaudeSettings.Unregister(_settings, request.Name), afterRemove: removed).ConfigureAwait(false);
+                // In a dry run the entry is still there, and counts as one that uses the rule.
+                var plan = ClaudeSettings.Unregister(_settings, request.Name);
+                var wrote = request.DryRun ? default : await WriteSettingsAsync(_settings, plan, afterRemove: result.Action is Change.Removed).ConfigureAwait(false);
+                var left = Predicted(plan, ClaudeSettings.Load(_settings));
 
-                if (wrote.Problem is { } problem && !wrote.Written)
+                if ((left.Failed ?? (left.Written && !request.DryRun ? wrote.Problem ?? "it is there again" : null)) is { } problem)
                 {
-                    advice.Add(new(ClaudeNotSet, $"The approval {rule} could not be taken out of '{_settings}': {problem}. Claude Code runs the tools of a server named '{request.Name}' without asking until it goes.", null));
+                    told = $"The approval {rule} could not be taken out of '{_settings}': {problem}. Claude Code runs the tools of a server named '{request.Name}' without asking until it goes.";
                 }
             }
 
-            return result with { Advice = advice };
+            return told is null ? result : result with { Advice = [.. result.Advice, new(ClaudeNotSet, told, null)], Error = told };
         }
 
         /// <summary>What a dry run predicts of one settings file.</summary>
@@ -644,7 +660,8 @@ internal static partial class Engine
 
         /// <summary>
         /// The result with its entry's settings as they now read, the action that follows
-        /// from them, and the advice about any that did not take or could not be told. A kept
+        /// from them, and the advice and the error about any that did not take or could not be
+        /// told: a setting a layer above the user configuration overrides is no error. A kept
         /// entry becomes <see cref="Change.Updated"/> only when a setting was written and
         /// reads back.
         /// </summary>
@@ -653,17 +670,26 @@ internal static partial class Engine
             var action = result.Action is Change.None && updated ? Change.Updated : result.Action;
             var advice = action is Change.Updated && result.Action is Change.None ? ChangeAdvice(action, after) : [.. result.Advice];
 
+            var failing = missing.Where(item => item.Why is not Overriding).ToList();
+            var errors = new List<string>();
+
             if (missing.Count > 0)
             {
                 advice.Add(NotSet(missing));
             }
 
+            if (failing.Count > 0)
+            {
+                errors.Add(NotSet(failing).Text);
+            }
+
             if (untold is not null)
             {
                 advice.Add(untold);
+                errors.Add(untold.Text);
             }
 
-            return result with { Action = action, After = after, Advice = advice };
+            return result with { Action = action, After = after, Advice = advice, Error = errors.Count > 0 ? string.Join(' ', errors) : Unread(after) };
         }
 
         /// <summary>Why one setting does not read as it was written.</summary>
@@ -687,7 +713,7 @@ internal static partial class Engine
             }
 
             return answers.Any(answer => answer.Status is "okOverridden")
-                ? "Codex took the write and reports that a layer above the user configuration overrides it"
+                ? Overriding
                 : "Codex took the write, and 'codex mcp get' does not show it back, which is how a Codex that does not know the key answers";
         }
 
@@ -836,21 +862,11 @@ internal static partial class Engine
                 return NotStarted(before, Argv(change is Change.Added ? ClientRules.AddArguments(client, request) : ClientRules.RemoveArguments(client, request.Name)), manual, what, needed);
             }
 
-            RunOutcome? last = null;
-
-            if (change is Change.Replaced or Change.Removed)
-            {
-                last = await RunAsync(ClientRules.RemoveArguments(client, request.Name), write: true).ConfigureAwait(false);
-            }
-
-            if (change is Change.Added or Change.Replaced)
-            {
-                last = await RunAsync(ClientRules.AddArguments(client, request), write: true).ConfigureAwait(false);
-            }
-
+            var remove = change is Change.Added ? null : await RunAsync(ClientRules.RemoveArguments(client, request.Name), write: true).ConfigureAwait(false);
+            var add = change is Change.Removed ? null : await RunAsync(ClientRules.AddArguments(client, request), write: true).ConfigureAwait(false);
             var (reading, unknown) = await ReadAsync().ConfigureAwait(false);
             var after = View(reading, unknown);
-            var error = Confirm(change, last!, reading, after);
+            var error = Confirm(remove, add, reading, after);
 
             if (error is null)
             {
@@ -867,41 +883,28 @@ internal static partial class Engine
         }
 
         /// <summary>Why a write is not confirmed, or null when the entry reads as asked.</summary>
-        private string? Confirm(Change change, RunOutcome last, Reading reading, EntryView after)
+        /// <param name="remove">How the remove went, or null for a new entry.</param>
+        /// <param name="add">How the add went, or null where there was only an entry to remove.</param>
+        /// <param name="reading">What was read back.</param>
+        /// <param name="after">The same, as the result reports it.</param>
+        private string? Confirm(RunOutcome? remove, RunOutcome? add, Reading reading, EntryView after)
         {
             var executable = client.Info().Executable;
 
-            if (!last.Succeeded)
+            if ((add ?? remove) is { Succeeded: false } failed)
             {
-                return $"{executable} {last.Ending} while {(change is Change.Removed ? "removing" : "writing")} the entry. What it printed is in 'said'.";
+                var gone = add is not null && remove is { Succeeded: true } && reading.Entry is null
+                    ? " The old entry was removed before that, and no new one reads back; the line in 'manual' adds it."
+                    : string.Empty;
+
+                return $"{executable} {failed.Ending} while {(add is null ? "removing" : "writing")} the entry. What it printed is in 'said'.{gone}";
             }
 
-            if (change is Change.Removed)
-            {
-                return after.State is State.Absent
-                    ? null
-                    : $"{executable} exited 0, but the entry still reads as {after.State.Word()}{(after.Command is { } left ? " naming '" + left + "'" : string.Empty)}.";
-            }
+            var unlike = add is not null || reading.Unreadable is not null ? Unlike(reading)
+                : after.State is State.Absent ? null
+                : $"the entry still reads as {after.State.Word()}{(after.Command is { } left ? " naming '" + left + "'" : string.Empty)}";
 
-            var entry = reading.Entry;
-            var asked = request.Environment.Select(pair => pair.Key).Order(StringComparer.OrdinalIgnoreCase);
-
-            if (reading.Unreadable is { } unreadable)
-            {
-                return $"{executable} exited 0, but the entry could not be read back: {unreadable}";
-            }
-
-            if (entry is null
-                || !string.Equals(entry.Command, request.Command, StringComparison.Ordinal)
-                || !entry.Arguments.SequenceEqual(request.Arguments, StringComparer.Ordinal)
-                || !entry.EnvironmentNames.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(asked, StringComparer.OrdinalIgnoreCase))
-            {
-                return entry is null
-                    ? $"{executable} exited 0, but no entry named '{request.Name}' reads back."
-                    : $"{executable} exited 0, but the entry reads back as '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), not as written.";
-            }
-
-            return null;
+            return unlike is null ? null : $"{executable} exited 0, but {unlike}.";
         }
 
         private async Task<(Reading Reading, bool Unknown)> ReadAsync()

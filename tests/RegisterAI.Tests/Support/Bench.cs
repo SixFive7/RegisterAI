@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeClient;
 
@@ -113,7 +114,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         DuringTalk?.Invoke(server.Home);
         server.EndOfInput();
 
-        return new RunOutcome(server.ExitCode, server.Error.Trim(), false, null) { Printed = string.Empty };
+        return new RunOutcome(server.ExitCode, server.Error.Trim(), false, null) { Printed = string.Empty, NotUtf8 = server.Latin1 };
     }
 }
 
@@ -149,7 +150,8 @@ internal sealed class ModelConversation(AppServerModel server) : IConversation
     {
         if (_pending.TryDequeue(out var line))
         {
-            return line;
+            // A line in Latin-1 with a letter beyond ASCII is not UTF-8, and ends the talk.
+            return server.Latin1 && !Ascii.IsValid(line) ? null : line;
         }
 
         if (server.Ended)
@@ -241,6 +243,9 @@ internal sealed class Bench : IDisposable
 
     /// <summary>The fake client runner.</summary>
     public ModelRunner Runner { get; }
+
+    /// <summary>What a test holds open until the bench goes.</summary>
+    public List<IDisposable> Held { get; } = [];
 
     /// <summary>What the engine reads the time from: the machine's own clock unless a test gives another.</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
@@ -362,5 +367,9 @@ internal sealed class Bench : IDisposable
             : [];
 
     /// <inheritdoc/>
-    public void Dispose() => Scratch.Dispose();
+    public void Dispose()
+    {
+        Held.ForEach(held => held.Dispose());
+        Scratch.Dispose();
+    }
 }

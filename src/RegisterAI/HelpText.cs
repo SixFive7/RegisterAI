@@ -70,7 +70,7 @@ internal static class HelpText
             Row(text, "  " + code + "  ", meaning);
         }
 
-        Paragraph(text, "With several clients, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 0, 3, 4 or 5 and never 1.");
+        Paragraph(text, "With several clients, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 0, 3, 4, 5 or 6, and 1 only when RegisterAI itself fails.");
 
         Section(text, "QUOTING");
         Paragraph(text, "Everything after -- reaches the client unchanged. Your shell must not change it first.");

@@ -20,20 +20,23 @@ internal static class Json
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>Writes one document to stdout, followed by a line feed.</summary>
-    /// <param name="terminal">Where it goes.</param>
+    /// <summary>One document as UTF-8, followed by a line feed.</summary>
     /// <param name="body">What it says.</param>
-    public static void Write(Terminal terminal, Action<Utf8JsonWriter> body)
+    /// <returns>The bytes.</returns>
+    public static byte[] Document(Action<Utf8JsonWriter> body)
     {
-        ArgumentNullException.ThrowIfNull(terminal);
         ArgumentNullException.ThrowIfNull(body);
 
-        using (var writer = new Utf8JsonWriter(terminal.Output, WriterOptions))
+        using var document = new MemoryStream();
+
+        using (var writer = new Utf8JsonWriter(document, WriterOptions))
         {
             body(writer);
         }
 
-        terminal.WriteText("\n");
+        document.WriteByte((byte)'\n');
+
+        return document.ToArray();
     }
 
     /// <summary>A string, or null.</summary>

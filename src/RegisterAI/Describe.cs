@@ -130,7 +130,7 @@ internal static class Describe
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
                 "codex": { "$ref": "#/$defs/codexSettings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
-                "error": { "type": ["string", "null"] }
+                "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
               }
             },
             "changeResult": {
@@ -145,7 +145,7 @@ internal static class Describe
                 "said": { "type": ["string", "null"], "description": "What the client printed while writing, with --env values and what it repeats of a file redacted." },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
                 "manual": { "type": ["string", "null"], "description": "The PowerShell line that makes the same change by hand, with --env values as <value>." },
-                "error": { "type": ["string", "null"] }
+                "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
               }
             }
           }
@@ -162,10 +162,10 @@ internal static class Describe
             .Replace("\"@ADVICE@\"", Array(Vocabulary.Advice.Select(advice => advice.Code)), StringComparison.Ordinal)
             .Replace("\"@CLIENTS@\"", Array(Clients.All.Select(client => client.Word)), StringComparison.Ordinal);
 
-    /// <summary>Writes the describe document.</summary>
-    /// <param name="terminal">Where it goes.</param>
-    public static void Write(Terminal terminal) =>
-        Json.Write(terminal, writer =>
+    /// <summary>The describe document.</summary>
+    /// <returns>Its bytes.</returns>
+    public static byte[] Document() =>
+        Json.Document(writer =>
         {
             writer.WriteStartObject();
             writer.WriteHeader("describe");

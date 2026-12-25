@@ -85,7 +85,7 @@ internal static class Vocabulary
     /// <summary>Each action's word and meaning.</summary>
     public static IReadOnlyList<(Change Change, string Word, string Meaning)> Actions { get; } =
     [
-        (Change.None, "none", "Nothing needed doing, so nothing was written; or a Codex setting that differed could not be set, which codex-settings-not-set reports."),
+        (Change.None, "none", "Nothing needed doing, so nothing was written; or a setting that differed could not be set, which exit code 6 and the error say."),
         (Change.Added, "added", "The entry was written where there was none."),
         (Change.Replaced, "replaced", "The entry was written again: the caller's own Codex entry in place, any other removed and added."),
         (Change.Updated, "updated", "The entry was kept, and a setting of it was written and reads back: a Codex setting through codex app-server, or Claude Code's approval of the server's tools in its settings."),
@@ -101,26 +101,27 @@ internal static class Vocabulary
     [
         ("approval-overridden", "A rule outside the user's settings wins over Claude Code's approval of the server's tools: an organisation's, which holds in every project, or one of a project, which holds there. RegisterAI leaves it."),
         ("claude-restart-session", "Claude Code reads its MCP configuration when a session starts; open sessions need a restart."),
-        ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is registered."),
+        ("claude-settings-not-set", "Claude Code's approval of the server's tools does not read back as asked or written by default, or the user's settings.json could not be read or written, or a rule a person wrote there wins over it. The entry itself is as asked, and the exit code is 6 unless such a rule is why."),
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("entry-disabled", "The caller's own entry is switched off in the client, so the client does not start the server. RegisterAI leaves it off."),
-        ("codex-settings-not-set", "A Codex setting that was asked for or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered."),
+        ("codex-settings-not-set", "A Codex setting that was asked for or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered, and the exit code is 6 unless a layer above the user's configuration is why."),
     ];
 
     /// <summary>Each exit code, its short name and its meaning.</summary>
     public static IReadOnlyList<(int Code, string Name, string Meaning)> ExitCodes { get; } =
     [
         (0, "done", "Done, or nothing needed doing."),
-        (1, "failed", "A client command failed or timed out, or a change could not be made or confirmed."),
+        (1, "failed", "A client command failed or timed out, a change is not confirmed, or the output was not written."),
         (2, "usage", "The command line was not understood. Nothing was run."),
         (3, "foreign", "Refused: the entry belongs to someone else."),
         (4, "unreadable", "Refused: a client's configuration could not be read."),
         (5, "client-not-found", "The client was not found. With --client all, only when none was found."),
+        (6, "settings-not-set", "The entry is as asked, but a setting that goes with it is not."),
     ];
 
     /// <summary>With several clients, the exit code is the first of these that applies.</summary>
-    public static IReadOnlyList<int> ExitCodeOrder { get; } = [1, 4, 3, 5, 0];
+    public static IReadOnlyList<int> ExitCodeOrder { get; } = [1, 4, 3, 5, 6, 0];
 
     /// <summary>A state's published word.</summary>
     /// <param name="state">The state.</param>

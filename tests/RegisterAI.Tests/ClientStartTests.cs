@@ -408,7 +408,7 @@ internal sealed class ClientStartTests
 
         var (read, get) = await run(["status", .. codex, .. server], "-c", "mcp_servers.demo.enabled=true", "mcp", "get");
 
-        await Assert.That(read).IsEqualTo(0);
+        await Assert.That(read).IsEqualTo(6);
         await Assert.That(get.GetProperty("state").GetString()).IsEqualTo("ours");
         await Assert.That(ResultText.Codex(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: D\uFFFDmo");
 
@@ -417,7 +417,7 @@ internal sealed class ClientStartTests
 
         var (talked, talk) = await run(["register", .. codex, "--codex-tool-timeout", "700", .. server], "none");
 
-        await Assert.That(talked).IsEqualTo(0);
+        await Assert.That(talked).IsEqualTo(6);
         await Assert.That(talk.GetProperty("action").GetString()).IsEqualTo("none");
         await Assert.That(ResultText.Ran(talk)).IsEqualTo("list get app-server get");
         await Assert.That(ResultText.Codex(talk.GetProperty("after"))).IsEqualTo("approve - -");
@@ -604,7 +604,7 @@ internal sealed class ClientStartTests
         var (talked, talk) = await run(["register", .. codex, "--codex-tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
 
         seen.Add(Quoted(["app-server", ResultText.Advice(talk, "codex-settings-not-set") ?? "no advice", $"exit {talked}"]));
-        meant.Add(Quoted(["app-server", "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 0"]));
+        meant.Add(Quoted(["app-server", "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 6"]));
 
         await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
     }

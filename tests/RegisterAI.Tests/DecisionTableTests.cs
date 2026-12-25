@@ -84,8 +84,8 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(' ', Vocabulary.Advice.Select(advice => advice.Code)))
             .IsEqualTo("approval-overridden claude-restart-session claude-settings-not-set codex-new-thread codex-restart-for-path entry-disabled codex-settings-not-set");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodes.Select(code => code.Code + "=" + code.Name)))
-            .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=client-not-found");
-        await Assert.That(string.Join(' ', Vocabulary.ExitCodeOrder)).IsEqualTo("1 4 3 5 0");
+            .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=client-not-found 6=settings-not-set");
+        await Assert.That(string.Join(' ', Vocabulary.ExitCodeOrder)).IsEqualTo("1 4 3 5 6 0");
         await Assert.That(Describe.Schema()).Contains("\"schema\": { \"const\": 2 }");
         await Assert.That(string.Join(", ", CommandLine.Verbs.Select(verb => verb.Name)))
             .IsEqualTo("status, register, unregister, describe, license, help");
@@ -96,18 +96,18 @@ internal sealed class DecisionTableTests
     }
 
     /// <summary>
-    /// With several clients the code is the first of 1, 4, 3, 5 and 0 that applies, and
+    /// With several clients the code is the first of 1, 4, 3, 5, 6 and 0 that applies, and
     /// with --client all a missing client counts only when every client is missing.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task SeveralClientsTakeTheFirstCodeThatAppliesAndAllForgivesOneMissingClient()
     {
-        static ClientResult of(Change change)
+        static ClientResult of(Change change, string? error = null)
         {
             var view = new EntryView(State.Absent, null, [], [], null);
 
-            return new ClientResult { Client = ClientId.ClaudeCode, Before = view, Action = change, After = view };
+            return new ClientResult { Client = ClientId.ClaudeCode, Before = view, Action = change, After = view, Error = error };
         }
 
         var named = Bench.Parse("register", "--name", "demo", "--client", "claude-code", "--client", "codex", "--scope", "user", "--", "x.exe");
@@ -120,5 +120,8 @@ internal sealed class DecisionTableTests
         await Assert.That(Engine.ExitCode(all, [of(Change.Added), of(Change.ClientNotFound)])).IsEqualTo(0);
         await Assert.That(Engine.ExitCode(all, [of(Change.ClientNotFound), of(Change.ClientNotFound)])).IsEqualTo(5);
         await Assert.That(Engine.ExitCode(all, [of(Change.None), of(Change.Removed)])).IsEqualTo(0);
+        await Assert.That(Engine.ExitCode(named, [of(Change.Added, "no approval"), of(Change.ClientNotFound)])).IsEqualTo(5);
+        await Assert.That(Engine.ExitCode(all, [of(Change.Added, "no approval"), of(Change.ClientNotFound)])).IsEqualTo(6);
+        await Assert.That(Engine.ExitCode(named, [of(Change.Added), of(Change.None, "no approval")])).IsEqualTo(6);
     }
 }

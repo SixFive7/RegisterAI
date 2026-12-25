@@ -6,7 +6,10 @@ namespace RegisterAI;
 /// <summary>Reads the command line and writes the one document the run produces.</summary>
 internal static class Cli
 {
-    /// <summary>Runs one command line.</summary>
+    /// <summary>
+    /// Runs one command line. It does not end with exit code 0 without its document on
+    /// stdout: one that could not be written is a failure of its own, said on stderr.
+    /// </summary>
     /// <param name="args">The arguments.</param>
     /// <param name="terminal">Where the document goes.</param>
     /// <param name="machine">The machine the clients are on.</param>
@@ -16,21 +19,51 @@ internal static class Cli
         ArgumentNullException.ThrowIfNull(terminal);
         ArgumentNullException.ThrowIfNull(machine);
 
-        var parsed = CommandLine.Parse(args);
+        Request? request = null;
+        byte[] document;
+        int exitCode;
 
+        try
+        {
+            var parsed = CommandLine.Parse(args);
+
+            request = parsed.Request;
+            (document, exitCode) = await DocumentAsync(parsed, machine).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The run's boundary: a defect in this tool is reported as a document and exit code 1, never as a crash with nothing on stdout.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            terminal.WriteDiagnostic(failure + "\n");
+
+            var where = request?.Verb is Verb.Register or Verb.Unregister ? " Run 'registerai status' to see what each client holds." : string.Empty;
+
+            exitCode = 1;
+            document = Report.Stopped(exitCode, $"RegisterAI stopped on an unexpected error: {failure.GetType().Name}: {failure.Message.TrimEnd('.')}.{where}", request is null ? null : Report.Name(request.Verb), request);
+        }
+
+        if (terminal.WriteOutput(document) is { } problem)
+        {
+            terminal.WriteDiagnostic($"RegisterAI could not write to its standard output: {problem} What was asked itself ended with exit code {exitCode}.\n");
+
+            return exitCode is 0 ? 1 : exitCode;
+        }
+
+        return exitCode;
+    }
+
+    private static async Task<(byte[] Document, int ExitCode)> DocumentAsync(Parsed parsed, Machine machine)
+    {
         switch (parsed.Outcome)
         {
             case Outcome.Version:
-                terminal.WriteText(ToolVersion.Text + "\n");
-                return 0;
+                return (Text(ToolVersion.Text + "\n"), 0);
 
             case Outcome.Help:
-                terminal.WriteText(parsed.Verb is { } verb ? HelpText.For(verb) : HelpText.Full());
-                return parsed.ExitCode;
+                return (Text(parsed.Verb is { } verb ? HelpText.For(verb) : HelpText.Full()), parsed.ExitCode);
 
             case Outcome.Usage:
-                Report.WriteUsage(terminal, parsed.Verb?.Name, parsed.Error!);
-                return 2;
+                return (Report.Stopped(2, parsed.Error!, parsed.Verb?.Name), 2);
 
             default:
                 break;
@@ -41,33 +74,17 @@ internal static class Cli
         switch (request.Verb)
         {
             case Verb.Describe:
-                Describe.Write(terminal);
-                return 0;
+                return (Describe.Document(), 0);
 
             case Verb.License:
-                terminal.WriteText(LicenseText.Read());
-                return 0;
+                return (Text(LicenseText.Read()), 0);
 
             default:
-                break;
-        }
+                var result = await Engine.RunAsync(request, machine).ConfigureAwait(false);
 
-        EngineResult result;
-
-        try
-        {
-            result = await Engine.RunAsync(request, machine).ConfigureAwait(false);
+                return (Report.Document(request, result), result.ExitCode);
         }
-#pragma warning disable CA1031 // The run's boundary: a defect in this tool is reported as a document and exit code 1, never as a crash with nothing on stdout.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            terminal.WriteDiagnostic(failure + "\n");
-            Report.WriteStopped(terminal, request, 1, $"RegisterAI stopped on an unexpected error: {failure.GetType().Name}: {failure.Message}");
-            return 1;
-        }
-
-        Report.Write(terminal, request, result);
-        return result.ExitCode;
     }
+
+    private static byte[] Text(string text) => Terminal.Utf8.GetBytes(text.ReplaceLineEndings("\n"));
 }

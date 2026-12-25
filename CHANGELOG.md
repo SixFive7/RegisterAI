@@ -50,6 +50,20 @@ lines in this file.
 
 ### Changed
 
+- 💥 **Exit code 6 says that the entry is as asked and a setting that goes with it is not.**
+  Exit code 0 now means that everything that was asked is there and was read back. In 0.4.0
+  a Codex setting that did not read back, named or written by default, left the exit code 0
+  and `error` null, and only the advice said so. It is exit code 6 now, and the client's
+  `error` says it too; the `action` is the entry's, as before. The same holds for Claude
+  Code's approval, for an `unregister` that cannot take that approval out, for a `status`
+  that cannot read the settings of the caller's own entry, and for a dry run that meets one
+  of these. A server whose name holds `__` or ends in `_` gets no approval in Claude Code,
+  so its `register` gives 6 unless `--tool-approval unset` is passed. With several clients 6
+  comes last before 0. What a person or an organisation chose stays exit code 0 with its
+  advice: an entry that is switched off, a rule that wins over the approval, and a Codex key
+  that a layer above the user configuration overrides. A caller that takes every exit code
+  but 0 for a registration that failed has to read 6 as one that is there.
+
 - 💥 **A `claude.exe` counts only when its file says it is Claude Code, on PATH as well.**
   The Claude desktop app has a `claude.exe` of its own, which opens a window. On PATH and in
   `%USERPROFILE%\.local\bin` RegisterAI took the first `claude.exe` by its name; now its
@@ -88,8 +102,9 @@ lines in this file.
   a surrogate pair, and a rule that wins over the approval, get the new advice
   `claude-settings-not-set`; nothing is written into such a file, and the entry stays
   registered. The file is written only while the time a write needs is left,
-  as a client command is; too late, it is not written and the advice says so. Once
-  `unregister` has removed the entry, the rule is taken out with whatever is left.
+  as a client command is; too late, it is not written, the advice says so and the exit
+  code is 6. Once `unregister` has removed the entry, the rule is taken out with
+  whatever is left.
 
 - 🔧 **A rewrite of the caller's own Codex entry writes it in place, so every other key of its table stays.**
   Codex's app-server writes the entry's `command`, `args` and `env` in one
@@ -126,9 +141,9 @@ lines in this file.
   nothing, it stands in `ran` without an exit code, and its error says how much was left
   and how much is needed. The conversation that writes Codex settings follows the same
   rule and says so in `codex-settings-not-set`, also for the approval a new Codex entry
-  gets by default: the entry is added all the same, and its `toolApproval` reads `none`. A
-  read still starts while anything is left, and once a rewrite has removed the old entry,
-  the new one is written with whatever is left.
+  gets by default: the entry is added all the same with exit code 6, and its
+  `toolApproval` reads `none`. A read still starts while anything is left, and once a
+  rewrite has removed the old entry, the new one is written with whatever is left.
 
 - 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
   cmd.exe reads a batch file's arguments a second time. Measured once per case on
@@ -226,6 +241,24 @@ lines in this file.
 
 ### Fixed
 
+- 🐛 **A document that cannot be written no longer ends in exit code 0 with nothing said.**
+  With a standard output nobody reads, one that cannot be written, or none at all,
+  RegisterAI lost its document and ended with exit code 0 and an empty standard error,
+  measured on 2026-12-25 for `status`, `describe`, `help` and `--version`. It ends with exit
+  code 1 now, or with the run's own when that is not 0, and standard error says why and what
+  the run's own was. The error of a defect in RegisterAI says to run `status`, because what
+  was done before it is not in that document.
+
+- 🐛 **A `.claude.json` that is there and cannot be opened no longer reads as no entry.**
+  With a folder in its place `status` said `absent` and `unregister` said that nothing needed
+  doing, both with exit code 0. It reads `unreadable` now, with exit code 4, as a file that
+  is held open or cut short does.
+
+- 🐛 **When a rewrite removed the old entry and could not add the new one, the error says so.**
+  The error named only the client command that failed, and the entry's absence stood in
+  `after` alone. It says now that the old entry is gone and that the line in `manual` adds
+  the new one.
+
 - 🐛 **An `ask` or `deny` rule with `*` anywhere in it is seen, such as `mcp__de*` for `demo`.**
   RegisterAI knew `*`, `mcp__*` and `mcp__<name>__*` and took any other rule with a `*` for one
   that leaves the server alone, so it reported tools as approved that Claude Code asks about.
@@ -242,10 +275,10 @@ lines in this file.
   entries' read is `unreadable` with exit code 4, a write is `failed` with exit code 1, a
   `codex mcp get` leaves the settings unread, and the conversation with
   `codex app-server` stops at the first such line and says so in
-  `codex-settings-not-set`. Each error names the client and says its output was not
-  UTF-8. Standard error fails nothing and is reported as it is. A byte order mark no
-  longer switches the reading to another encoding: a UTF-8 mark at the very start is
-  skipped, and a UTF-16 mark counts as bytes that are not UTF-8.
+  `codex-settings-not-set`, both with exit code 6. Each error names the client and says
+  its output was not UTF-8. Standard error fails nothing and is reported as it is. A
+  byte order mark no longer switches the reading to another encoding: a UTF-8 mark at
+  the very start is skipped, and a UTF-16 mark counts as bytes that are not UTF-8.
 
 - 🐛 **A Codex list or get that also writes to its standard error is read from its standard output.**
   RegisterAI read the answer of `codex mcp list --json` and of `codex mcp get` from both

@@ -95,7 +95,7 @@ internal sealed class EndToEndTests
     /// <c>.tmp</c> in Codex's home and leave a stand-in for the sync's git running after
     /// it, holding the app-server's output. An app-server that never answers
     /// is stopped when the budget is spent, and one that is not there exits at once; in
-    /// both the entry stays registered and the run succeeds.
+    /// both the entry stays registered, and the exit code is 6.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -157,10 +157,11 @@ internal sealed class EndToEndTests
             var result = document.RootElement.GetProperty("results")[0];
             var appServer = result.GetProperty("ran").EnumerateArray().Single(ran => ran.GetProperty("argv").EnumerateArray().Last().GetString() is "app-server");
 
-            await Assert.That(run.ExitCode).IsEqualTo(0);
+            await Assert.That(run.ExitCode).IsEqualTo(6);
             await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("none");
             await Assert.That(result.GetProperty("after").GetProperty("state").GetString()).IsEqualTo("ours");
             await Assert.That(ResultText.Advice(result, "codex-settings-not-set")!).Contains(why);
+            await Assert.That(result.GetProperty("error").GetString()!).Contains(why);
             await Assert.That(appServer.GetProperty("timedOut").GetBoolean()).IsEqualTo(mode is "silent");
             await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(50));
         }

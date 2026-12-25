@@ -111,7 +111,7 @@ internal sealed class TimeLeftTests
     /// <summary>
     /// The conversation that writes the Codex settings is a write as well. Too late for
     /// it, nothing is said to an app-server, the entry stays registered, and the advice
-    /// about the settings says what was left and what is needed.
+    /// about the settings and the error say what was left and what is needed.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -140,7 +140,7 @@ internal sealed class TimeLeftTests
         var talk = late.Ran.Single(ran => ran.Argv[^1] is "app-server");
 
         await Assert.That(late.Action).IsEqualTo(Change.None);
-        await Assert.That(late.Error).IsNull();
+        await Assert.That(late.Error).IsEqualTo(late.Advice.Single().Text);
         await Assert.That(silent).IsEqualTo("list get get");
         await Assert.That(talk.ExitCode).IsNull();
         await Assert.That(talk.TimedOut).IsFalse();
@@ -152,8 +152,8 @@ internal sealed class TimeLeftTests
     /// <summary>
     /// A new Codex entry is approved in a conversation after the add, and that conversation
     /// is a write as well. Too late for it, the entry is added all the same, nothing is said
-    /// to an app-server, the exit code is 0, and the advice about the settings says what was
-    /// left and what is needed.
+    /// to an app-server, the exit code is 6, and the advice about the settings and the error
+    /// say what was left and what is needed.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -181,9 +181,9 @@ internal sealed class TimeLeftTests
         var (late, silent) = await run(2.99);
         var added = late.Results[0];
 
-        await Assert.That(late.ExitCode).IsEqualTo(0);
+        await Assert.That(late.ExitCode).IsEqualTo(6);
         await Assert.That(added.Action).IsEqualTo(Change.Added);
-        await Assert.That(added.Error).IsNull();
+        await Assert.That(added.Error).IsEqualTo(added.Advice.Single(advice => advice.Code is "codex-settings-not-set").Text);
         await Assert.That(silent).IsEqualTo("list add list get get");
         await Assert.That(added.Ran.Single(ran => ran.Argv[^1] is "app-server").ExitCode).IsNull();
         await Assert.That(added.After.ToolApproval).IsEqualTo("none");
@@ -259,6 +259,7 @@ internal sealed class TimeLeftTests
         await Assert.That(run.ExitCode).IsEqualTo(1);
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
         await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started: the run's --timeout of 30 s was spent before it started");
+        await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one reads back; the line in 'manual' adds it.");
         await Assert.That(ClientModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 

@@ -162,7 +162,7 @@ rule covers, at user scope or at a project's local scope, which uses it; an entr
 project's `.mcp.json` cannot be seen from there. A `settings.json` Claude Code
 would not read, such as one with a comment, is left as it is, and so is one that is not
 UTF-8, names a key twice or holds half a character (an escape such as `\ud800` alone); the
-advice says so.
+advice says so, and the exit code is 6.
 
 A rule elsewhere can win over that approval, and `status` and `register` name it with its
 file in the advice `approval-overridden`: an organisation's, in Claude Code's managed
@@ -192,9 +192,9 @@ app-server does not take that write, the run fails with exit code 1 and the entr
 as it was; the error says why in Codex's own words, and what you can do. An entry taken
 over with `--take-over` is removed and added again, passes none of its settings on, and
 gets the approval a new entry gets. A setting Codex does not take leaves the entry registered
-and the exit code as it was, and the advice `codex-settings-not-set` names the setting,
+with exit code 6, and `error` and the advice `codex-settings-not-set` name the setting,
 what it reads and why. When the settings of an entry that was kept or written in place
-cannot be read, `register` writes no approval over them, and the advice says so.
+cannot be read, `register` writes no approval over them, and says so the same way.
 
 A `register` writes the entry again only when its command changed or `--replace` is
 given.
@@ -410,27 +410,36 @@ Each result's `advice` lists what a person still has to do:
 |---|---|
 | `approval-overridden` | A rule outside your `settings.json` wins over the approval in Claude Code: an organisation's, or one of a project. It names each rule and its file. RegisterAI leaves them. |
 | `claude-restart-session` | After any change to a Claude Code entry: open sessions do not see it until restarted. |
-| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, your `settings.json` could not be read or written, or a rule a person wrote there wins over it. It says which. The entry stays registered and the exit code does not change. |
+| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, your `settings.json` could not be read or written, or a rule a person wrote there wins over it. It says which. The entry is as you asked, and the exit code is 6 unless such a rule is why. |
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
 | `entry-disabled` | Your own entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off and says how to switch it on, or the reason Codex gives. |
-| `codex-settings-not-set` | A Codex setting asked for or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. The entry stays registered and the exit code does not change. |
+| `codex-settings-not-set` | A Codex setting asked for or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. The entry stays registered, and the exit code is 6 unless a layer of Codex's configuration above yours is why. |
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Done, or nothing needed doing. |
-| 1 | A client command failed or timed out, or a change could not be made or confirmed. |
+| 1 | A client command failed or timed out, a change is not confirmed, or the output was not written. |
 | 2 | The command line was not understood. Nothing was run. |
 | 3 | Refused: the entry belongs to someone else. |
 | 4 | Refused: a client's configuration could not be read. |
 | 5 | The client was not found. With `--client all`, only when neither client was found. |
+| 6 | The entry is as asked, but a setting that goes with it is not. |
 
-With more than one client, the exit code is the first of 1, 4, 3, 5 and 0 that applies.
-A dry run of `register` or `unregister` returns 0, 3, 4 or 5 and never 1. A Codex
-setting that could not be set does not change the exit code; `codex-settings-not-set`
-reports it.
+Exit code 0 means that everything you asked for is there and was read back. With any other,
+`error` says what is not, for the whole run or in a client's result; a client that
+`--client all` did not find has one as well. Exit code 6 is for the approval of the server's
+tools and for Codex's two time limits. What a person or an organisation chose, such as an
+entry that is switched off or a rule that wins over the approval, is advice and exit code 0.
+An entry of yours that names your command already is kept with the arguments and variables
+it has, also with exit code 0: `after` shows them, and `--replace` writes yours.
+
+With more than one client, the exit code is the first of 1, 4, 3, 5, 6 and 0 that applies.
+A dry run of `register` or `unregister` returns 0, 3, 4, 5 or 6, and 1 only when RegisterAI
+itself fails. When the document cannot be written, because nobody reads the standard output
+or it takes no more, exit code 0 becomes 1 and standard error says why.
 
 ## What it changes, and what it never touches
 
@@ -475,16 +484,17 @@ ran them yourself.
 ## Use from an installer or an agent
 
 - Pass absolute paths, and name your install folder with `--owned-root`.
-- Read the JSON document, not the text and not the exit code alone. Each result says
-  what the entry was before and after, which commands ran with their exit codes, and the
-  advice codes for what the person has to do next.
+- Exit code 0 means that everything is done, and exit code 6 that your entry is there and
+  a setting that goes with it is not. With any exit code but 0, show `error`, of the
+  document or of a client's result.
+- Read the JSON document, not the text. Each result says what the entry was before and
+  after, which commands ran with their exit codes, and the advice codes for what the person
+  has to do next.
 - Show the `manual` line when a change fails: it is the PowerShell line that makes the
   same change by hand.
 - `--timeout` bounds the whole run; the default is 30 seconds. A write that would start
   with less than 3 seconds left, or a rewrite that removes the entry and adds it again
   with less than 6, is not started, fails with exit code 1, and says how much was left.
-- When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
-  setting Codex does not take does not fail the run.
 - In Claude Code and in Codex, `register` approves the server's tools unless told
   otherwise. When your user wants to be asked, pass `--tool-approval unset` on every call;
   every client takes it.

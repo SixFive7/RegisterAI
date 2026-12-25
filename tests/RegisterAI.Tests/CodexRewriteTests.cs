@@ -266,9 +266,11 @@ internal sealed class CodexRewriteTests
             }
         };
 
-        var result = (await bench.RunAsync(Register(bench, ["--replace", "--codex-tool-timeout", "600"]))).Results[0];
+        var run = await bench.RunAsync(Register(bench, ["--replace", "--codex-tool-timeout", "600"]));
+        var result = run.Results[0];
         var entry = ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject();
 
+        await Assert.That(run.ExitCode).IsEqualTo(6);
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get get");
         await Assert.That(Kept(entry)).IsEqualTo(Kept(Table([.. PersonsKeys(), ("tool_timeout_sec", 700)])));

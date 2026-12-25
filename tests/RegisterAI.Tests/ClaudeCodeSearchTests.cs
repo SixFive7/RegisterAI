@@ -364,15 +364,7 @@ internal sealed class ClaudeCodeSearchTests
     [Test]
     public async Task DescribeListsThePlacesInTheOrderTheyAreSearched()
     {
-        using var output = new MemoryStream();
-        using var error = new MemoryStream();
-
-        using (var terminal = new Terminal(output, error))
-        {
-            Describe.Write(terminal);
-        }
-
-        var search = JsonNode.Parse(output.ToArray())!["clients"]!.AsArray()
+        var search = JsonNode.Parse(Describe.Document())!["clients"]!.AsArray()
             .Single(client => (string?)client!["id"] == "claude-code")!["search"]!.AsArray()
             .Select(place => (string)place!)
             .ToList();
