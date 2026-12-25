@@ -39,9 +39,9 @@ lines in this file.
   file has for the server stays: an `ask` or a `deny` rule, or `mcp__<name>`.
   `--tool-approval approve` takes out the server's own `ask` rules, and `unset` takes out
   every rule that approves the whole server. `unregister` takes the rule out unless Claude
-  Code still holds an entry of that name at user scope or in a project's local scope. A
-  Claude Code entry's `toolApproval` is read from that file: `approve`, `ask`, `deny` or
-  `none`. A kept entry whose rule was written is `updated`, without the advice to restart
+  Code still holds an entry the rule covers, such as `demo.x` for `demo_x`, at user scope
+  or in a project's local scope. A Claude Code entry's `toolApproval` is read from
+  that file: `approve`, `ask`, `deny` or `none`. A kept entry whose rule was written is `updated`, without the advice to restart
   a session, because a running session picks the rule up on its next turn; it is
   `updated` also where an `ask` or `deny` rule wins over the rule written, and the advice
   says the rule was written and which rule wins. A server whose name holds `__` or ends

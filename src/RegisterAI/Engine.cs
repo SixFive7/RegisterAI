@@ -773,7 +773,7 @@ internal static partial class Engine
             }
 
             var user = ClientRules.ConfigFile(ClientId.ClaudeCode, Scope.User, null, machine);
-            var used = Entries.ClaudeHoldsAnywhere(user, request.Name, withUserScope: request.Scope is Scope.Project);
+            var used = Entries.ClaudeHoldsAnywhere(user, request.Name);
             var rule = ClaudeSettings.Rule(request.Name);
 
             if (used is null)

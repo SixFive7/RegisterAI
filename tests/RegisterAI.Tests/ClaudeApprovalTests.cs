@@ -292,11 +292,11 @@ internal sealed class ClaudeApprovalTests
         var file = scratch.In(".claude.json");
 
         await File.WriteAllTextAsync(file, "{\"projects\": {\"C:/src/repo\": {\"mcpServers\": {\"demo\": {\"command\": \"x\"}}}}}");
-        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: false)).IsTrue();
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsTrue();
 
         await File.WriteAllTextAsync(file, "{\"mcpServers\": {\"demo\": {\"command\": \"x\"}}}");
-        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsTrue();
-        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: false)).IsFalse();
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsTrue();
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo_x")).IsFalse();
 
         byte[][] unreadable =
         [
@@ -308,14 +308,14 @@ internal sealed class ClaudeApprovalTests
         foreach (var bytes in unreadable)
         {
             await File.WriteAllBytesAsync(file, bytes);
-            await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsNull();
+            await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsNull();
         }
 
         await File.WriteAllBytesAsync(file, "{\"projects\": {\"\\ud800\": {\"mcpServers\": {\"demo\": {}}}}}"u8.ToArray());
-        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsTrue();
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsTrue();
 
         await File.WriteAllBytesAsync(file, "{\"mcpServers\": {\"\\ud800\": {}}}"u8.ToArray());
-        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo", withUserScope: true)).IsNull();
+        await Assert.That(Entries.ClaudeHoldsAnywhere(file, "demo")).IsNull();
     }
 
     /// <summary>

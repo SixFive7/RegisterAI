@@ -426,8 +426,10 @@ hold the edit and the write.
   `ask`, and `claude-settings-not-set` says the rule was written and which rule wins.
 - **Taken out by unregister.** Unregister takes `mcp__<name>__*` out, also when it found
   no entry to remove, so that no later server of that name is approved in advance. The rule
-  stays while Claude Code's user file still holds an entry of the name, at user scope or at
-  local scope in any project, because that entry uses it. An entry in another project's
+  stays while Claude Code's user file still holds an entry the rule covers, at user scope or
+  at local scope in any project, because that entry uses it. Claude Code puts every
+  character of a server's name other than a letter, a digit, `_` and `-` as `_` into its
+  tools' names, so the rule for `demo_x` covers an entry named `demo.x` as well. An entry in another project's
   `.mcp.json` cannot be seen from here: its tools ask again until a register there writes
   the rule back. A rule a person wrote as `mcp__<name>` stays. At project scope unregister
   also takes the server's name out of `enabledMcpjsonServers` in the project's local file,

@@ -110,14 +110,17 @@ internal static class Entries
     }
 
     /// <summary>
-    /// Whether Claude Code's user file still holds an entry of a name anywhere it keeps
-    /// one: at user scope, or at local scope in any project it lists.
+    /// Whether Claude Code's user file still holds an entry whose tools the rule for a name
+    /// covers, anywhere it keeps one: at user scope, or at local scope in any project it
+    /// lists. Claude Code puts every character of a server's name other than an ASCII
+    /// letter, a digit, <c>_</c> and <c>-</c> as <c>_</c> into its tools' names, so the rule
+    /// for <c>demo_x</c> covers <c>demo.x</c> as well; names are compared that way.
     /// </summary>
     /// <param name="file">Claude Code's user file.</param>
     /// <param name="name">The server's name.</param>
-    /// <param name="withUserScope">Whether an entry at user scope counts, which it does not when that is the entry being removed.</param>
     /// <returns>Whether it does, or null when the file cannot be read, is not UTF-8 or is not JSON.</returns>
-    public static bool? ClaudeHoldsAnywhere(string file, string name, bool withUserScope)
+    /// <remarks>Called once the entry of the name is removed, so that entry no longer counts.</remarks>
+    public static bool? ClaudeHoldsAnywhere(string file, string name)
     {
         try
         {
@@ -141,7 +144,7 @@ internal static class Entries
                 return null;
             }
 
-            if (withUserScope && holds(root, name))
+            if (holds(root, name))
             {
                 return true;
             }
@@ -157,7 +160,9 @@ internal static class Entries
         }
 
         static bool holds(JsonElement owner, string name) =>
-            owner.TryGetProperty("mcpServers", out var servers) && servers.ValueKind is JsonValueKind.Object && servers.TryGetProperty(name, out _);
+            owner.TryGetProperty("mcpServers", out var servers)
+            && servers.ValueKind is JsonValueKind.Object
+            && servers.EnumerateObject().Any(server => ClaudeSettings.Names(server.Name, name));
     }
 
     /// <summary>Reads Codex's answer to <c>mcp list --json</c>.</summary>

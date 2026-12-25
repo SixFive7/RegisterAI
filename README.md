@@ -163,7 +163,7 @@ writes the rule over an `ask` rule of the server's own, and `unset` takes out ev
 that approves the whole server. A `deny` rule, a rule for one tool, and a rule that covers
 other servers as well, such as `mcp__*`, stay whatever the option says; when one of them
 wins over the approval, the advice `claude-settings-not-set` says so. `unregister` takes
-out the rule `register` writes, unless Claude Code still holds an entry of that name at
+out the rule `register` writes, unless Claude Code still holds an entry the rule covers at
 user scope or in a project's local scope, which uses it. A `settings.json` Claude Code
 would not read, such as one with a comment, is left as it is, and so is one that is not
 UTF-8; the advice says so.

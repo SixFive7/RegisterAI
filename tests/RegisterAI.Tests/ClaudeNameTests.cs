@@ -91,6 +91,37 @@ internal sealed class ClaudeNameTests
         await Assert.That(await File.ReadAllTextAsync(ClaudeSettings.UserFile(bench.Machine))).Contains($"\"mcp__{name}__*\"");
     }
 
+    /// <summary>
+    /// Unregister leaves the rule while Claude Code's user file holds another entry whose
+    /// name Claude Code reads as the same, at user scope or at local scope in a project:
+    /// Claude Code puts every character of a server's name other than a letter, a digit,
+    /// <c>_</c> and <c>-</c> as <c>_</c> into its tools' names, so <c>mcp__demo_x__*</c> is
+    /// the rule of <c>demo.x</c> as well. With no such entry the rule goes.
+    /// </summary>
+    /// <param name="where">Where the other entry is: user, local or none.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("user")]
+    [Arguments("local")]
+    [Arguments("none")]
+    public async Task UnregisterLeavesTheRuleWhileAnotherNameThatMapsToItUsesIt(string where)
+    {
+        using var bench = Bench.Create("claude-maps");
+        var settings = ClaudeSettings.UserFile(bench.Machine);
+        var server = bench.Server.Replace(@"\", @"\\", StringComparison.Ordinal);
+        var other = $"\"demo.x\": {{\"type\": \"stdio\", \"command\": \"{server.Replace("demo-mcp", "other-mcp", StringComparison.Ordinal)}\", \"args\": [], \"env\": {{}}}}";
+        var own = $"\"demo_x\": {{\"type\": \"stdio\", \"command\": \"{server}\", \"args\": [], \"env\": {{}}}}";
+        var users = where is "user" ? $"{own}, {other}" : own;
+        var projects = where is "local" ? $", \"projects\": {{\"C:/src/repo\": {{\"mcpServers\": {{{other}}}}}}}" : string.Empty;
+        await File.WriteAllTextAsync(bench.ClaudeUserFile, $"{{\"mcpServers\": {{{users}}}{projects}}}");
+        await File.WriteAllTextAsync(settings, "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo_x__*\"\n    ]\n  }\n}\n");
+
+        var removed = (await bench.RunAsync(["unregister", "--name", "demo_x", "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root])).Results[0];
+
+        await Assert.That(removed.Action).IsEqualTo(Change.Removed);
+        await Assert.That((await File.ReadAllTextAsync(settings)).Contains("mcp__demo_x__*", StringComparison.Ordinal)).IsEqualTo(where is not "none");
+    }
+
     private static string[] Register(Bench bench, string name, params string[] options) =>
         ["register", "--name", name, "--client", "claude-code", "--scope", "user", "--owned-root", bench.Root, .. options, "--", bench.Server];
 }
