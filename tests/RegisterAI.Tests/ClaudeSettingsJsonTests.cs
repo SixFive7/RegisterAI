@@ -162,7 +162,11 @@ internal sealed class ClaudeSettingsJsonTests
         await Assert.That(planned.Problem!).StartsWith("'settings.json' ");
     }
 
-    /// <summary>The published executable, which has no reflection to fall back on, writes a file that has content already, and takes its rule out again.</summary>
+    /// <summary>
+    /// The published executable, which has no reflection to fall back on, writes a file that
+    /// has content already, and takes its rule out again. A file nested deeper than the 64
+    /// levels .NET reads and the 1,000 it writes unless it is asked for more is edited too.
+    /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedExecutableEditsAFileWithContent()
@@ -176,7 +180,8 @@ internal sealed class ClaudeSettingsJsonTests
         await File.WriteAllTextAsync(server, "a server");
         await File.WriteAllTextAsync(settings, "{\"zz\":[1.0,true,null,\"\u00EB \U0001F600\"],\"permissions\":{\"allow\":[\"x\"],\"ask\":[\"mcp__demo\"]}}");
 
-        var register = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--tool-approval", "approve", .. fakes.Arguments, "--", server]);
+        string[] approve = ["register", "--name", "demo", "--harness", "claude-code", "--tool-approval", "approve", .. fakes.Arguments, "--", server];
+        var register = await Tool.RunAsync(sandbox, approve);
         var registered = await File.ReadAllTextAsync(settings);
         var unregister = await Tool.RunAsync(sandbox, ["unregister", "--name", "demo", "--harness", "claude-code", "--owned-root", scratch.In("apps"), .. fakes.Arguments]);
 
@@ -187,6 +192,13 @@ internal sealed class ClaudeSettingsJsonTests
         await Assert.That(registered).IsEqualTo(Start + ",\n      \"" + Rule + "\"" + End);
         await Assert.That(unregister.ExitCode).IsEqualTo(0);
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(Start + End);
+
+        var deep = new string('[', 1500) + new string(']', 1500);
+
+        await File.WriteAllTextAsync(settings, "{\"zz\":" + deep + "}");
+
+        await Assert.That((await Tool.RunAsync(sandbox, approve)).ExitCode).IsEqualTo(0);
+        await Assert.That(string.Concat((await File.ReadAllTextAsync(settings)).Split(' ', '\n'))).IsEqualTo("{\"zz\":" + deep + ",\"permissions\":{\"allow\":[\"" + Rule + "\"]}}");
     }
 
     /// <summary>Every edit, and a read, says why nothing is made of the file.</summary>
