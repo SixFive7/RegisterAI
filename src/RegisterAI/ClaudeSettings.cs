@@ -47,6 +47,12 @@ internal sealed record Loaded(byte[]? Bytes, string? Problem);
 /// that its server marks <c>anthropic/requiresUserInteraction</c> is refused all the same.
 /// A session that is running picks up the rule, and its removal, on its next turn.
 /// </para>
+/// <para>
+/// The rule for <c>demo__x</c> approves the tools of the server <c>demo</c> whose names
+/// begin with <c>x__</c> as well, and the rule for <c>demo_</c> those of <c>demo</c> that
+/// begin with <c>_</c>, so a name that holds <c>__</c> or ends in <c>_</c> gets no rule, and
+/// no rule of that form is taken out (<see cref="ReadAsAnother"/>).
+/// </para>
 /// </remarks>
 internal static class ClaudeSettings
 {
@@ -103,6 +109,31 @@ internal static class ClaudeSettings
     /// <param name="name">The server's name.</param>
     /// <returns>The rule.</returns>
     public static string Rule(string name) => "mcp__" + name + "__*";
+
+    /// <summary>
+    /// How Claude Code reads the rule for a server whose name holds <c>__</c> or ends in
+    /// <c>_</c>: as one for the tools of a shorter server as well, as a clause; null for any
+    /// other name. Claude Code takes the server's name in a rule to end at the first
+    /// <c>__</c> after <c>mcp__</c>.
+    /// </summary>
+    /// <param name="name">The server's name.</param>
+    /// <returns>The clause, or null.</returns>
+    /// <remarks>
+    /// Measured 2026-12-21 at Claude Code 2.1.353 with <c>claude -p</c> in a scratch
+    /// configuration folder: the allow rule <c>mcp__demo__x__*</c> approved the tool
+    /// <c>x__ping</c> of the server <c>demo</c>, <c>mcp__demo___*</c> approved its tool
+    /// <c>_ping</c>, and an ask rule <c>mcp__a__b</c> held back the tool <c>b</c> of the server
+    /// <c>a</c> as well as every tool of the server <c>a__b</c>.
+    /// </remarks>
+    public static string? ReadAsAnother(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        var tail = name + "__*";
+        var end = tail.IndexOf("__", StringComparison.Ordinal);
+
+        return end == name.Length ? null : $"Claude Code reads the rule {Rule(name)} as one for the tools of the server '{tail[..end]}' whose names match '{tail[(end + 2)..]}' as well";
+    }
 
     /// <summary>How a settings file says the server's tools are approved.</summary>
     /// <param name="file">The file.</param>

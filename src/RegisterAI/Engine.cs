@@ -615,7 +615,10 @@ internal static partial class Engine
             var byDefault = request.ToolApproval is not (ApprovalWords.Approve or ApprovalWords.Unset);
             var before = ClaudeNow();
             var quiet = byDefault && before.Word.Word is not ApprovalWords.None;
-            var rule = quiet ? null : ClaudeSettings.Register(request.ToolApproval, _settings, request.Name);
+
+            // A rule Claude Code reads as another server's as well is neither written nor taken out.
+            var another = ClaudeSettings.ReadAsAnother(request.Name);
+            var rule = quiet || another is not null ? null : ClaudeSettings.Register(request.ToolApproval, _settings, request.Name);
             var answer = quiet || _local is null || request.ToolApproval is ApprovalWords.Unset ? null : ClaudeSettings.ApproveServer(_local, request.Name);
             var hadLocal = _local is not null && ClaudeSettings.Load(_local) is { Bytes: not null } or { Problem: not null };
             ClaudeView read;
@@ -651,7 +654,14 @@ internal static partial class Engine
             };
             var advice = new List<AdviceItem>(result.Advice);
 
-            if (!taken || failed is not null)
+            if (another is not null && !quiet)
+            {
+                advice.Add(new(ClaudeNotSet, request.ToolApproval is ApprovalWords.Unset
+                    ? $"RegisterAI took no rule out of '{_settings}': {another}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI."
+                    : $"RegisterAI wrote no approval of this server's tools into '{_settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule; with a name without them it gets one.", null));
+            }
+
+            if (failed is not null || (!taken && (another is null || quiet)))
             {
                 advice.Add(new(ClaudeNotSet, ClaudeNotTaken(read, failed, ruleWritten), null));
             }
@@ -753,6 +763,13 @@ internal static partial class Engine
                 {
                     advice.Add(new(ClaudeNotSet, $"The approval of the server named '{request.Name}' could not be taken out of '{_local}': {problem}. Claude Code starts a server of that name from the project's .mcp.json without asking until it goes.", null));
                 }
+            }
+
+            // RegisterAI writes no rule for a name Claude Code reads as another server's as
+            // well, and a rule of that form may be that server's: it stays.
+            if (ClaudeSettings.ReadAsAnother(request.Name) is not null)
+            {
+                return result with { Advice = advice };
             }
 
             var user = ClientRules.ConfigFile(ClientId.ClaudeCode, Scope.User, null, machine);

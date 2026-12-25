@@ -44,7 +44,9 @@ lines in this file.
   `none`. A kept entry whose rule was written is `updated`, without the advice to restart
   a session, because a running session picks the rule up on its next turn; it is
   `updated` also where an `ask` or `deny` rule wins over the rule written, and the advice
-  says the rule was written and which rule wins. A file Claude
+  says the rule was written and which rule wins. A server whose name holds `__` or ends
+  in `_` gets no rule, and none is taken out for it, because Claude Code reads such a rule
+  as one for tools of a shorter server's name as well; the advice says so. A file Claude
   Code would not read or that is not UTF-8, and a rule that wins over the approval, get
   the new advice `claude-settings-not-set`; nothing is written into such a file, and the
   entry stays registered. The file is written only while the time a write needs is left,

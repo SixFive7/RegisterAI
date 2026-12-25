@@ -413,6 +413,12 @@ hold the edit and the write.
   whole server, in both forms, and writes none in that run. A deny rule, a rule for one
   tool and a rule that covers other servers as well, such as `mcp__*`, are a person's and
   stay; the advice says when one of them wins.
+- **No rule for a name Claude Code reads as another's.** Claude Code takes the server's
+  name in a rule to end at the first `__` after `mcp__`: at 2.1.353, `mcp__demo__x__*`
+  approved the tool `x__ping` of the server `demo`, and `mcp__demo___*` its tool `_ping`.
+  So for a name that holds `__` or ends in `_`, register writes no rule, with any option or
+  none, `unset` and unregister take none out, and `claude-settings-not-set` says why. The
+  entry is registered all the same, and its `toolApproval` is read as for any other name.
 - **Picked up by a running session.** An open Claude Code session reads the change on its
   next turn, so a kept entry whose rule was written is `updated`, and gets no advice to
   restart a session. It is `updated` also where a deny rule, or an ask rule that covers
