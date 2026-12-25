@@ -62,11 +62,8 @@ internal enum Change
 /// </summary>
 internal static class Vocabulary
 {
-    /// <summary>
-    /// The schema number every JSON document carries. 2 since 1.0.0, which removed the
-    /// <c>project</c> and <c>path</c> keys and their words.
-    /// </summary>
-    public const int Schema = 2;
+    /// <summary>The schema number every JSON document carries.</summary>
+    public const int Schema = 1;
 
     /// <summary>The advice that an approval or a time limit does not read as asked, which more than one harness gives.</summary>
     public const string SettingsNotSet = "settings-not-set";

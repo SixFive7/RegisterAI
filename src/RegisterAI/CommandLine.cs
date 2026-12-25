@@ -188,7 +188,6 @@ internal static partial class CommandLine
     [
         new("--name", "server", "The server's name in the harness. Letters, digits, '-' and '_'."),
         new("--harness", "id", $"{Either(HarnessWords)}. Repeatable. Default for status: all.", Repeatable: true, Values: HarnessWords),
-        new("--scope", "scope", "user: every project of this Windows user, except one that has an entry of that name itself. The one scope there is, so it may be left out.", Values: ["user"]),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
         new(ApprovalWords.Option, "word", ApprovalText(), Values: [.. HarnessList.All.SelectMany(harness => Words(harness.Info)).Distinct()]),
@@ -211,7 +210,7 @@ internal static partial class CommandLine
             "Report, per harness, whether <server> is registered and whose entry it is. Reads only.",
             "--name <server> [options] [-- <command> [args...]]",
             ["--name"],
-            ["--harness", "--scope", "--owned-root", "--timeout", "--harness-exe"],
+            ["--harness", "--owned-root", "--timeout", "--harness-exe"],
             Tail.Optional,
             [["status", "--name", "demo"], ["status", "--name", "demo", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"]]),
         new(
@@ -221,7 +220,7 @@ internal static partial class CommandLine
             "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise. Safe to repeat.",
             "--name <server> --harness <id> [options] -- <command> [args...]",
             ["--name", "--harness"],
-            ["--scope", "--owned-root", "--env", ApprovalWords.Option, "--startup-timeout", "--tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--harness-exe"],
+            ["--owned-root", "--env", ApprovalWords.Option, "--startup-timeout", "--tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--harness-exe"],
             Tail.Required,
             [
                 ["register", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
@@ -233,7 +232,7 @@ internal static partial class CommandLine
             "Remove the entry, only if it is the caller's own. Safe to repeat.",
             "--name <server> --harness <id> [options] [-- <command> [args...]]",
             ["--name", "--harness"],
-            ["--scope", "--owned-root", "--dry-run", "--timeout", "--harness-exe"],
+            ["--owned-root", "--dry-run", "--timeout", "--harness-exe"],
             Tail.Optional,
             [["unregister", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo"]]),
         new(Verb.Describe, "describe", Writes: false, "Print the verbs, options, harnesses, exit codes and output schema as JSON.", string.Empty, [], [], Tail.None, [["describe"]]),
@@ -331,13 +330,6 @@ internal static partial class CommandLine
             var name = equals < 0 ? argument : argument[..equals];
             var inline = equals < 0 ? null : argument[(equals + 1)..];
 
-            // Before the name is looked up, so that a caller written for an older version is
-            // told why, and not that the option does not exist.
-            if (name is "--project" || (name is "--scope" && (inline ?? (index + 1 < args.Count ? args[index + 1] : null)) is "project"))
-            {
-                return Usage(spec, ProjectScopeGone);
-            }
-
             if (Options.FirstOrDefault(option => option.Name == name) is not { } option)
             {
                 return Usage(spec, $"'{name}' is not an option. Run 'registerai help {spec.Name}'.");
@@ -432,11 +424,6 @@ internal static partial class CommandLine
 
         var all = harnessWords.Count is 0 || harnessWords.Contains("all");
         List<Harness> harnesses = [.. HarnessList.All.Where(harness => all || harnessWords.Contains(harness.Info.Id))];
-
-        if (one("--scope") is { } scope and not "user")
-        {
-            return Usage(spec, $"'{scope}' is not a scope. Use user, or leave --scope out.");
-        }
 
         var roots = new List<string>();
 
@@ -572,9 +559,6 @@ internal static partial class CommandLine
             },
             spec);
     }
-
-    /// <summary>What a command line that asks for a project's scope is told.</summary>
-    public const string ProjectScopeGone = "RegisterAI registers for all projects only since 1.0.0: --scope project and --project are gone. An entry an older version wrote into a project is taken out with the harness's own command: https://github.com/SixFive7/RegisterAI/blob/master/docs/upgrading.md names it.";
 
     private static Parsed Usage(VerbSpec? spec, string error) => new(Outcome.Usage, Verb: spec, Error: error);
 

@@ -1,7 +1,7 @@
 {
   "tool": "registerai",
   "version": "<version>",
-  "schema": 2,
+  "schema": 1,
   "verb": "unregister",
   "dryRun": false,
   "exitCode": 0,
@@ -15,7 +15,6 @@
   "results": [
     {
       "harness": "claude-code",
-      "scope": "user",
       "harnessPath": "<scratch>\\harnesses\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "before": {
@@ -70,7 +69,6 @@
     },
     {
       "harness": "codex",
-      "scope": "user",
       "harnessPath": "<scratch>\\harnesses\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "before": {

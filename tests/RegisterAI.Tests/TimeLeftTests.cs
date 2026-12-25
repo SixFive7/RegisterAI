@@ -48,7 +48,7 @@ internal sealed class TimeLeftTests
         {
             var clock = new StoppedClock();
             using var bench = Bench.Create("timeleft");
-            string[] place = ["--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--timeout", timeout];
+            string[] place = ["--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--timeout", timeout];
 
             if (write is not "add")
             {
@@ -126,7 +126,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "list", 30 - left);
 
-            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--tool-timeout", "700", "--", bench.Server);
+            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--tool-timeout", "700", "--", bench.Server);
 
             return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
         }
@@ -167,7 +167,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "add", 30 - left);
 
-            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server);
 
             return (result, string.Join(' ', bench.Runner.Verbs));
         }
@@ -209,7 +209,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "remove", 30 - left);
 
-            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server);
+            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--replace", "--", bench.Server);
 
             return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
         }
@@ -246,7 +246,7 @@ internal sealed class TimeLeftTests
         bench.Clock = clock;
         Spend(bench, clock, "remove", 30);
 
-        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--take-over", "--", bench.Server);
+        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--take-over", "--", bench.Server);
         var nothing = run.Results[0];
 
         await Assert.That(string.Join(' ', bench.Runner.Verbs)).IsEqualTo("list remove");
@@ -277,7 +277,7 @@ internal sealed class TimeLeftTests
             bench.Clock = clock;
             Spend(bench, clock, "list", 30 - left);
 
-            var result = await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server);
+            var result = await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server);
 
             return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
         }

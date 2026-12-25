@@ -28,7 +28,7 @@ internal static class Describe
           "properties": {
             "tool": { "const": "registerai" },
             "version": { "type": "string" },
-            "schema": { "const": 2 },
+            "schema": { "const": 1 },
             "verb": { "type": ["string", "null"], "description": "null when a usage error named no verb." },
             "dryRun": { "type": "boolean" },
             "exitCode": { "enum": "@EXITCODES@" },
@@ -108,10 +108,9 @@ internal static class Describe
             },
             "place": {
               "type": "object",
-              "required": ["harness", "scope", "harnessPath", "config"],
+              "required": ["harness", "harnessPath", "config"],
               "properties": {
                 "harness": { "enum": "@HARNESSES@" },
-                "scope": { "const": "user" },
                 "harnessPath": { "type": ["string", "null"], "description": "The harness executable used, or null when none was found." },
                 "config": { "type": ["string", "null"], "description": "The file the entry lives in." }
               }
@@ -186,13 +185,10 @@ internal static class Describe
                 writer.WriteString("id", harness.Id);
                 writer.WriteString("name", harness.Name);
                 writer.WriteString("executable", harness.Executable);
-                writer.WriteStrings("scopes", ["user"]);
                 writer.WriteString("writes", Way(harness.WritesFile));
                 writer.WriteString("reads", Way(harness.ReadsFile));
                 writer.WriteStrings("expandsVariables", harness.ExpandsVariables);
-                writer.WriteStartObject("config");
-                writer.WriteString("user", harness.ConfigText);
-                writer.WriteEndObject();
+                writer.WriteString("config", harness.ConfigText);
                 writer.WriteStrings("search", ["PATH", @"%USERPROFILE%\.local\bin", .. harness.SearchText]);
                 writer.WriteEndObject();
             }

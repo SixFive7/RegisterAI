@@ -86,7 +86,7 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(' ', Vocabulary.ExitCodes.Select(code => code.Code + "=" + code.Name)))
             .IsEqualTo("0=done 1=failed 2=usage 3=foreign 4=unreadable 5=harness-not-found 6=settings-not-set");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodeOrder)).IsEqualTo("1 4 3 5 6 0");
-        await Assert.That(Describe.Schema()).Contains("\"schema\": { \"const\": 2 }");
+        await Assert.That(Describe.Schema()).Contains("\"schema\": { \"const\": 1 }");
         await Assert.That(string.Join(", ", CommandLine.Verbs.Select(verb => verb.Name)))
             .IsEqualTo("status, register, unregister, describe, license, help");
 
@@ -110,7 +110,7 @@ internal sealed class DecisionTableTests
             return new HarnessResult { Harness = Bench.Claude, Before = view, Action = change, After = view, Error = error };
         }
 
-        var named = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--", "x.exe");
+        var named = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--", "x.exe");
         var all = named with { AllHarnesses = true };
 
         await Assert.That(Engine.ExitCode(named, [of(Change.RefusedForeign), of(Change.Failed)])).IsEqualTo(1);

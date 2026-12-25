@@ -397,7 +397,7 @@ internal sealed class CodexSettingsTests
 
         bench.Runner.Answer = null;
 
-        var removed = (await bench.RunAsync("unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root)).Results[0];
+        var removed = (await bench.RunAsync("unregister", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root)).Results[0];
 
         await Assert.That(removed.Before.Held.ToolApproval).IsNull();
         await Assert.That(removed.After.Held.ToolApproval).IsNull();
@@ -857,12 +857,12 @@ internal sealed class CodexSettingsTests
         await Assert.That(kept.Action).IsEqualTo(Change.None);
         await Assert.That(kept.Advice.Count(item => item.Code is Code)).IsEqualTo(1);
 
-        var predicted = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--replace", "--", bench.Server])).Results[0];
+        var predicted = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--dry-run", "--replace", "--", bench.Server])).Results[0];
 
         await Assert.That(predicted.Action).IsEqualTo(Change.Replaced);
         await Assert.That(predicted.After.Entry?.Enabled).IsFalse();
 
-        var rewritten = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server])).Results[0];
+        var rewritten = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--replace", "--", bench.Server])).Results[0];
 
         await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
         await Assert.That(rewritten.After.Entry?.Enabled).IsFalse();
@@ -875,7 +875,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(foreign.Before.Entry?.Enabled).IsFalse();
         await Assert.That(foreign.Advice.Any(item => item.Code is Code)).IsFalse();
 
-        var removed = (await bench.RunAsync("unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root)).Results[0];
+        var removed = (await bench.RunAsync("unregister", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root)).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Removed);
         await Assert.That(removed.After.Entry?.Enabled).IsNull();
@@ -996,7 +996,7 @@ internal sealed class CodexSettingsTests
     [Test]
     public async Task TheTimeLimitsTakeWholeSecondsOrUnset()
     {
-        string[] codex = ["register", "--name", "demo", "--harness", "codex", "--scope", "user"];
+        string[] codex = ["register", "--name", "demo", "--harness", "codex"];
 
         static string? refusal(params string[] arguments) =>
             CommandLine.Parse(arguments) is { Outcome: Outcome.Usage } parsed ? parsed.Error : "accepted";
@@ -1045,8 +1045,7 @@ internal sealed class CodexSettingsTests
 
     /// <summary>
     /// <c>--tool-approval</c> takes <c>approve</c> or <c>unset</c>, by register, for any
-    /// harness, with --scope user or without it, so a caller can hand the same option to
-    /// every call. No harness takes a word none of them has.
+    /// harness, so a caller can hand the same option to every call. No harness takes a word none of them has.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -1054,27 +1053,24 @@ internal sealed class CodexSettingsTests
     {
         foreach (var harness in new[] { "claude-code", "codex", "all" })
         {
-            foreach (var where in new[] { new[] { "--scope", "user" }, [] })
+            string[] register = ["register", "--name", "demo", "--harness", harness];
+
+            await Assert.That(Bench.Parse([.. register, "--tool-approval", "approve", "--", "x.exe"]).ToolApproval).IsEqualTo("approve");
+            await Assert.That(Bench.Parse([.. register, "--tool-approval", "unset", "--", "x.exe"]).ToolApproval).IsEqualTo("unset");
+            await Assert.That(Bench.Parse([.. register, "--", "x.exe"]).ToolApproval).IsNull();
+
+            foreach (var word in new[] { "never", "Approve", string.Empty })
             {
-                string[] register = ["register", "--name", "demo", "--harness", harness, .. where];
+                var parsed = CommandLine.Parse([.. register, "--tool-approval=" + word, "--", "x.exe"]);
 
-                await Assert.That(Bench.Parse([.. register, "--tool-approval", "approve", "--", "x.exe"]).ToolApproval).IsEqualTo("approve");
-                await Assert.That(Bench.Parse([.. register, "--tool-approval", "unset", "--", "x.exe"]).ToolApproval).IsEqualTo("unset");
-                await Assert.That(Bench.Parse([.. register, "--", "x.exe"]).ToolApproval).IsNull();
-
-                foreach (var word in new[] { "never", "Approve", string.Empty })
-                {
-                    var parsed = CommandLine.Parse([.. register, "--tool-approval=" + word, "--", "x.exe"]);
-
-                    await Assert.That(parsed.Outcome).IsEqualTo(Outcome.Usage);
-                    await Assert.That(parsed.Error!).Contains($"--tool-approval '{word}' is not a word for {(harness is "codex" ? "Codex, which takes approve, unset, auto, prompt or writes." : "Claude Code, which takes approve or unset.")}");
-                }
+                await Assert.That(parsed.Outcome).IsEqualTo(Outcome.Usage);
+                await Assert.That(parsed.Error!).Contains($"--tool-approval '{word}' is not a word for {(harness is "codex" ? "Codex, which takes approve, unset, auto, prompt or writes." : "Claude Code, which takes approve or unset.")}");
             }
         }
     }
 
     private static string[] Register(Bench bench, params string[] options) =>
-        ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, .. options, "--", bench.Server];
+        ["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, .. options, "--", bench.Server];
 
     private static string[] Status(Bench bench) =>
         ["status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server];

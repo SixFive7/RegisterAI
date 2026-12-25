@@ -69,7 +69,7 @@ internal sealed class ClaudeNameTests
             $"RegisterAI took no rule out of '{settings}': {why}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI.");
         await Assert.That(unset.Error).IsNull();
 
-        var removed = (await bench.RunAsync(["unregister", "--name", name, "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root])).Results[0];
+        var removed = (await bench.RunAsync(["unregister", "--name", name, "--harness", "claude-code", "--owned-root", bench.Root])).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Removed);
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(text);
@@ -122,12 +122,12 @@ internal sealed class ClaudeNameTests
         await File.WriteAllTextAsync(bench.ClaudeUserFile, $"{{\"mcpServers\": {{{users}}}{projects}}}");
         await File.WriteAllTextAsync(settings, "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo_x__*\"\n    ]\n  }\n}\n");
 
-        var removed = (await bench.RunAsync(["unregister", "--name", "demo_x", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root])).Results[0];
+        var removed = (await bench.RunAsync(["unregister", "--name", "demo_x", "--harness", "claude-code", "--owned-root", bench.Root])).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Removed);
         await Assert.That((await File.ReadAllTextAsync(settings)).Contains("mcp__demo_x__*", StringComparison.Ordinal)).IsEqualTo(where is not "none");
     }
 
     private static string[] Register(Bench bench, string name, params string[] options) =>
-        ["register", "--name", name, "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, .. options, "--", bench.Server];
+        ["register", "--name", name, "--harness", "claude-code", "--owned-root", bench.Root, .. options, "--", bench.Server];
 }

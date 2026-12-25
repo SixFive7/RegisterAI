@@ -1,7 +1,7 @@
 {
   "tool": "registerai",
   "version": "<version>",
-  "schema": 2,
+  "schema": 1,
   "verb": "status",
   "dryRun": false,
   "exitCode": 0,
@@ -17,7 +17,6 @@
   "results": [
     {
       "harness": "claude-code",
-      "scope": "user",
       "harnessPath": "<scratch>\\harnesses\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "state": "ours",
@@ -37,7 +36,6 @@
     },
     {
       "harness": "codex",
-      "scope": "user",
       "harnessPath": "<scratch>\\harnesses\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "state": "ours",
@@ -61,7 +59,6 @@
     },
     {
       "harness": "deepseek-harness",
-      "scope": "user",
       "harnessPath": "<scratch>\\harnesses\\dsh.cmd",
       "config": "<scratch>\\profile\\.dsh\\cordis.patch.yml",
       "state": "absent",

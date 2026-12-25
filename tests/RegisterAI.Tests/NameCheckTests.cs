@@ -20,7 +20,7 @@ internal sealed class NameCheckTests
     [Arguments("\ndemo", false)]
     public async Task AServerNameIsCheckedToItsLastCharacter(string name, bool taken)
     {
-        var parsed = CommandLine.Parse(["register", "--name", name, "--harness", "codex", "--scope", "user", "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var parsed = CommandLine.Parse(["register", "--name", name, "--harness", "codex", "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         await Assert.That(parsed.Outcome is not Outcome.Usage).IsEqualTo(taken);
 
@@ -40,7 +40,7 @@ internal sealed class NameCheckTests
     [Arguments("DEMO_TOKEN\r\n=value", false)]
     public async Task AVariableNameIsCheckedToItsLastCharacter(string pair, bool taken)
     {
-        var parsed = CommandLine.Parse(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--env", pair, "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var parsed = CommandLine.Parse(["register", "--name", "demo", "--harness", "codex", "--env", pair, "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         await Assert.That(parsed.Outcome is not Outcome.Usage).IsEqualTo(taken);
 

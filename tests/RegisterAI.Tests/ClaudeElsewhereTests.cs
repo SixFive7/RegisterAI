@@ -38,7 +38,7 @@ internal sealed class ClaudeElsewhereTests
         _ = Project(bench, "broken", "settings.json", "{\"permissions\":{\"deny\":\"mcp__demo\"}}");
         List(bench, "asks", "denies", "one-tool", "broken", "gone");
 
-        var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+        var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(register.After.Held.ToolApproval).IsEqualTo("approve");
         await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
@@ -259,7 +259,7 @@ internal sealed class ClaudeElsewhereTests
         using var bench = Bench.Create("elsewhere-write");
         _ = Managed(bench, "managed-settings.json", Rules("ask", "mcp__demo"));
 
-        var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
+        var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(register.Action).IsEqualTo(Change.Added);
         await Assert.That(register.After.Held.ToolApproval).IsEqualTo("ask");

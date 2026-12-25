@@ -68,7 +68,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That((await Look.ReadAsync(look)).Single().JobLimits).IsNotEqualTo(JobLimits);
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         var harnesses = (await Look.ReadAsync(look)).Skip(1).ToList();
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
@@ -112,7 +112,7 @@ internal sealed class HarnessStartTests
             sandbox[AppServerModel.ModeVariable] = "stuck";
         }
 
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", "--timeout", "3600", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--tool-timeout", "700", "--timeout", "3600", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
         using var harness = OtherProcess.Open((await Look.ReadAsync(look))[^1].Pid, fakes.Codex);
 
@@ -148,7 +148,7 @@ internal sealed class HarnessStartTests
         sandbox[StandIn.Variable] = call + "|" + left;
 
         using var beside = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--tool-timeout", "700", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         beside.DisposeLocalCopyOfClientHandle();
 
@@ -185,7 +185,7 @@ internal sealed class HarnessStartTests
 
         sandbox[StandIn.Variable] = "add|" + left + "|holding";
 
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
         using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
         var run = await tool.EndAsync(Tool.Budget);
 
@@ -242,7 +242,7 @@ internal sealed class HarnessStartTests
 
         sandbox[FirstLook.Variable] = look;
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]);
         var add = (await Look.ReadAsync(look)).Single(harness => harness.Arguments is ["mcp", "add", ..]);
 
         using (var document = Tool.Document(run))
@@ -289,7 +289,7 @@ internal sealed class HarnessStartTests
 
             foreach (var verb in verbs)
             {
-                var run = await Tool.RunAsync(sandbox, [verb[0], "--name", "demo", "--harness", harness, "--scope", "user", "--harness-exe", harness + "=" + given, .. verb[1..]]);
+                var run = await Tool.RunAsync(sandbox, [verb[0], "--name", "demo", "--harness", harness, "--harness-exe", harness + "=" + given, .. verb[1..]]);
 
                 using var document = Tool.Document(run);
 
@@ -376,7 +376,7 @@ internal sealed class HarnessStartTests
 
         sandbox[HarnessModel.ScriptVariable] = await ScriptAsync(scratch, new JsonObject { ["args"] = new JsonArray("mcp", "add"), ["exitCode"] = 5, ["stdout"] = output, ["stderr"] = error });
 
-        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         using var document = Tool.Document(run);
         var result = document.RootElement.GetProperty("results")[0];
@@ -404,7 +404,7 @@ internal sealed class HarnessStartTests
         var script = scratch.In("script.json");
         var many = string.Concat(Enumerable.Repeat("D\u00EBmo ", 30000));
         var file = scratch.In("demo-mcp.exe");
-        string[] codex = ["--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments];
+        string[] codex = ["--name", "demo", "--harness", "codex", .. fakes.Arguments];
         string[] server = ["--", file];
 
         // The runs' results, after a script that answers one command in Latin-1.
@@ -595,7 +595,7 @@ internal sealed class HarnessStartTests
         var script = scratch.In("script.json");
         var file = scratch.In("demo-mcp.exe");
         var warning = "WARN codex_core::config: unknown feature key in config: caf\u00E9\n";
-        string[] codex = ["--name", "demo", "--harness", "codex", "--scope", "user", .. fakes.Arguments];
+        string[] codex = ["--name", "demo", "--harness", "codex", .. fakes.Arguments];
 
         // The run's one result, after a script that answers one command with this output
         // and this error.

@@ -74,7 +74,7 @@ internal sealed class RealHarnessTests
         await File.WriteAllTextAsync(server, "a server");
 
         string[] register(params string[] options) =>
-            ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options, "--", server];
+            ["register", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options, "--", server];
 
         async Task<(string Action, string Codex, string Ran)> run(params string[] arguments)
         {
@@ -184,7 +184,7 @@ internal sealed class RealHarnessTests
         await File.WriteAllTextAsync(server, "a server");
 
         string[] codex(params string[] options) =>
-            ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options, "--", server];
+            ["register", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options, "--", server];
 
         // The action, the settings, the one word and what ran.
         async Task<string> run(params string[] arguments)
@@ -210,14 +210,14 @@ internal sealed class RealHarnessTests
         await Assert.That(await run(codex("--replace", "--tool-approval", "unset"))).IsEqualTo("replaced | prompt - - | prompt | list get app-server list get");
         await Assert.That(await run(codex("--tool-approval", "approve"))).IsEqualTo("updated | approve - - | approve | list get app-server get");
         await Assert.That(await run(codex("--tool-approval", "writes"))).IsEqualTo("updated | writes - - | writes | list get app-server get");
-        await Assert.That(await run(["unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", root, "--harness-exe", "codex=" + real.Codex])).IsEqualTo("removed | null | null | list remove list");
+        await Assert.That(await run(["unregister", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex])).IsEqualTo("removed | null | null | list remove list");
         await Assert.That(await run(codex("--tool-approval", "unset"))).IsEqualTo("added | - - - | none | list add list get");
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
 
         RealHarnesses.SeedClaude(sandbox);
 
         var name = RealHarnesses.ServerName(scratch);
-        var claude = await Tool.RunAsync(sandbox, ["register", "--name", name, "--harness", "claude-code", "--scope", "user", "--owned-root", root, "--harness-exe", "claude-code=" + real.Claude, "--tool-approval", "approve", "--", server]);
+        var claude = await Tool.RunAsync(sandbox, ["register", "--name", name, "--harness", "claude-code", "--owned-root", root, "--harness-exe", "claude-code=" + real.Claude, "--tool-approval", "approve", "--", server]);
 
         using (var document = Tool.Document(claude))
         {
@@ -250,7 +250,7 @@ internal sealed class RealHarnessTests
         await Assert.That(rewritten).Contains("extraKnownMarketplaces");
         await Assert.That(rewritten).Contains("\"mcp__" + name + "__*\"");
 
-        var status = await Tool.RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--scope", "user", "--owned-root", root, "--harness-exe", "claude-code=" + real.Claude, "--", server]);
+        var status = await Tool.RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--owned-root", root, "--harness-exe", "claude-code=" + real.Claude, "--", server]);
 
         using (var document = Tool.Document(status))
         {
@@ -318,13 +318,12 @@ internal sealed class RealHarnessTests
         var sandbox = Tool.Sandbox(scratch);
         var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
         var server = Path.Combine(root, "demo-mcp.exe");
-        string[] where = ["--scope", "user"];
 
         RealHarnesses.SeedClaude(sandbox);
         await File.WriteAllTextAsync(server, "a server");
 
         var name = RealHarnesses.ServerName(scratch);
-        string[] register = ["register", "--name", name, "--harness", "claude-code", "--harness", "codex", .. where, "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
+        string[] register = ["register", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
 
         var added = await RunAsync(sandbox, register);
 
@@ -332,7 +331,7 @@ internal sealed class RealHarnessTests
         await Assert.That(Words(added, "after", "state")).IsEqualTo("ours ours");
         await Assert.That(added.Output).DoesNotContain("secret-value");
 
-        var status = await RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--harness", "codex", .. where, "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
+        var status = await RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
 
         await Assert.That(Words(status, "state")).IsEqualTo("ours ours");
 
@@ -347,7 +346,7 @@ internal sealed class RealHarnessTests
         await Assert.That(other.Output.Split("variables with another value: DEMO_HOME.").Length).IsEqualTo(3);
         await Assert.That(other.Output).DoesNotContain("another-secret").And.DoesNotContain("secret-value");
 
-        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", .. where, "--owned-root", root, .. real.Arguments]);
+        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments]);
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         await Assert.That(Words(removed, "after", "state")).IsEqualTo("absent absent");
@@ -450,7 +449,7 @@ internal sealed class RealHarnessTests
         RealHarnesses.SeedClaude(sandbox);
         await File.WriteAllTextAsync(server, "a server");
 
-        var added = await RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--owned-root", root, .. real.Arguments, "--", server]);
+        var added = await RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments, "--", server]);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(server + " " + server);
@@ -474,7 +473,7 @@ internal sealed class RealHarnessTests
         RealHarnesses.SeedClaude(sandbox);
         await File.WriteAllTextAsync(preferred, "{\"hasCompletedOnboarding\":true,\"autoUpdates\":false}");
 
-        var added = await RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", "--scope", "user", .. real.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var added = await RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", .. real.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         using var document = Tool.Document(added);
 

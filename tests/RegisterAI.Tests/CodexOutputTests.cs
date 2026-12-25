@@ -29,7 +29,7 @@ internal sealed class CodexOutputTests
     public async Task APanicThatQuotesTheConfigurationIsQuotedWithoutAVariablesValue(bool replace, int longer)
     {
         using var bench = Bench.Create("codexpanic");
-        string[] register = ["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)];
+        string[] register = ["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)];
 
         if (replace)
         {
@@ -88,7 +88,7 @@ internal sealed class CodexOutputTests
             ? new RunOutcome(1, "TOML parse error at line 4, column 1\n  |\n4 | DEMO_TOKEN = 'Wq7\"Zx\\Yk'\n  | ^", false, null) { Printed = string.Empty }
             : null;
 
-        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--tool-timeout", "700", "--", bench.Server])).Results[0];
+        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--tool-timeout", "700", "--", bench.Server])).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, result.Before.Held.Settings?.Error, result.After.Held.Settings?.Error, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
