@@ -557,7 +557,7 @@ internal static partial class Engine
         /// Makes Claude Code approve the tools of the caller's own server as asked: the rule
         /// <c>mcp__&lt;name&gt;__*</c> in the user's settings.json, added where the files say
         /// nothing about the server, over a word of its own with <c>--tool-approval approve</c>,
-        /// and taken out with <c>unset</c>. The file is edited as text and read back before it
+        /// and taken out with <c>unset</c>. The file is edited and read back before it
         /// counts. A running session picks the rule up on its next turn, so a kept entry whose
         /// rule was written is updated and needs no restart.
         /// </summary>
