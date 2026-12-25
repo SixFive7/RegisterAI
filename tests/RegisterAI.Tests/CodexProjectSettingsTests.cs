@@ -294,12 +294,15 @@ internal sealed class CodexProjectSettingsTests
         await Assert.That(enough.Action).IsEqualTo(Change.Replaced);
 
         // The conversation that wrote the settings back into the copy took the rest of the
-        // budget: the copy is put back all the same, and the read after it is not started.
+        // budget: the copy is put back, the read after it is not started, and what was not
+        // read back is taken out again, with time of its own.
         var (spent, put, back) = await run("add", 30 - 2.99, inSecondTalk: 2.99);
 
         await Assert.That(put).IsEqualTo("list get app-server remove add list get app-server");
         await Assert.That(spent.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(back).IsEqualTo("700");
+        await Assert.That(back).IsNull();
+        await Assert.That(spent.Advice.Single(item => item.Code is NotSet).Text).Contains(
+            "tool_timeout_sec asked 700, reads not set: Codex took the write into a copy of the project's config.toml, and once that was put back it could not be read back: 'codex mcp get demo' could not be started: the run's --timeout of 30 s was spent before it started, so RegisterAI put the project's file back as it was.");
 
         var (refused, read, still) = await run("list", 30 - 8.99);
 

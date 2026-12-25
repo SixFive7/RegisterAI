@@ -131,6 +131,17 @@ internal static partial class Engine
                     return new(FailedInPlace(before, after, manual, talked, $"{stopped} {reads}, so RegisterAI did not remove it and add it again. Run it again."));
                 }
             }
+            else if (unlike is not null && talked.Put)
+            {
+                // What was put into the project's file and does not read back as asked is
+                // taken out again.
+                var took = $"Codex's app-server took the entry's command, arguments and variables in place, but once that was put into '{_config}' {unlike}";
+                var back = await CodexProjectHome.PutOldBackAsync(_config, talked.New!, talked.Old!).ConfigureAwait(false);
+
+                return new(back.Written
+                    ? FailedInPlace(before, before, manual, talked, $"{took}, so RegisterAI put the file back as it was. Nothing was changed. Run it again.")
+                    : FailedInPlace(before, after, manual, talked, $"{took}, and RegisterAI could not put the file back as it was: {back.Problem}."));
+            }
             else if (unlike is not null)
             {
                 return new(FailedInPlace(before, after, manual, talked, $"Codex's app-server took the entry's command, arguments and variables in place, but {unlike}."));

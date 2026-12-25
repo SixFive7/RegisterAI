@@ -373,6 +373,27 @@ internal static partial class Engine
                 ? await TalkInProjectAsync(edits, whateverIsLeft).ConfigureAwait(false)
                 : await TalkAsync(edits, whateverIsLeft).ConfigureAwait(false);
             var read = await GetSettingsAsync().ConfigureAwait(false);
+            string? stuck = null;
+
+            // What was put into the project's file and does not read back as asked is taken
+            // out again: a write Codex took that reads otherwise, or one that was not read.
+            if (talked.Put && talked.Talk.Answers.Any(answer => answer.Written && (read.Error is not null || !answer.Edit.Setting.Same(read[answer.Edit.Setting], target[answer.Edit.Setting.Key].Value))))
+            {
+                var back = await CodexProjectHome.PutOldBackAsync(_config, talked.New!, talked.Old!).ConfigureAwait(false);
+                var how = read.Error is { } unread ? "it could not be read back: " + unread.TrimEnd('.') : "'codex mcp get' did not show it back as asked";
+
+                if (back.Written)
+                {
+                    talked = talked with { After = $"once that was put back {how}, so RegisterAI put the project's file back as it was" };
+                    read = current;
+                }
+                else
+                {
+                    talked = talked with { After = $"once that was put back {how}, and the old file could not be put back: {back.Problem}" };
+                    stuck = $"RegisterAI put the app-server's writes into '{_config}', where they did not read back as asked, and could not put the file back as it was: {back.Problem}.";
+                }
+            }
+
             var missing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Error is not null || !setting.Same(read[setting], wish.Value)))
                 .Select(setting => new Missing(setting, target[setting.Key], Reads(read, setting), Why(setting, talked, read)))
@@ -386,10 +407,12 @@ internal static partial class Engine
                 notes.Add(left);
             }
 
-            return Settled(result, Holding(result.After, read), updated, missing, notes) with
+            var settled = Settled(result, Holding(result.After, read), updated, missing, notes) with
             {
                 Said = Redact(string.Join('\n', _said)),
             };
+
+            return stuck is null ? settled : settled with { Action = Change.Failed, Error = Redact(stuck) };
         }
 
         /// <summary>
@@ -893,7 +916,13 @@ internal static partial class Engine
             var needed = Needed(1);
             RunOutcome outcome;
 
-            if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
+            var start = CodexProjectHome.AppServerStart(request.Scope, request.Project, home, machine);
+
+            if (start is null)
+            {
+                outcome = RunOutcome.NotStarted("RegisterAI starts it at project scope only in a scratch home");
+            }
+            else if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
             {
                 outcome = RunOutcome.NotStarted(whateverIsLeft ? Spent() : TooLate(entry is null ? "writing the settings" : "writing the entry again", needed, remaining));
             }
@@ -904,8 +933,8 @@ internal static partial class Engine
                     outcome = await machine.Converser.ConverseAsync(
                         _clientPath!,
                         CodexAppServer.Arguments,
-                        home ?? ClientRules.WorkingDirectory(client, request.Scope, request.Project, machine),
-                        home is null ? ClientRules.Environment(client, request.Scope, request.Project) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [ClientRules.CodexHome] = home },
+                        start.Value.Directory,
+                        start.Value.Environment,
                         remaining,
                         talk.TalkAsync).ConfigureAwait(false);
                 }
@@ -929,11 +958,13 @@ internal static partial class Engine
         /// <summary>
         /// Writes settings into a Codex project's config.toml. Codex's app-server writes only
         /// the configuration of the home it runs in and leaves files of its own there, so it
-        /// runs in a scratch home in the temporary folder, holding a copy of the project's
-        /// file; what it wrote there is put back over the project's file in one step, only
-        /// while that file is still what was copied, and the scratch home is removed after
-        /// the conversation. A project file that changed meanwhile is copied and written
-        /// again once, and one that changed again is left to whoever changed it.
+        /// runs in a scratch home in the temporary folder, holding the lines of the entry's
+        /// own tables from the project's file and nothing else; what it wrote there is put
+        /// back in their place in one step, only while that file is still what was read, and
+        /// the scratch home is removed after the conversation. A project file that changed
+        /// meanwhile is read and written again once, and one that changed again is left to
+        /// whoever changed it. An entry whose tables cannot be told apart from the rest of
+        /// the file gets no app-server.
         /// </summary>
         /// <remarks>
         /// The app-server is started in the scratch home, where every other Codex call runs
@@ -964,7 +995,14 @@ internal static partial class Engine
                     failure = $"'{_config}' could not be read to copy it: {problem.Message}";
                 }
 
-                var home = copied is null ? null : CodexProjectHome.Make(machine.Temp, copied, out failure);
+                TableRange? range = null;
+
+                if (copied is not null && (range = CodexProjectTable.Find(copied, request.Name, out var refusal)) is null)
+                {
+                    return talked with { Before = $"RegisterAI started no app-server, because the entry's tables in '{_config}' cannot be told apart from the rest of the file: {refusal}" };
+                }
+
+                var home = range is { } tables ? CodexProjectHome.Make(machine.Temp, copied![tables.Start..tables.End], out failure) : null;
 
                 if (home is null)
                 {
@@ -979,7 +1017,7 @@ internal static partial class Engine
 
                     if (talked.Talk.WroteAnything)
                     {
-                        putBack = await CodexProjectHome.PutBackAsync(_config, copied!, home, Left).ConfigureAwait(false);
+                        putBack = await CodexProjectHome.PutBackAsync(_config, copied!, range!.Value, request.Name, home, Left).ConfigureAwait(false);
                     }
                 }
                 finally
@@ -994,7 +1032,7 @@ internal static partial class Engine
                     }
                 }
 
-                talked = talked with { After = putBack.Problem, Put = putBack.Written };
+                talked = talked with { After = putBack.Problem, Put = putBack.Written, Old = putBack.Written ? copied : null, New = putBack.Spliced };
 
                 if (!putBack.Moved)
                 {
@@ -1410,8 +1448,10 @@ internal static partial class Engine
         /// <param name="Before">At project scope, why no conversation could be held in a scratch home; else null.</param>
         /// <param name="After">At project scope, why what the app-server wrote into the copy did not reach the project's file; else null.</param>
         /// <param name="Left">The advice about a scratch home that could not be removed, or null.</param>
-        /// <param name="Put">At project scope, whether what the app-server wrote into the copy was put back over the project's file.</param>
-        private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome, string? Before = null, string? After = null, AdviceItem? Left = null, bool Put = false);
+        /// <param name="Put">At project scope, whether what the app-server wrote into the copy was put back into the project's file.</param>
+        /// <param name="Old">At project scope, what the project's file held before that, when it was put back; else null.</param>
+        /// <param name="New">What the project's file was made then; else null.</param>
+        private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome, string? Before = null, string? After = null, AdviceItem? Left = null, bool Put = false, byte[]? Old = null, byte[]? New = null);
 
         private static bool RemoveIfEmpty(string folder)
         {
