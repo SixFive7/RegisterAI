@@ -34,7 +34,7 @@ internal enum Change
     /// <summary>The entry was written where there was none.</summary>
     Added,
 
-    /// <summary>The entry was removed and written again.</summary>
+    /// <summary>The entry was written again: in place, or removed and added.</summary>
     Replaced,
 
     /// <summary>The entry was kept, and its approval or a time limit was written and reads back.</summary>
