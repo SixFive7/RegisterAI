@@ -37,7 +37,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     public Action<string>? DuringTalk { get; set; }
 
     /// <summary>The verb of each call: add, remove, list, get or app-server.</summary>
-    public List<string> Verbs => [.. Calls.Select(call => HarnessModel.Overrides(call.Arguments).Command switch
+    public List<string> Verbs => [.. Calls.Select(call => CodexModel.Overrides(call.Arguments).Command switch
     {
         ["app-server", ..] => "app-server",
         [_, var verb, ..] => verb,
@@ -93,9 +93,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         }
 
         var server = AppServerModel.Start(
-            executable,
             arguments,
-            workingDirectory,
             name => environment.TryGetValue(name, out var forced) ? forced : variables.GetValueOrDefault(name),
             out var refused);
 
@@ -331,7 +329,7 @@ internal sealed class Bench : IDisposable
     /// <param name="command">The command.</param>
     public void WriteCodexEntry(string home, string command)
     {
-        var outcome = HarnessModel.Run("codex.exe", ["mcp", "add", "demo", "--", command], Profile, name => name is "CODEX_HOME" ? home : Variables.GetValueOrDefault(name));
+        var outcome = CodexModel.Run(["mcp", "add", "demo", "--", command], Profile, name => name is "CODEX_HOME" ? home : Variables.GetValueOrDefault(name));
 
         if (outcome.ExitCode is not 0)
         {
@@ -349,7 +347,7 @@ internal sealed class Bench : IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var servers = HarnessModel.LoadServers(home);
+        var servers = CodexModel.LoadServers(home);
         var server = servers["demo"]!.AsObject();
 
         foreach (var (key, value) in settings)
@@ -364,13 +362,13 @@ internal sealed class Bench : IDisposable
             }
         }
 
-        HarnessModel.SaveServers(home, servers);
+        CodexModel.SaveServers(home, servers);
     }
 
     /// <summary>The keys the Codex model's entry holds, beside its command, arguments and environment.</summary>
     /// <returns>The keys and their values as JSON.</returns>
     public Dictionary<string, string> CodexKeys() =>
-        HarnessModel.LoadServers(CodexHome)["demo"] is JsonObject server
+        CodexModel.LoadServers(CodexHome)["demo"] is JsonObject server
             ? server.Where(pair => pair.Key is not ("command" or "args" or "env")).ToDictionary(pair => pair.Key, pair => pair.Value?.ToJsonString() ?? "null", StringComparer.Ordinal)
             : [];
 

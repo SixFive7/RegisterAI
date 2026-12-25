@@ -13,7 +13,7 @@ namespace RegisterAI.FakeHarness;
 /// A model of <c>codex app-server</c> as far as RegisterAI talks to it: one JSON message
 /// per line without a <c>jsonrpc</c> member, <c>initialize</c> first, then
 /// <c>config/value/write</c> and <c>config/batchWrite</c> on the
-/// servers the Codex model of <see cref="HarnessModel"/> keeps. It answers the way
+/// servers <see cref="CodexModel"/> keeps. It answers the way
 /// codex-cli 0.178.0-alpha.5 does, measured 2026-12-15: a request before
 /// <c>initialize</c> is refused with <c>Not initialized</c>, a write into a server that
 /// does not exist or of a value the key does not take is refused with code -32600 and
@@ -140,17 +140,13 @@ internal sealed class AppServerModel
     /// Starts it for one invocation, or returns what the invocation printed and exited
     /// with when it does not start.
     /// </summary>
-    /// <param name="executable">The executable's file name.</param>
     /// <param name="arguments">The argument vector.</param>
-    /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="variable">Reads the environment it runs with.</param>
     /// <param name="refused">What it printed and exited with, when it did not start.</param>
     /// <returns>The app-server, or null.</returns>
-    public static AppServerModel? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable, out ModelOutcome? refused)
+    public static AppServerModel? Start(IReadOnlyList<string> arguments, Func<string, string?> variable, out ModelOutcome? refused)
     {
         ArgumentNullException.ThrowIfNull(variable);
-
-        HarnessModel.Log(executable, arguments, workingDirectory, variable);
 
         var mode = variable(ModeVariable) ?? string.Empty;
 
@@ -165,9 +161,9 @@ internal sealed class AppServerModel
             return null;
         }
 
-        if (HarnessModel.OpenHome(variable) is not { } home)
+        if (CodexModel.OpenHome(variable) is not { } home)
         {
-            refused = HarnessModel.HomeRefused(variable);
+            refused = CodexModel.HomeRefused(variable);
             return null;
         }
 
@@ -185,7 +181,7 @@ internal sealed class AppServerModel
             }
         }
 
-        var pluginSync = !HarnessModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
+        var pluginSync = !CodexModel.Overrides(arguments).Overrides.Contains(("features.plugins", "false"));
 
         if (pluginSync)
         {
@@ -202,7 +198,7 @@ internal sealed class AppServerModel
     /// <returns>Whether it does.</returns>
     public static bool IsAppServer(string executable, IReadOnlyList<string> arguments) =>
         Path.GetFileNameWithoutExtension(executable).Equals("codex", StringComparison.OrdinalIgnoreCase)
-        && HarnessModel.Overrides(arguments).Command is ["app-server", ..];
+        && CodexModel.Overrides(arguments).Command is ["app-server", ..];
 
     /// <summary>The lines it writes in answer to one line of input.</summary>
     /// <param name="line">The line, without its line feed.</param>
@@ -317,7 +313,7 @@ internal sealed class AppServerModel
     /// </summary>
     private string VariableQuoted()
     {
-        var (key, value) = HarnessModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last();
+        var (key, value) = CodexModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last();
         var quote = value!.GetValue<string>().Contains('\\', StringComparison.Ordinal) ? '\'' : '"';
 
         return $"TOML parse error at line 4, column 1\n  |\n4 | {key} = {quote}{value}{quote}\n  | ^\n";
@@ -328,7 +324,7 @@ internal sealed class AppServerModel
 
     private string Write(JsonNode id, JsonObject parameters)
     {
-        var servers = HarnessModel.LoadServers(Home);
+        var servers = CodexModel.LoadServers(Home);
 
         if (Check(servers, parameters) is { } refused)
         {
@@ -337,15 +333,15 @@ internal sealed class AppServerModel
 
         var key = Apply(servers, parameters);
 
-        HarnessModel.SaveServers(Home, servers);
+        CodexModel.SaveServers(Home, servers);
 
-        return Result(id, Written(servers, HarnessModel.Managed(_variable).ContainsKey(key)));
+        return Result(id, Written(servers, CodexModel.Managed(_variable).ContainsKey(key)));
     }
 
     /// <summary>Writes every edit of a batch, or none of them when one is refused; null when it crashed before it answered.</summary>
     private string? Batch(JsonNode id, JsonObject parameters)
     {
-        var servers = HarnessModel.LoadServers(Home);
+        var servers = CodexModel.LoadServers(Home);
         var edits = (parameters["edits"] as JsonArray ?? []).Select(edit => edit as JsonObject ?? []).ToList();
 
         // The values it was sent first, so that a cut does not take them away, escaped the
@@ -375,10 +371,10 @@ internal sealed class AppServerModel
 
         foreach (var edit in edits)
         {
-            managed |= HarnessModel.Managed(_variable).ContainsKey(Apply(servers, edit));
+            managed |= CodexModel.Managed(_variable).ContainsKey(Apply(servers, edit));
         }
 
-        HarnessModel.SaveServers(Home, servers);
+        CodexModel.SaveServers(Home, servers);
 
         if (_mode is "crash-after-batch")
         {
@@ -408,7 +404,7 @@ internal sealed class AppServerModel
             return $"Invalid configuration: invalid transport\nin `mcp_servers.{name}`\n";
         }
 
-        return value is not null && !HarnessModel.Lacks(_variable).Contains(key) && Invalid(key, value) is { } invalid
+        return value is not null && !CodexModel.Lacks(_variable).Contains(key) && Invalid(key, value) is { } invalid
             ? $"Invalid configuration: {invalid}\nin `mcp_servers.{name}.{key}`\n"
             : null;
     }
@@ -436,7 +432,7 @@ internal sealed class AppServerModel
     {
         ["status"] = managed ? "okOverridden" : "ok",
         ["version"] = Version(servers),
-        ["filePath"] = Path.Combine(Home, HarnessModel.CodexStateFile),
+        ["filePath"] = Path.Combine(Home, CodexModel.StateFile),
         ["overriddenMetadata"] = managed ? new JsonObject { ["message"] = "Managed configuration sets this key." } : null,
     };
 

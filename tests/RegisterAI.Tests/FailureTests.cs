@@ -64,7 +64,7 @@ internal sealed class FailureTests
         }
 
         yield return new("a rewrite, and a setting beside it that is not taken", 6, [.. codex, "--replace", "--tool-timeout", "700"], OwnCodex + Mode("no-value-write"));
-        yield return new("a Codex that does not know the key", 6, codex, bench => bench.Variables[HarnessModel.LacksVariable] = "default_tools_approval_mode");
+        yield return new("a Codex that does not know the key", 6, codex, bench => bench.Variables[CodexModel.LacksVariable] = "default_tools_approval_mode");
 
         foreach (var (how, outcome) in Faults)
         {
@@ -188,7 +188,7 @@ internal sealed class FailureTests
         yield return new("a missing harness with all, status", 0, ["status", "all"], NoCodex) { Said = true };
         yield return new("an own entry with other arguments, which is kept", 0, codex, OldCodex);
         yield return new("an entry a person switched off", 0, codex, OwnCodex + (bench => Bench.SetCodexKeys(bench.CodexHome, ("enabled", false))));
-        yield return new("a setting an organisation's layer overrides", 0, [.. codex, "--tool-approval", "approve"], bench => bench.Variables[HarnessModel.ManagedVariable] = "default_tools_approval_mode=prompt");
+        yield return new("a setting an organisation's layer overrides", 0, [.. codex, "--tool-approval", "approve"], bench => bench.Variables[CodexModel.ManagedVariable] = "default_tools_approval_mode=prompt");
         yield return new("an ask rule of a person that wins", 0, [.. claude, "--tool-approval", "approve"], bench => File.WriteAllText(bench.ClaudeSettingsFile, "{\"permissions\": {\"ask\": [\"mcp__*\"]}}"));
         yield return new("a deny rule of an organisation that wins", 0, claude, bench => bench.MachinePolicy = "{\"permissions\": {\"deny\": [\"mcp__demo__*\"]}}");
         yield return new("a first codex mcp get that fails", 0, codex, Answers("get", Faults[0].Outcome, to: 1));

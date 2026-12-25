@@ -203,7 +203,7 @@ internal sealed class CodexSettingsTests
     {
         using var bench = Bench.Create("manageddefault");
 
-        bench.Variables[HarnessModel.ManagedVariable] = "default_tools_approval_mode=prompt";
+        bench.Variables[CodexModel.ManagedVariable] = "default_tools_approval_mode=prompt";
 
         var codex = (await bench.RunAsync(Register(bench))).Results[0];
 
@@ -419,7 +419,7 @@ internal sealed class CodexSettingsTests
         using var bench = Bench.Create("settings-plugins");
 
         var added = (await bench.RunAsync(Register(bench, "--tool-timeout", "700"))).Results[0];
-        var appServer = bench.Runner.Calls.Single(call => HarnessModel.Overrides(call.Arguments).Command is ["app-server", ..]);
+        var appServer = bench.Runner.Calls.Single(call => CodexModel.Overrides(call.Arguments).Command is ["app-server", ..]);
 
         await Assert.That(added.Action).IsEqualTo(Change.Added);
         await Assert.That(string.Join(' ', appServer.Arguments)).IsEqualTo("-c features.plugins=false app-server");
@@ -488,7 +488,7 @@ internal sealed class CodexSettingsTests
         using var bench = Bench.Create("oldcodex");
         var asked = Register(bench, "--tool-approval", "approve", "--tool-timeout", "700");
 
-        bench.Variables[HarnessModel.LacksVariable] = "default_tools_approval_mode";
+        bench.Variables[CodexModel.LacksVariable] = "default_tools_approval_mode";
 
         var result = await bench.RunAsync(asked);
         var codex = result.Results[0];
@@ -917,7 +917,7 @@ internal sealed class CodexSettingsTests
     {
         using var bench = Bench.Create("managed");
 
-        bench.Variables[HarnessModel.ManagedVariable] = "default_tools_approval_mode=prompt";
+        bench.Variables[CodexModel.ManagedVariable] = "default_tools_approval_mode=prompt";
 
         var run = await bench.RunAsync(Register(bench, "--tool-approval", "approve", "--tool-timeout", "700"));
         var codex = run.Results[0];
@@ -930,7 +930,7 @@ internal sealed class CodexSettingsTests
             .Contains("default_tools_approval_mode asked approve, reads prompt: Codex took the write and reports that a layer above the user configuration overrides it");
 
         // Beside a setting that did fail, the error names that one alone.
-        bench.Variables[HarnessModel.LacksVariable] = "startup_timeout_sec";
+        bench.Variables[CodexModel.LacksVariable] = "startup_timeout_sec";
 
         var both = await bench.RunAsync(Register(bench, "--tool-approval", "approve", "--startup-timeout", "60"));
 

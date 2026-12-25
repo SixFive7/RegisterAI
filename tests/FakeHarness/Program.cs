@@ -116,7 +116,7 @@ static async Task writeAsync(Stream stream, string? bytes, byte[] text)
 // codex app-server: a line in, its answers out, until the input ends or it ends itself.
 async Task<int> converseAsync()
 {
-    var server = AppServerModel.Start(executable, args, Environment.CurrentDirectory, Environment.GetEnvironmentVariable, out var refused);
+    var server = AppServerModel.Start(args, Environment.GetEnvironmentVariable, out var refused);
 
     if (server is null)
     {

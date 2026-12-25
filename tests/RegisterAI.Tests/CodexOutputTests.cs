@@ -61,7 +61,7 @@ internal sealed class CodexOutputTests
     {
         using var bench = Bench.Create("codexread");
 
-        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, var called, ..] && called == verb
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, var called, ..] && called == verb
             ? new RunOutcome(1, "TOML parse error at line 4, column 1\n  |\n4 | DEMO_TOKEN = 'Wq7\"Zx\\Yk'\n  | ^", false, null) { Printed = string.Empty }
             : null;
 
@@ -115,7 +115,7 @@ internal sealed class CodexOutputTests
         using var bench = Bench.Create("codexbroken");
         string[] lines = ["Error: TOML parse error at line 11, column 9", "   |", "10 | [mcp_servers.other.env]", "11 | OTHER_TOKEN = \"Wq7 | Zx9", "   |               ^", "invalid basic string"];
 
-        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, "list", ..]
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "list", ..]
             ? new RunOutcome(1, string.Join(end, lines), false, null) { Printed = string.Empty }
             : null;
 
@@ -149,7 +149,7 @@ internal sealed class CodexOutputTests
     {
         using var bench = Bench.Create("codexwrongkind");
 
-        bench.Runner.Answer = arguments => HarnessModel.Overrides(arguments).Command is [_, "list", ..]
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "list", ..]
             ? new RunOutcome(1, message, false, null) { Printed = string.Empty }
             : null;
 

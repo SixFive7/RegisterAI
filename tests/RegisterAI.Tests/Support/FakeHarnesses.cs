@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using RegisterAI.FakeHarness;
+
 namespace RegisterAI.Tests.Support;
 
-/// <summary>The fake harness's build, installed into a scratch folder as both harnesses.</summary>
+/// <summary>The fake harness's build, installed into a scratch folder under the name of every harness it plays.</summary>
 /// <param name="Claude">The fake as <c>claude.exe</c>.</param>
 /// <param name="Codex">The fake as <c>codex.exe</c>.</param>
 internal sealed record FakeHarnesses(string Claude, string Codex)
@@ -26,9 +28,9 @@ internal sealed record FakeHarnesses(string Claude, string Codex)
     /// <summary>The <c>--harness-exe</c> arguments that point the tool at both fakes.</summary>
     public string[] Arguments => ["--harness-exe", "claude-code=" + Claude, "--harness-exe", "codex=" + Codex];
 
-    /// <summary>Copies the fake's build into a scratch folder under both names.</summary>
+    /// <summary>Copies the fake's build into a scratch folder under every name it plays.</summary>
     /// <param name="scratch">The test's scratch folder.</param>
-    /// <returns>The two executables.</returns>
+    /// <returns>The executables.</returns>
     public static FakeHarnesses Install(Scratch scratch)
     {
         ArgumentNullException.ThrowIfNull(scratch);
@@ -40,12 +42,11 @@ internal sealed record FakeHarnesses(string Claude, string Codex)
             File.Copy(Path.Combine(Build, file), Path.Combine(target, file));
         }
 
-        var claude = Path.Combine(target, "claude.exe");
-        var codex = Path.Combine(target, "codex.exe");
+        foreach (var name in HarnessModel.Models.Keys)
+        {
+            File.Copy(Executable, Path.Combine(target, name));
+        }
 
-        File.Copy(Executable, claude);
-        File.Copy(Executable, codex);
-
-        return new FakeHarnesses(claude, codex);
+        return new FakeHarnesses(Path.Combine(target, "claude.exe"), Path.Combine(target, "codex.exe"));
     }
 }

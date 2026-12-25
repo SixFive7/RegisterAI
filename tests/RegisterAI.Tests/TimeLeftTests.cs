@@ -66,7 +66,7 @@ internal sealed class TimeLeftTests
                 _ => ["register", .. place, "--", bench.Server],
             });
 
-            return (result, string.Join(' ', bench.Runner.Verbs), string.Join(' ', HarnessModel.LoadServers(bench.CodexHome).Select(server => server.Key)));
+            return (result, string.Join(' ', bench.Runner.Verbs), string.Join(' ', CodexModel.LoadServers(bench.CodexHome).Select(server => server.Key)));
         }
 
         var (enough, ran, written) = await run(needed);
@@ -260,7 +260,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
         await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started: the run's --timeout of 30 s was spent before it started");
         await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one reads back; the line in 'manual' adds it.");
-        await Assert.That(HarnessModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
+        await Assert.That(CodexModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 
     /// <summary>A read is started while anything is left, and not when nothing is, as before.</summary>
