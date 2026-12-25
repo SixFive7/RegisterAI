@@ -503,7 +503,7 @@ ran them yourself.
 
 ## Building from source
 
-You need Windows x64, the .NET 10 SDK (10.0.401 or later), the Visual Studio C++ build
+You need Windows x64, the .NET 11 SDK (11.0.101 or later), the Visual Studio C++ build
 tools that NativeAOT links with, PowerShell 7 and Git.
 
 ```powershell
