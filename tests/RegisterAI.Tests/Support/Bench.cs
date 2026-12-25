@@ -7,6 +7,7 @@ using RegisterAI.FakeHarness;
 using RegisterAI.Harnesses;
 using RegisterAI.Harnesses.ClaudeCode;
 using RegisterAI.Harnesses.Codex;
+using RegisterAI.Harnesses.DeepSeek;
 
 namespace RegisterAI.Tests.Support;
 
@@ -229,6 +230,9 @@ internal sealed class Bench : IDisposable
     /// <summary>Codex, as the list holds it.</summary>
     public static CodexHarness Codex { get; } = HarnessList.All.OfType<CodexHarness>().Single();
 
+    /// <summary>DeepSeek Harness, as the list holds it.</summary>
+    public static DeepSeekHarness DeepSeek { get; } = HarnessList.All.OfType<DeepSeekHarness>().Single();
+
     /// <summary>The scratch folder.</summary>
     public Scratch Scratch { get; }
 
@@ -345,6 +349,16 @@ internal sealed class Bench : IDisposable
         {
             throw new InvalidOperationException(outcome.Error);
         }
+    }
+
+    /// <summary>DeepSeek Harness's file in the person's home folder.</summary>
+    public string DeepSeekFile => Path.Combine(Variables["DSH_HOME"]!, "cordis.patch.yml");
+
+    /// <summary>Puts DeepSeek Harness on the PATH, which a bench has only when a test asks for it.</summary>
+    public void InstallDeepSeek()
+    {
+        FakeHarnesses.LayOutDeepSeek(Harnesses);
+        File.WriteAllText(Path.Combine(Harnesses, "node.exe"), "the model answers for it");
     }
 
     /// <summary>The Codex user home.</summary>

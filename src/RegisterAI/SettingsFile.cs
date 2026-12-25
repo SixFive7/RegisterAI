@@ -30,7 +30,7 @@ internal readonly record struct Planned(byte[]? Bytes, string? Problem)
 internal readonly record struct Wrote(bool Written, string? Problem);
 
 /// <summary>
-/// A file another program writes too, read and replaced in one step: the harness's own
+/// A file another program writes too, read and replaced in one step: that program's own
 /// lock honoured, the file read again just before it is replaced and the work started
 /// over when it moved, a temporary file beside it renamed over it, through a link when the
 /// file is one, and the result read back.
@@ -86,8 +86,9 @@ internal static partial class SettingsFile
     /// <param name="plan">What the file's current bytes, or null for none, become.</param>
     /// <param name="budget">The time there is.</param>
     /// <param name="lockWait">How long a held lock is waited for; <see cref="LockWait"/> when null.</param>
+    /// <param name="takeLock">Takes the lock of a harness that has another kind, given its path and how long to wait, and gives what lets go of it, or null when it is still held, and then nothing is written. A folder when null.</param>
     /// <returns>How it ended.</returns>
-    public static async Task<Wrote> WriteAsync(string path, Func<byte[]?, Planned> plan, TimeSpan budget, TimeSpan? lockWait = null)
+    public static async Task<Wrote> WriteAsync(string path, Func<byte[]?, Planned> plan, TimeSpan budget, TimeSpan? lockWait = null, Func<string, TimeSpan, Task<IDisposable?>>? takeLock = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
 
@@ -109,7 +110,15 @@ internal static partial class SettingsFile
 
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
 
-                var held = await TakeLockAsync(path + ".lock", Min(lockWait ?? LockWait, budget - clock.Elapsed)).ConfigureAwait(false);
+                var wait = Min(lockWait ?? LockWait, budget - clock.Elapsed);
+                using var other = takeLock is null ? null : await takeLock(path + ".lock", wait).ConfigureAwait(false);
+
+                if (takeLock is not null && other is null)
+                {
+                    return new Wrote(false, $"'{path}' was not written: another program is writing it, or left its lock '{path}.lock' behind");
+                }
+
+                var held = takeLock is null && await TakeLockAsync(path + ".lock", wait).ConfigureAwait(false);
 
                 try
                 {
@@ -214,7 +223,10 @@ internal static partial class SettingsFile
     /// the one that has it has exited, or it started after the file was made. A process
     /// that may not be asked is taken to be running.
     /// </summary>
-    private static bool Ended(uint number, DateTime made)
+    /// <param name="number">The process id.</param>
+    /// <param name="made">When the file was made; the end of time to ask for the number alone.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool Ended(uint number, DateTime made)
     {
         using var process = OpenProcess(QueryLimitedInformation, false, number);
 
@@ -366,7 +378,7 @@ internal static partial class SettingsFile
         }
     }
 
-    private static bool Same(byte[]? left, byte[]? right) =>
+    internal static bool Same(byte[]? left, byte[]? right) =>
         left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;

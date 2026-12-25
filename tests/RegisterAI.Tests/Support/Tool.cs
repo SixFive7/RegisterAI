@@ -35,6 +35,8 @@ internal static class Tool
             ["HOME"] = profile,
             ["TEMP"] = temp,
             ["TMP"] = temp,
+            ["APPDATA"] = Path.Combine(profile, "AppData", "Roaming"),
+            ["LOCALAPPDATA"] = Path.Combine(profile, "AppData", "Local"),
             ["DISABLE_AUTOUPDATER"] = "1",
         };
 

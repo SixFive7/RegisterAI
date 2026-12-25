@@ -79,7 +79,7 @@ internal static class HelpText
             Row(text, "  " + code + "  ", meaning);
         }
 
-        Paragraph(text, "With several harnesses, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 0, 3, 4, 5 or 6, and 1 only when RegisterAI itself fails.");
+        Paragraph(text, "With several harnesses, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 1 when it finds that the change would fail.");
 
         Section(text, "QUOTING");
         Paragraph(text, "Everything after -- reaches the harness unchanged. Your shell must not change it first.");

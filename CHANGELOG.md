@@ -30,6 +30,18 @@ lines in this file.
 
 ### Added
 
+- ✨ **DeepSeek Harness is supported, as a preview.**
+  Its id is `deepseek-harness`, and `--harness all` includes it. RegisterAI finds the desktop
+  app and the npm package. DeepSeek Harness has no command that adds a server, so RegisterAI
+  writes one line of its own in `cordis.patch.yml`, once DeepSeek Harness has read a copy of
+  the changed file and shows the entry as asked; every other line stays. `--dry-run` has it
+  read that copy too, so it gives exit code 1 for a change that would fail.
+  `--startup-timeout` and `--tool-timeout` work for it. It runs a server's tools without
+  asking and has no setting for that: `toolApproval` is always `approve`, and
+  `--tool-approval unset` changes nothing there and says so in the advice
+  `settings-not-set`, with exit code 0. A name of more than 32 characters is refused, and an
+  entry that is in the file in another form has to be taken out by hand.
+
 - ✨ **`status` and `register` say when Codex has the server switched off.**
   Every entry carries the new key `enabled`: true or false as Codex lists it, and null for
   Claude Code, where there is no entry, and where Codex does not say. For the caller's own

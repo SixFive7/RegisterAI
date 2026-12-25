@@ -7,8 +7,8 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// The published executable against this machine's real Claude Code and Codex, each
-/// copied into scratch and pointed at scratch configuration. What these tests hold is
+/// The published executable against this machine's real harnesses, each pointed at scratch
+/// configuration, and Claude Code and Codex copied into scratch. What these tests hold is
 /// what the fake cannot: that the real harnesses still store what they are handed, still
 /// answer the way the fake answers, and still read and write where this tool looks.
 /// </summary>
@@ -332,7 +332,7 @@ internal sealed class RealHarnessTests
         await Assert.That(Words(added, "after", "state")).IsEqualTo("ours ours");
         await Assert.That(added.Output).DoesNotContain("secret-value");
 
-        var status = await RunAsync(sandbox, ["status", "--name", name, .. where, "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
+        var status = await RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--harness", "codex", .. where, "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
 
         await Assert.That(Words(status, "state")).IsEqualTo("ours ours");
 
@@ -483,6 +483,99 @@ internal sealed class RealHarnessTests
         await Assert.That(await File.ReadAllTextAsync(preferred)).Contains("demo-mcp.exe");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json"))).DoesNotContain("demo-mcp.exe");
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
+    }
+
+    /// <summary>
+    /// Register, status, a repeat, another time limit and unregister through the real DeepSeek
+    /// Harness, in scratch homes: a server a person registered by hand is read as somebody
+    /// else's, its rows and comment stay, and no folder of a call is left behind.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheRealDeepSeekHarnessTakesOneLineBesideAPersonsOwn()
+    {
+        const string Theirs = "# mine\n- insert:\n    - id: by-hand\n      name: '@deepseek-ai/dsh-mcp-client' # why\n      config:\n        serverName: other\n        transport: stdio\n        command: D:\\Other\\other.exe\n        env:\n          TOKEN: secret-value\n";
+        var program = RealHarnesses.Installed(Bench.DeepSeek);
+
+        using var scratch = Scratch.Create("deepseek-real");
+        var sandbox = Tool.Sandbox(scratch);
+        var file = Path.Combine(sandbox["DSH_HOME"]!, "cordis.patch.yml");
+        var root = Directory.CreateDirectory(scratch.In("apps", "Demo caf\u00e9")).FullName;
+        var server = Path.Combine(root, "demo-mcp.exe");
+        string[] awkward = ["--stdio", "a b", "100% \"x\"", "it's: \\\\srv\\", "", "- x", "true", new('l', 200)];
+
+        await File.WriteAllTextAsync(server, "a server");
+        await File.WriteAllTextAsync(file, Theirs);
+
+        async Task<string> run(string verb, string name, params string[] options)
+        {
+            var done = await Tool.RunAsync(sandbox, [verb, "--name", name, "--harness", "deepseek-harness", "--owned-root", root, "--harness-exe", "deepseek-harness=" + program, .. options, .. verb is "register" ? ["--", server, .. awkward] : Array.Empty<string>()]);
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
+            await Assert.That(done.Output).DoesNotContain("secret-value");
+
+            using var document = Tool.Document(done);
+            var result = document.RootElement.GetProperty("results")[0];
+            var entry = result.TryGetProperty("after", out var after) ? after : result;
+            var isAsked = entry.GetProperty("command").GetString() == server && entry.GetProperty("args").EnumerateArray().Select(argument => argument.GetString()).SequenceEqual(awkward);
+
+            return string.Join(' ', result.TryGetProperty("action", out var action) ? action.GetString() : verb, entry.GetProperty("state").GetString(), ResultText.Settings(entry), isAsked ? "as asked" : entry.GetProperty("command").GetString() ?? "-");
+        }
+
+        await Assert.That(await run("status", "demo")).IsEqualTo("status absent null -");
+        await Assert.That(await run("register", "demo", "--env", "TOKEN=secret-value", "--startup-timeout", "60", "--tool-timeout", "600")).IsEqualTo("added ours approve 60 600 as asked");
+        await Assert.That(await run("status", "demo")).IsEqualTo("status ours approve 60 600 as asked");
+        await Assert.That(await run("register", "demo", "--env", "TOKEN=secret-value")).IsEqualTo("none ours approve 60 600 as asked");
+        await Assert.That(await run("register", "demo", "--env", "TOKEN=secret-value", "--startup-timeout", "unset", "--tool-timeout", "700")).IsEqualTo("updated ours approve - 700 as asked");
+        await Assert.That(await run("status", "other")).IsEqualTo(@"status foreign null D:\Other\other.exe");
+        await Assert.That(await File.ReadAllTextAsync(file)).StartsWith(Theirs + "- {\"insert\":");
+        await Assert.That(await run("unregister", "demo")).IsEqualTo("removed absent null -");
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(Theirs);
+        await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(sandbox["DSH_HOME"]!).Select(Path.GetFileName))).IsEqualTo("cordis.patch.yml");
+        await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-*")).IsEmpty();
+    }
+
+    /// <summary>The real DeepSeek Harness prints the rows of a person's files as the fake does, and refuses a file with a line of the same form.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheRealDeepSeekHarnessPrintsWhatTheFakePrints()
+    {
+        var program = RealHarnesses.Installed(Bench.DeepSeek);
+
+        using var scratch = Scratch.Create("deepseek-dialect");
+        var fake = FakeHarnesses.Install(scratch).Programs[Bench.DeepSeek];
+        var file = scratch.In("cordis.patch.yml");
+
+        async Task<string> heard(string harness, string text)
+        {
+            var start = Bench.DeepSeek.Launch(harness, Machine.Real());
+            var environment = Tool.Sandbox(scratch);
+
+            foreach (var (name, value) in start.Variables)
+            {
+                environment[name] = value;
+            }
+
+            await File.WriteAllTextAsync(file, text);
+
+            var run = await Child.RunAsync(start.Executable, [.. start.Leading, "--profile", "web", "--patch", file, "--dump-config"], Tool.Budget, scratch.Folder, environment);
+            var said = run.Output + run.Error.ReplaceLineEndings("\n");
+            var from = said.IndexOf(run.ExitCode is 0 ? "# == " + file : "at line ", StringComparison.Ordinal);
+
+            await Assert.That(from).IsGreaterThan(-1).Because(said);
+
+            return $"{run.ExitCode} {(run.ExitCode is 0 ? said[from..] : said[from..].Split(':')[0])}";
+        }
+
+        const string Row = """
+            - {"insert":[{"id":"mcp-server-demo","name":"@deepseek-ai/dsh-mcp-client","config":{"serverName":"demo","transport":"stdio","command":"C:\\Apps\\Demo\\demo.exe","args":["--stdio","","- x","true","it's","a: b"],"env":{"DEMO_HOME":"1"},"toolCallTimeoutMs":600000}}]}
+
+            """;
+
+        foreach (var text in new[] { Row, "- insert:\n    - id: by-hand\n      config:\n        serverName: demo\n        env: {}\n" + Row, Row + "next: 1\n" })
+        {
+            await Assert.That(await heard(program, text)).IsEqualTo(await heard(fake, text));
+        }
     }
 
     private static Task<ChildResult> RunAsync(IReadOnlyDictionary<string, string?> sandbox, string[] arguments) =>

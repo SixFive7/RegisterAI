@@ -58,6 +58,22 @@
       },
       "advice": [],
       "error": null
+    },
+    {
+      "harness": "deepseek-harness",
+      "scope": "user",
+      "harnessPath": "<scratch>\\harnesses\\dsh.cmd",
+      "config": "<scratch>\\profile\\.dsh\\cordis.patch.yml",
+      "state": "absent",
+      "command": null,
+      "args": [],
+      "env": [],
+      "resolvesTo": null,
+      "enabled": null,
+      "toolApproval": null,
+      "settings": null,
+      "advice": [],
+      "error": null
     }
   ]
 }

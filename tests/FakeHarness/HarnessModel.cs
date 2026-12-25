@@ -45,6 +45,8 @@ internal static class HarnessModel
     {
         ["claude.exe"] = ClaudeCodeModel.Run,
         ["codex.exe"] = CodexModel.Run,
+        ["node.exe"] = (arguments, _, variable) => DeepSeekModel.Run(app: false, arguments, variable),
+        ["DeepSeek Harness.exe"] = (arguments, _, variable) => DeepSeekModel.Run(app: true, arguments, variable),
     };
 
     /// <summary>How long a <c>|</c> in a rule's bytes waits after sending what came before it, so that a reader gets the bytes in more than one read.</summary>

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Microsoft.Win32.SafeHandles;
 using RegisterAI.FakeHarness;
+using RegisterAI.Harnesses.DeepSeek;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -149,6 +151,11 @@ internal sealed class FailureTests
         yield return new("no harness is found, all", 5, ["register", "all"], NoHarness);
         yield return new("a missing harness beside one that lacks its approval", 6, ["register", "all"], NoCodex + (bench => File.WriteAllText(bench.ClaudeSettingsFile, "[]")));
 
+        foreach (var row in DeepSeekRows())
+        {
+            yield return row;
+        }
+
         yield return new("the time is spent before the entry is written", 1, codex, Spend("list", 29));
         yield return new("the time is spent before the entry is removed", 1, withoutCodex, OwnCodex + Spend("list", 29));
         yield return new("the time is spent before the entry is written again", 1, [.. codex, "--replace"], OwnCodex + Spend("get", 29));
@@ -168,20 +175,20 @@ internal sealed class FailureTests
         yield return new("a defect in RegisterAI", 1, claude, bench => bench.Runner.Answer = _ => throw new NotSupportedException("planted"));
 
         // The control: all of it was done, or a person or their organisation chose otherwise.
-        foreach (var harness in new[] { "claude-code", "codex", "all" })
+        foreach (var harness in new[] { "claude-code", "codex", "deepseek-harness", "all" })
         {
-            yield return new($"{harness}, a new entry", 0, ["register", harness]);
-            yield return new($"{harness}, a kept entry", 0, ["register", harness], OwnClaude + OwnCodex);
-            yield return new($"{harness}, a rewrite", 0, ["register", harness, "--replace"], OwnClaude + OwnCodex);
-            yield return new($"{harness}, an entry taken over", 0, ["register", harness, "--take-over"], ForeignCodex + (bench => Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe")));
-            yield return new($"{harness}, approve", 0, ["register", harness, "--tool-approval", "approve"]);
-            yield return new($"{harness}, unset", 0, ["register", harness, "--tool-approval", "unset"], OwnClaude + OwnCodex);
-            yield return new($"{harness}, a dry run", 0, ["register", harness, "--dry-run"]);
-            yield return new($"{harness}, unregister", 0, ["unregister", harness], OwnClaude + OwnCodex);
-            yield return new($"{harness}, unregister of nothing", 0, ["unregister", harness]);
-            yield return new($"{harness}, a dry run of unregister", 0, ["unregister", harness, "--dry-run"], OwnClaude + OwnCodex);
-            yield return new($"{harness}, status", 0, ["status", harness], OwnClaude + OwnCodex);
-            yield return new($"{harness}, status of nothing", 0, ["status", harness]);
+            yield return new($"{harness}, a new entry", 0, ["register", harness], HasDeepSeek);
+            yield return new($"{harness}, a kept entry", 0, ["register", harness], OwnEntries);
+            yield return new($"{harness}, a rewrite", 0, ["register", harness, "--replace"], OwnEntries);
+            yield return new($"{harness}, an entry taken over", 0, ["register", harness, "--take-over"], ForeignCodex + ForeignDeepSeek + (bench => Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe")));
+            yield return new($"{harness}, approve", 0, ["register", harness, "--tool-approval", "approve"], HasDeepSeek);
+            yield return new($"{harness}, unset", 0, ["register", harness, "--tool-approval", "unset"], OwnEntries);
+            yield return new($"{harness}, a dry run", 0, ["register", harness, "--dry-run"], HasDeepSeek);
+            yield return new($"{harness}, unregister", 0, ["unregister", harness], OwnEntries);
+            yield return new($"{harness}, unregister of nothing", 0, ["unregister", harness], HasDeepSeek);
+            yield return new($"{harness}, a dry run of unregister", 0, ["unregister", harness, "--dry-run"], OwnEntries);
+            yield return new($"{harness}, status", 0, ["status", harness], OwnEntries);
+            yield return new($"{harness}, status of nothing", 0, ["status", harness], HasDeepSeek);
         }
 
         yield return new("a missing harness with all", 0, ["register", "all"], NoCodex) { Said = true };
@@ -194,6 +201,85 @@ internal sealed class FailureTests
         yield return new("a first codex mcp get that fails", 0, codex, Answers("get", Faults[0].Outcome, to: 1));
         yield return new("no time is left once Claude Code's entry is removed", 0, withoutClaude, OwnClaude + Spend("remove", 30));
         yield return new("a name that gets no approval, unset", 0, [.. claude, "--name", "demo__x", "--tool-approval", "unset"]);
+    }
+
+    /// <summary>
+    /// The rows of the harness whose file RegisterAI writes: each call that fails, before the
+    /// write and after it, each state of the file, and each entry RegisterAI does not change.
+    /// </summary>
+    private static IEnumerable<Row> DeepSeekRows()
+    {
+        const string Call = "--profile";
+        string[] register = ["register", "deepseek-harness"];
+        string[] unregister = ["unregister", "deepseek-harness"];
+        string[] status = ["status", "deepseek-harness"];
+        string[] limit = [.. register, "--tool-timeout", "5"];
+        string[] rewrite = [.. register, "--replace", "--env", "DEMO=value"];
+
+        foreach (var (how, outcome) in Faults)
+        {
+            yield return new($"dsh, read {how}, register", 4, register, OwnDeepSeek + Answers(Call, outcome));
+            yield return new($"dsh, read {how}, unregister", 4, unregister, OwnDeepSeek + Answers(Call, outcome));
+            yield return new($"dsh, read {how}, status", 4, status, OwnDeepSeek + Answers(Call, outcome));
+            yield return new($"dsh, try of a new entry {how}", 1, register, HasDeepSeek + Answers(Call, outcome, to: 1));
+            yield return new($"dsh, try of a new entry {how}, a dry run", 1, [.. register, "--dry-run"], HasDeepSeek + Answers(Call, outcome));
+            yield return new($"dsh, read after a new entry {how}", 1, register, HasDeepSeek + Answers(Call, outcome, from: 2));
+            yield return new($"dsh, try of a rewrite {how}", 1, rewrite, OwnDeepSeek + Answers(Call, outcome, from: 2, to: 2));
+            yield return new($"dsh, read after a rewrite {how}", 1, rewrite, OwnDeepSeek + Answers(Call, outcome, from: 3));
+            yield return new($"dsh, try of an entry taken over {how}", 1, [.. register, "--take-over"], ForeignDeepSeek + Answers(Call, outcome, from: 2, to: 2));
+            yield return new($"dsh, try without the entry {how}", 1, unregister, OwnDeepSeek + Answers(Call, outcome, from: 2, to: 2));
+            yield return new($"dsh, try without the entry {how}, a dry run", 1, [.. unregister, "--dry-run"], OwnDeepSeek + Answers(Call, outcome, from: 2));
+            yield return new($"dsh, read after the entry is out {how}", 1, unregister, OwnDeepSeek + Answers(Call, outcome, from: 3));
+            yield return new($"dsh, try of a time limit {how}", 6, limit, OwnDeepSeek + Answers(Call, outcome, from: 2));
+            yield return new($"dsh, try of a time limit {how}, a dry run", 6, [.. limit, "--dry-run"], OwnDeepSeek + Answers(Call, outcome, from: 2));
+        }
+
+        foreach (var (how, plant) in Unreadable.Where(each => each.How is not "is a list"))
+        {
+            var file = OwnDeepSeek + At(plant, bench => bench.DeepSeekFile);
+
+            yield return new($"cordis.patch.yml {how}, register", 4, register, file);
+            yield return new($"cordis.patch.yml {how}, unregister", 4, unregister, file);
+            yield return new($"cordis.patch.yml {how}, status", 4, status, file);
+        }
+
+        foreach (var (how, plant) in new (string, Action<Bench>)[]
+        {
+            ("is read-only", bench => File.SetAttributes(bench.DeepSeekFile, FileAttributes.ReadOnly)),
+            ("cannot be replaced", bench => bench.Held.Add(new FileStream(bench.DeepSeekFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))),
+            ("is locked by a program that runs", bench => File.WriteAllText(bench.DeepSeekFile + ".lock", string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}\n"))),
+        })
+        {
+            yield return new($"cordis.patch.yml {how}, a new entry", 1, [.. register, "--timeout", "1"], HasDeepSeek + (bench => File.WriteAllText(bench.DeepSeekFile, "[]\n")) + plant);
+            yield return new($"cordis.patch.yml {how}, a rewrite", 1, [.. rewrite, "--timeout", "1"], OwnDeepSeek + plant);
+            yield return new($"cordis.patch.yml {how}, a time limit", 6, [.. limit, "--timeout", "1"], OwnDeepSeek + plant);
+            yield return new($"cordis.patch.yml {how}, unregister", 1, [.. unregister, "--timeout", "1"], OwnDeepSeek + plant);
+        }
+
+        // A comment is all of it that is not UTF-8, which the harness reads past.
+        yield return new("cordis.patch.yml has a letter that is not UTF-8", 1, register, HasDeepSeek + (bench => File.WriteAllBytes(bench.DeepSeekFile, [.. "# caf"u8, 0xE9, .. "\n[]\n"u8])));
+
+        foreach (var (how, command, exitCode) in new[] { ("another's", @"D:\Other\demo-mcp.exe", 3), ("the caller's", null, 1) })
+        {
+            var byHand = HasDeepSeek + (bench => File.WriteAllText(bench.DeepSeekFile, $"- insert:\n    - id: by-hand\n      config:\n        serverName: demo\n        command: {command ?? bench.Server}\n"));
+
+            yield return new($"dsh, {how} entry in another form, unregister", exitCode, unregister, byHand);
+            yield return new($"dsh, {how} entry in another form, a rewrite", exitCode, [.. register, "--replace"], byHand);
+            yield return new($"dsh, {how} entry in another form, --take-over", command is null ? 0 : 1, [.. register, "--take-over"], byHand);
+            yield return new($"dsh, {how} entry in another form, a time limit", command is null ? 6 : 3, limit, byHand);
+        }
+
+        yield return new("dsh is not found, register", 5, register, OwnDeepSeek + NoHarness);
+        yield return new("dsh is not found, unregister", 5, unregister, OwnDeepSeek + NoHarness);
+        yield return new("dsh is not found, status", 5, status, OwnDeepSeek + NoHarness);
+        yield return new("dsh is not found and has no file, register", 5, register);
+        yield return new("dsh has no Node.js", 5, register, HasDeepSeek + (bench => File.Delete(Path.Combine(bench.Harnesses, "node.exe"))));
+        yield return new("dsh, a name of 33 characters", 1, [.. register, "--name", new string('a', 33)], HasDeepSeek);
+        yield return new("dsh, a name of 33 characters, a dry run", 1, [.. register, "--name", new string('a', 33), "--dry-run"], HasDeepSeek);
+        yield return new("dsh, the time is spent before the entry is written again", 1, rewrite, OwnDeepSeek + Spend(Call, 29));
+        yield return new("dsh, the time is spent before the entry is removed", 1, unregister, OwnDeepSeek + Spend(Call, 29));
+        yield return new("dsh, the time is spent before a time limit", 6, limit, OwnDeepSeek + Spend(Call, 30));
+        yield return new("dsh, the time is spent before the entry is read back", 1, register, HasDeepSeek + Spend(Call, 30));
     }
 
     /// <summary>
@@ -322,13 +408,25 @@ internal sealed class FailureTests
         Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"), ("env", new JsonObject { ["DEMO"] = "value" }));
     };
 
+    private static readonly Action<Bench> HasDeepSeek = bench => bench.InstallDeepSeek();
+
+    private static readonly Action<Bench> OwnDeepSeek = HasDeepSeek + (bench => WriteDeepSeek(bench, bench.Server));
+
+    private static readonly Action<Bench> ForeignDeepSeek = HasDeepSeek + (bench => WriteDeepSeek(bench, @"D:\Other\demo-mcp.exe"));
+
     private static readonly Action<Bench> OldCodex = OwnCodex + (bench => Bench.SetCodexKeys(bench.CodexHome, ("args", new JsonArray("--old"))));
 
     private static readonly Action<Bench> ForeignCodex = bench => bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
 
+    private static readonly Action<Bench> OwnEntries = OwnClaude + OwnCodex + OwnDeepSeek;
+
     private static readonly Action<Bench> NoHarness = bench => bench.Variables["PATH"] = string.Empty;
 
     private static readonly Action<Bench> NoCodex = bench => File.Delete(Path.Combine(bench.Harnesses, "codex.exe"));
+
+    /// <summary>Writes RegisterAI's line for a command into DeepSeek Harness's file.</summary>
+    private static void WriteDeepSeek(Bench bench, string command) =>
+        File.WriteAllBytes(bench.DeepSeekFile, DeepSeekFile.Edit(null, "demo", _ => DeepSeekFile.Row(Bench.Parse("register", "--name", "demo", "--harness", "all", "--", command), null)).Bytes!);
 
     private static Action<Bench> At(Action<Bench, string> plant, Func<Bench, string> file) => bench => plant(bench, file(bench));
 

@@ -11,5 +11,6 @@ internal static class HarnessList
     [
         new ClaudeCode.ClaudeCodeHarness(),
         new Codex.CodexHarness(),
+        new DeepSeek.DeepSeekHarness(),
     ];
 }

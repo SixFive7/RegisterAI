@@ -57,6 +57,19 @@ internal sealed record FakeHarnesses(IReadOnlyDictionary<Harness, string> Progra
             File.Copy(Executable, Path.Combine(target, name));
         }
 
+        LayOutDeepSeek(target);
+
         return new FakeHarnesses(HarnessList.All.ToDictionary(harness => harness, harness => Path.Combine(target, harness.Info.Executable)));
+    }
+
+    /// <summary>Puts what an npm install of DeepSeek Harness has beside its <c>node.exe</c>: the batch file it is found by, and the script that is started.</summary>
+    /// <param name="folder">The folder of <c>node.exe</c>.</param>
+    public static void LayOutDeepSeek(string folder)
+    {
+        var script = Path.Combine(folder, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+        File.WriteAllText(script, "// the model answers for it");
+        File.WriteAllText(Path.Combine(folder, "dsh.cmd"), "@rem read, and never started\r\n@exit /b 99\r\n");
     }
 }

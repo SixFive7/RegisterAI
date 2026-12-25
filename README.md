@@ -437,9 +437,9 @@ An entry of yours that names your command already is kept with the arguments and
 it has, also with exit code 0: `after` shows them, and `--replace` writes yours.
 
 With more than one client, the exit code is the first of 1, 4, 3, 5, 6 and 0 that applies.
-A dry run of `register` or `unregister` returns 0, 3, 4, 5 or 6, and 1 only when RegisterAI
-itself fails. When the document cannot be written, because nobody reads the standard output
-or it takes no more, exit code 0 becomes 1 and standard error says why.
+A dry run of `register` or `unregister` returns 1 when it finds that the change would fail.
+When the document cannot be written, because nobody reads the standard output or it takes no
+more, exit code 0 becomes 1 and standard error says why.
 
 ## What it changes, and what it never touches
 

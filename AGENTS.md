@@ -46,8 +46,8 @@ Keep it small: one product project, one test project, one fake harness.
   (`RealHarnesses.RealFilesHoldingAsync`), and answers with file names only. The published
   executable also reads what an organisation set for a harness on the machine it runs on.
 - Every test that starts a harness or the published executable takes its variables from
-  `Tool.Sandbox`, which points `USERPROFILE`, `HOME` and each harness's own variable
-  (`HarnessInfo.Home`) into scratch folders.
+  `Tool.Sandbox`, which points `USERPROFILE`, `HOME`, the folders for temporary files and
+  application data and each harness's own variable (`HarnessInfo.Home`) into scratch folders.
 - Publish before testing: `pwsh build/Publish.ps1`, then `dotnet test`.
 - Release with `pwsh build/New-Release.ps1 -Version x.y.z` from a clean tree whose HEAD
   is pushed. It tags, publishes, runs the suite with `REGISTERAI_RELEASE_RUN=1`, scans the

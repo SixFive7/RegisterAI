@@ -9,9 +9,8 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// The engine with two harnesses that exist here alone: one that gives only what every
-/// harness has to give, so the default bodies answer for the rest, and one that writes its
-/// file and is started through another program.
+/// The engine with a harness that exists here alone and gives only what every harness has to
+/// give, so the default bodies answer for the rest.
 /// </summary>
 internal sealed class HarnessTests
 {
@@ -101,117 +100,6 @@ internal sealed class HarnessTests
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
-    /// <summary>
-    /// A harness found as a batch file is started as the program and the script it names,
-    /// with the variables of every call and those of this one, which win.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AHarnessFoundAsABatchFileIsStartedAsWhatItNames()
-    {
-        using var bench = Bench.Create("filedlaunch");
-        var filed = Filed(bench);
-        var shim = Path.Combine(bench.Harnesses, "filed.cmd");
-
-        var status = await RunAsync(bench, filed, "status", "--", bench.Server);
-        var call = bench.Runner.Calls.Single();
-
-        await Assert.That(status.Results[0].HarnessPath).IsEqualTo(shim);
-        await Assert.That(call.Executable).IsEqualTo(Path.Combine(bench.Harnesses, "node.exe"));
-        await Assert.That(string.Join(' ', call.Arguments)).IsEqualTo(Path.Combine(bench.Harnesses, "filed.js") + " check");
-        await Assert.That(call.Environment["FILED_MODE"]).IsEqualTo("always");
-        await Assert.That(call.Environment["FILED_CALL"]).IsEqualTo("this one");
-        await Assert.That(string.Join(' ', status.Results[0].Ran.Single().Argv)).IsEqualTo($"{call.Executable} {string.Join(' ', call.Arguments)}");
-
-        // One that names nothing that can be started is passed over, and named by the call it is refused.
-        File.Delete(Path.ChangeExtension(shim, ".js"));
-
-        var plain = Bench.Parse("status", "--name", "demo");
-        var named = plain with { HarnessExecutables = new Dictionary<Harness, string> { [filed] = shim } };
-
-        await Assert.That(Finder.Locate(filed, plain, bench.Machine)).IsNull();
-        await Assert.That(Finder.NotFound(filed, plain, bench.Machine)).Contains($" Passed over: '{shim}', which has no script beside it. ");
-        await Assert.That(Finder.Locate(filed, named, bench.Machine)).IsNull();
-        await Assert.That(Finder.NotFound(filed, named, bench.Machine)).IsEqualTo($"--harness-exe names '{shim}', which has no script beside it, so what Filed has registered is not known.");
-    }
-
-    /// <summary>
-    /// A harness whose file RegisterAI writes is not removed from first, has no line to do it by
-    /// hand, and needs the time of one write. What it says went wrong counts, also when the
-    /// entry reads back as asked.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AFileThatIsWrittenHereIsReplacedInOneWrite()
-    {
-        using var bench = Bench.Create("filedwrite");
-        var filed = Filed(bench);
-        var clock = new StoppedClock();
-
-        bench.Clock = clock;
-
-        var added = await RunAsync(bench, filed, "register", "--", bench.Server);
-        var replaced = await RunAsync(bench, filed, "register", "--replace", "--", bench.Server, "--stdio");
-
-        await Assert.That(added.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(added.Results[0].Manual).IsNull();
-        await Assert.That(added.Results[0].After.Held.ToolApproval).IsEqualTo("approve");
-        await Assert.That(added.Results[0].After.Held.Settings!.StartupTimeout).IsEqualTo(60);
-        await Assert.That(replaced.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(replaced.Results[0].After.Entry!.Arguments).IsEquivalentTo(["--stdio"]);
-
-        filed.Problem = "It changed again right after it was written.";
-
-        var unsure = await RunAsync(bench, filed, "register", "--replace", "--", bench.Server);
-
-        await Assert.That(unsure.ExitCode).IsEqualTo(1);
-        await Assert.That(unsure.Results[0].Error).IsEqualTo(filed.Problem);
-        await Assert.That(unsure.Results[0].After.Entry!.Arguments).IsEmpty();
-
-        // The read before it takes all but 2 of the 30 seconds.
-        bench.Runner.Answer = _ =>
-        {
-            clock.Pass(28);
-
-            return new RunOutcome(0, string.Empty, false, null) { Printed = string.Empty };
-        };
-
-        var late = await RunAsync(bench, filed, "register", "--replace", "--", bench.Server, "--late");
-
-        await Assert.That(late.Results[0].Error).IsEqualTo(
-            $"'{late.Results[0].Config}' was not written: writing the entry again needs 3 s, and 2 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
-        await Assert.That(late.Results[0].Ran.Count).IsEqualTo(1);
-    }
-
-    /// <summary>
-    /// Once the caller's entry is taken out, one a person made elsewhere in the harness can be
-    /// what it shows under the name. The caller's is gone, and the result shows the other.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AnEntrySomebodyElseMadeElsewhereMayShowOnceTheCallersIsGone()
-    {
-        using var bench = Bench.Create("filedelsewhere");
-        var filed = Filed(bench);
-
-        _ = await RunAsync(bench, filed, "register", "--", bench.Server);
-        filed.Elsewhere = @"D:\Other\demo-mcp.exe";
-
-        var removed = await RunAsync(bench, filed, "unregister", "--", bench.Server);
-
-        await Assert.That(removed.ExitCode).IsEqualTo(0);
-        await Assert.That(removed.Results[0].Action).IsEqualTo(Change.Removed);
-        await Assert.That(removed.Results[0].After.State).IsEqualTo(State.Foreign);
-
-        _ = await RunAsync(bench, filed, "register", "--take-over", "--", bench.Server);
-        filed.Elsewhere = bench.Server;
-
-        var left = await RunAsync(bench, filed, "unregister", "--", bench.Server);
-
-        await Assert.That(left.ExitCode).IsEqualTo(1);
-        await Assert.That(left.Results[0].Error).IsEqualTo($"'{left.Results[0].Config}' was written, but the entry still reads as ours naming '{bench.Server}'.");
-    }
-
     private static Task<EngineResult> RunAsync(Bench bench, Harness harness, string verb, params string[] rest)
     {
         string[] which = verb is "status" ? [] : ["--harness", "all"];
@@ -244,21 +132,5 @@ internal sealed class HarnessTests
         };
 
         return sample;
-    }
-
-    /// <summary>The harness whose file is written, installed on the bench's PATH.</summary>
-    private static FiledHarness Filed(Bench bench)
-    {
-        var filed = new FiledHarness();
-
-        foreach (var name in new[] { "filed.cmd", "filed.js", "node.exe" })
-        {
-            File.WriteAllText(Path.Combine(bench.Harnesses, name), "the stand-in answers for it");
-        }
-
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(filed.ConfigFile(bench.Machine))!);
-        bench.Runner.Answer = _ => new RunOutcome(0, string.Empty, false, null) { Printed = string.Empty };
-
-        return filed;
     }
 }

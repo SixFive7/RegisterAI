@@ -198,7 +198,7 @@ internal static partial class CommandLine
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
         new("--timeout", "seconds", "Budget for the whole run. Default 30."),
-        new("--harness-exe", "id=path", "Use this executable for a harness, in place of the search. Not a batch file. Repeatable.", Repeatable: true),
+        new("--harness-exe", "id=path", "Use this executable for a harness, in place of the search. Not a batch file, unless the harness is looked for as one. Repeatable.", Repeatable: true),
     ];
 
     /// <summary>Every verb, in the order help lists them.</summary>

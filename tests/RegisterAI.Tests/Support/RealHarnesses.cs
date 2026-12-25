@@ -7,16 +7,17 @@ using RegisterAI.Harnesses;
 namespace RegisterAI.Tests.Support;
 
 /// <summary>
-/// This machine's real Claude Code and Codex, copied into the repository's scratch
-/// folder and run from there, never from where they are installed.
+/// This machine's real harnesses. Claude Code and Codex are copied into the repository's
+/// scratch folder and run from there, never from where they are installed. DeepSeek Harness is
+/// a whole folder of hundreds of megabytes, and is run where it is, as Node.js without a window.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every run of a real harness goes through <see cref="Tool.Sandbox"/>, so
-/// <c>CLAUDE_CONFIG_DIR</c>, <c>CODEX_HOME</c>, <c>USERPROFILE</c> and <c>HOME</c>
-/// point into the test's scratch folder and the harness's own updater is off. The
-/// person's real configuration is read once at the end of each test, only to show that
-/// this run's folder is not in it.
+/// Every run of a real harness goes through <see cref="Tool.Sandbox"/>, so each harness's own
+/// variable, <c>USERPROFILE</c>, <c>HOME</c> and the folders for temporary files and application
+/// data point into the test's scratch folder and Claude Code's own updater is off. The
+/// person's real configuration of Claude Code and Codex is read once at the end of each test,
+/// only to show that this run's folder is not in it.
 /// </para>
 /// <para>
 /// A machine without one of the harnesses skips these tests, loudly, and this is the one
@@ -31,37 +32,47 @@ internal static class RealHarnesses
 
     private static readonly SemaphoreSlim CopyGate = new(1, 1);
 
-    /// <summary>Both real harnesses, copied into scratch, or a skip when this machine lacks one.</summary>
+    /// <summary>The real Claude Code and Codex, copied into scratch, or a skip when this machine lacks one.</summary>
     /// <returns>The copies.</returns>
     public static async Task<FakeHarnesses> RequireAsync()
     {
-        var plain = new Request { Verb = Verb.Status };
-        var machine = Machine.Real();
-        var claude = Finder.Locate(Bench.Claude, plain, machine);
-        var codex = Finder.Locate(Bench.Codex, plain, machine);
-
-        if (claude is null || codex is null)
-        {
-            var missing = $"This machine has no {(claude is null ? "claude.exe" : "codex.exe")} where RegisterAI looks, so the real-harness tests cannot run.";
-
-            if (Environment.GetEnvironmentVariable(ReleaseVariable) is "1")
-            {
-                throw new InvalidOperationException(missing + " A release run needs both harnesses.");
-            }
-
-            Skip.Test(missing);
-        }
+        var claude = Installed(Bench.Claude);
+        var codex = Installed(Bench.Codex);
 
         await CopyGate.WaitAsync();
 
         try
         {
-            return new FakeHarnesses(new Dictionary<Harness, string> { [Bench.Claude] = Copy(claude!), [Bench.Codex] = Copy(codex!) });
+            return new FakeHarnesses(new Dictionary<Harness, string> { [Bench.Claude] = Copy(claude), [Bench.Codex] = Copy(codex) });
         }
         finally
         {
             _ = CopyGate.Release();
         }
+    }
+
+    /// <summary>The real harness as RegisterAI's own search finds it, where it is installed, or a skip when this machine lacks it.</summary>
+    /// <param name="harness">The harness.</param>
+    /// <returns>Its program.</returns>
+    public static string Installed(Harness harness)
+    {
+        ArgumentNullException.ThrowIfNull(harness);
+
+        if (Finder.Locate(harness, new Request { Verb = Verb.Status }, Machine.Real()) is { } program)
+        {
+            return program;
+        }
+
+        var missing = $"This machine has no {harness.Info.Name} where RegisterAI looks, so the tests with the real one cannot run.";
+
+        if (Environment.GetEnvironmentVariable(ReleaseVariable) is "1")
+        {
+            throw new InvalidOperationException(missing + " A release run needs every harness.");
+        }
+
+        Skip.Test(missing);
+
+        return string.Empty;
     }
 
     /// <summary>

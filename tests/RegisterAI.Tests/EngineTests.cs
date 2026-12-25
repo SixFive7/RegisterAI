@@ -458,12 +458,12 @@ internal sealed class EngineTests
         await Assert.That(Machine.Real().PackageFolders("not a family name").Count).IsEqualTo(0);
     }
 
-    /// <summary>Both harnesses, always in the same order, whatever order they were asked in, and <c>all</c> for every harness there is.</summary>
+    /// <summary>The harnesses, always in the same order, whatever order they were asked in, and <c>all</c> for every harness there is.</summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task BothHarnessesAreListedInAFixedOrderWithDistinctIds()
+    public async Task TheHarnessesAreListedInAFixedOrderWithDistinctIds()
     {
-        await Assert.That(Sequence(HarnessList.All.Select(harness => harness.Info.Id))).IsEqualTo("claude-code codex");
+        await Assert.That(Sequence(HarnessList.All.Select(harness => harness.Info.Id))).IsEqualTo("claude-code codex deepseek-harness");
         await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "claude-code").Harnesses.Select(harness => harness.Info.Id)))
             .IsEqualTo("claude-code codex");
         await Assert.That(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "codex").Harnesses.Single()).IsEqualTo(Bench.Codex);
