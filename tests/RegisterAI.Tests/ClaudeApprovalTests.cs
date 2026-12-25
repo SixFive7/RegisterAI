@@ -231,6 +231,25 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(status.Results[0].Error!).StartsWith($"RegisterAI cannot tell how Claude Code approves this server's tools: '{settings}' cannot be read the way Claude Code reads it: ");
     }
 
+    /// <summary>A settings file with a word mistyped is reported by the place where reading stops, and nothing of what stands there is repeated: it may be a secret.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnErrorAboutADamagedSettingsFileRepeatsNothingOfIt()
+    {
+        using var bench = Bench.Create("claude-damaged");
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, "{\n  \"on\": tru, \"env\": {\"TOKEN\": \"S3cret\"}\n}\n");
+
+        foreach (var arguments in new[] { Register(bench), Register(bench, "--tool-approval", "approve"), Status(bench) })
+        {
+            var run = await bench.RunAsync(arguments);
+
+            await Assert.That(run.ExitCode).IsEqualTo(6);
+            await Assert.That(run.Results[0].Error!).Contains("reading stops at line 2, byte 12");
+            await Assert.That(run.Results[0].Error!).DoesNotContain("S3cret");
+            await Assert.That(run.Results[0].Advice.Any(item => item.Text.Contains("S3cret", StringComparison.Ordinal))).IsFalse();
+        }
+    }
+
     /// <summary>
     /// A settings file that is not UTF-8 is left byte for byte; its approval is not known,
     /// register says so beside an entry that is registered, and nothing is thrown out of the

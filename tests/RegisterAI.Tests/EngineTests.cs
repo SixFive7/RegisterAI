@@ -411,11 +411,16 @@ internal sealed class EngineTests
         await Assert.That(refused.Results[0].Action).IsEqualTo(Change.Failed);
         await Assert.That(refused.ExitCode).IsEqualTo(1);
         await Assert.That(refused.Results[0].Error!).Contains("exited 2");
+        await Assert.That(refused.Results[0].Error!).Contains("What it printed is in 'said'.");
         await Assert.That(refused.Results[0].Said).IsEqualTo("some other failure");
         await Assert.That(refused.Results[0].Manual!).Contains("mcp add demo --scope user");
 
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(null, string.Empty, true, null) { Printed = string.Empty } : null;
-        await Assert.That((await bench.RunAsync(register)).Results[0].Error!).Contains("did not finish in time");
+        var silent = (await bench.RunAsync(register)).Results[0];
+
+        await Assert.That(silent.Error!).Contains("did not finish in time");
+        await Assert.That(silent.Error!).Contains("It printed nothing.");
+        await Assert.That(silent.Error!).DoesNotContain("'said'");
 
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? RunOutcome.NotStarted("Access is denied") : null;
         await Assert.That((await bench.RunAsync(register)).Results[0].Error!).Contains("Access is denied");

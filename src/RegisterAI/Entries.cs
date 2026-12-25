@@ -157,7 +157,7 @@ internal static class Entries
         catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
             // An escaped half of a surrogate pair is JSON, and no text can be made of it.
-            return new Reading(null, $"'{file}' is not readable JSON ({failure.Message}), so what is registered there is not known.");
+            return new Reading(null, $"'{file}' is not readable JSON ({Json.Why(failure)}), so what is registered there is not known.");
         }
     }
 

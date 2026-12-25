@@ -54,6 +54,23 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(marked.Results[0].Error).IsNull();
     }
 
+    /// <summary>
+    /// A file with a word mistyped is unreadable, and the error says where reading stops
+    /// and repeats nothing of the file: a variable's value may stand on the same line.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnErrorAboutADamagedFileRepeatsNothingOfIt()
+    {
+        using var bench = Bench.Create("damaged");
+        await File.WriteAllTextAsync(bench.ClaudeUserFile, "{\n  \"on\": tru, \"env\": {\"TOKEN\": \"S3cret\"}\n}\n");
+
+        var status = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code");
+
+        await Assert.That(status.ExitCode).IsEqualTo(4);
+        await Assert.That(status.Results[0].Error).IsEqualTo($"'{bench.ClaudeUserFile}' is not readable JSON (reading stops at line 2, byte 12), so what is registered there is not known.");
+    }
+
     /// <summary>Claude Code's own commands: the scope named, the variables after the name, and the separator.</summary>
     /// <returns>The test.</returns>
     [Test]

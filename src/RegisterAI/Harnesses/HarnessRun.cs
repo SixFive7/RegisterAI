@@ -83,7 +83,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     {
         var outcome = await RunAsync(arguments, write: true, shown).ConfigureAwait(false);
 
-        return outcome.Succeeded ? null : $"{harness.Info.Executable} {outcome.Ending} while {doing} the entry. What it printed is in 'said'.";
+        return outcome.Succeeded ? null : $"{harness.Info.Executable} {outcome.Ending} while {doing} the entry. {(outcome.Output.Length is 0 ? "It printed nothing." : "What it printed is in 'said'.")}";
     }
 
     /// <summary>Talks to the harness's program over its input and output with what is left of the budget, when that is what a write needs. What was said is the harness's to <see cref="Say"/>.</summary>

@@ -39,6 +39,16 @@ internal static class Json
         return document.ToArray();
     }
 
+    /// <summary>
+    /// Why JSON could not be read. Where .NET names the place, that is all of it that is
+    /// said: its message also repeats what stands there, which may be a secret.
+    /// </summary>
+    /// <param name="failure">What was thrown.</param>
+    /// <returns>The words, without a full stop.</returns>
+    public static string Why(Exception failure) => failure is JsonException { LineNumber: { } line, BytePositionInLine: { } at }
+        ? $"reading stops at line {line + 1}, byte {at + 1}"
+        : failure.Message.TrimEnd('.');
+
     /// <summary>A string, or null.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="name">The property.</param>

@@ -124,13 +124,13 @@ internal sealed class ClaudeSettingsJsonTests
     /// <param name="reason">Words the reason holds.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("{\n  // a comment\n  \"model\": \"opus\"\n}\n", "'/' is invalid")]
-    [Arguments("{\n  \"model\": \"opus\",\n}\n", "trailing comma")]
+    [Arguments("{\n  // a comment\n  \"model\": \"opus\"\n}\n", "reading stops at line 2, byte 3")]
+    [Arguments("{\n  \"model\": \"opus\",\n}\n", "reading stops at line 3, byte 1")]
     [Arguments("[\"mcp__demo__*\"]", "does not hold a JSON object")]
     [Arguments("null", "does not hold a JSON object")]
     [Arguments("", "it is empty")]
     [Arguments(" \r\n", "it is empty")]
-    [Arguments("{} {}", "after a single JSON value")]
+    [Arguments("{} {}", "reading stops at line 1, byte 4")]
     [Arguments("{\"permissions\": \"all\"}", "'permissions' is not an object")]
     [Arguments("{\"permissions\": null}", "'permissions' is not an object")]
     [Arguments("{\"permissions\": {\"allow\": {}}}", "'permissions.allow' is not an array")]

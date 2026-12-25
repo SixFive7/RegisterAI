@@ -124,31 +124,14 @@ internal sealed class CodexOutputTests
         await Assert.That(run.Results[0].Error!).DoesNotContain("did not take");
     }
 
-    /// <summary>
-    /// A value is found in what a command printed also where that lost the line feed the value
-    /// ends with, and in the words RegisterAI's own reader has for a list that is not JSON,
-    /// which repeat it, after an entry was written in place.
-    /// </summary>
-    /// <param name="verb">The command that prints the value.</param>
-    /// <param name="from">From which call on.</param>
-    /// <param name="exitCode">How it exits.</param>
-    /// <param name="printed">What it prints.</param>
+    /// <summary>A value is found in what a command printed also where that lost the line feed the value ends with.</summary>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("add", 1, 1, "cannot set Wq7-Zx9")]
-    [Arguments("list", 2, 0, "[{\"name\":\"demo\",\"enabled\": tru,\"env\":{\"DEMO_TOKEN\":\"Wq7-Zx9\"}}]")]
-    public async Task AValueIsFoundInWhatACommandPrinted(string verb, int from, int exitCode, string printed)
+    public async Task AValueIsFoundInWhatACommandPrinted()
     {
         using var bench = Bench.Create("codexprinted");
-        var calls = 0;
-
-        if (verb is "list")
-        {
-            bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-        }
-
-        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, var called, ..] && called == verb && ++calls >= from
-            ? new RunOutcome(exitCode, printed, false, null) { Printed = printed }
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "add", ..]
+            ? new RunOutcome(1, "cannot set Wq7-Zx9", false, null) { Printed = "cannot set Wq7-Zx9" }
             : null;
 
         var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7-Zx9\n", "--replace", "--", bench.Server])).Results[0];

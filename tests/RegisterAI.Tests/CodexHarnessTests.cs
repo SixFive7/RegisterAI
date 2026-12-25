@@ -29,6 +29,7 @@ internal sealed class CodexHarnessTests
         await Assert.That(wrapped.Entry!.Command).IsEqualTo(Server);
         await Assert.That(CodexHarness.FromList(listed, "other").Entry).IsNull();
         await Assert.That(CodexHarness.FromList("not json", "demo").Unreadable).IsNotNull();
+        await Assert.That(CodexHarness.FromList("[{\"enabled\": tru, \"env\": {\"TOKEN\": \"S3cret\"}}]", "demo").Unreadable!).Contains("(reading stops at line 1, byte 17)");
         await Assert.That(CodexHarness.FromList("{\"something\": 1}", "demo").Unreadable).IsNotNull();
         await Assert.That(CodexHarness.FromList("[{\"name\":\"\\ud800\"}]", "demo").Unreadable).IsNotNull();
     }

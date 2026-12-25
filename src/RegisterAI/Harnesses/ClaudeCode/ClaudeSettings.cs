@@ -160,7 +160,7 @@ internal static class ClaudeSettings
         }
         catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
-            return new ClaudeApproval(null, $"'{file}' cannot be read the way Claude Code reads it: {failure.Message.TrimEnd('.')}");
+            return new ClaudeApproval(null, $"'{file}' cannot be read the way Claude Code reads it: {Json.Why(failure)}");
         }
     }
 
@@ -323,7 +323,7 @@ internal static class ClaudeSettings
         }
         catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
-            return Planned.Refused($"'{file}' cannot be written without a loss: {failure.Message.TrimEnd('.')}");
+            return Planned.Refused($"'{file}' cannot be written without a loss: {Json.Why(failure)}");
         }
     }
 }
