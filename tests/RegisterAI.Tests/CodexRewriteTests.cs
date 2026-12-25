@@ -280,25 +280,30 @@ internal sealed class CodexRewriteTests
 
     /// <summary>
     /// The value of a variable reaches no part of the result, whether the write in place is
-    /// taken or refused with a message that repeats what it was sent, with a quote and a
-    /// backslash in the value, which such a message writes escaped, and also when the value
-    /// is so long that the message is cut in the middle of it.
+    /// taken or refused with a message that repeats what it was sent: with a quote, a
+    /// backslash, a tab or a line feed in the value, which such a message writes escaped,
+    /// when another variable's value is the first part of it, when it has three characters,
+    /// and when it is so long that the message is cut in the middle of it.
     /// </summary>
     /// <param name="mode">How the app-server answers.</param>
-    /// <param name="longer">How many letters the value has beyond its first nine.</param>
+    /// <param name="value">The value, before the letters that make it longer.</param>
+    /// <param name="longer">How many letters.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("", 0)]
-    [Arguments("refuse-batch", 0)]
-    [Arguments("refuse-batch", 250)]
-    public async Task AVariablesValueReachesNoPartOfTheResult(string mode, int longer)
+    [Arguments("", "Wq7\"Zx\\Yk", 0)]
+    [Arguments("refuse-batch", "Wq7\"Zx\\Yk", 0)]
+    [Arguments("refuse-batch", "Wq7\"Zx\\Yk", 250)]
+    [Arguments("refuse-batch", "Wq7\tZx\nYk\r\n", 0)]
+    [Arguments("refuse-batch", "demo-userWq7", 0)]
+    [Arguments("refuse-batch", "Wq7", 0)]
+    public async Task AVariablesValueReachesNoPartOfTheResult(string mode, string value, int longer)
     {
         using var bench = Bench.Create("codexsecret");
 
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "DEMO_USER=demo-user", "--env", "DEMO_TOKEN=" + value + new string('k', longer)]))).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
         await Assert.That(result.Action).IsEqualTo(mode is "" ? Change.Replaced : Change.Failed);

@@ -16,6 +16,7 @@ namespace RegisterAI.Harnesses.Codex;
 /// to write again, that entry's command, arguments and variables in one
 /// <c>config/batchWrite</c>.
 /// </summary>
+/// <param name="redact">Takes out of Codex's words what may not be shown.</param>
 /// <param name="edits">The keys to write, in order.</param>
 /// <param name="entry">The entry to write again in place, instead of the keys, or null.</param>
 /// <remarks>
@@ -42,7 +43,7 @@ namespace RegisterAI.Harnesses.Codex;
 /// and rust-v0.179.0-alpha.5.1, read in its source and not run for the older ones.
 /// </para>
 /// </remarks>
-internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
+internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
 {
     private const int Initialize = 0;
     private const int FirstWrite = 1;
@@ -137,7 +138,7 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
                 return;
 
             case { Error: { } refused }:
-                Failure = "it refused initialize: " + Cut(refused);
+                Failure = "it refused initialize: " + refused;
                 return;
         }
 
@@ -169,10 +170,8 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
                 return;
             }
 
-            var refusal = reply.Error is { } error ? Cut(error) : null;
-
-            Answers.Add(new(edit, refusal is null, reply.Status, refusal));
-            _transcript.Add($"config/value/write {edit.KeyPath} = {edit.Value ?? "null"}: {refusal ?? reply.Status ?? "answered"}");
+            Answers.Add(new(edit, reply.Error is null, reply.Status, reply.Error));
+            _transcript.Add($"config/value/write {edit.KeyPath} = {edit.Value ?? "null"}: {reply.Error ?? reply.Status ?? "answered"}");
         }
     }
 
@@ -193,12 +192,8 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
             return;
         }
 
-        // A refusal may repeat what it was sent, the values of the variables included, so
-        // they are taken out before it is cut, which could leave half of one behind.
-        var refusal = reply.Error is { } error ? Cut(Redaction.Apply(error, rewritten.Environment.Select(pair => pair.Value))) : null;
-
-        Batch = new BatchAnswer(refusal is null, refusal);
-        _transcript.Add($"config/batchWrite mcp_servers.{rewritten.Name}.command, mcp_servers.{rewritten.Name}.args, mcp_servers.{rewritten.Name}.env: {refusal ?? reply.Status ?? "answered"}");
+        Batch = new BatchAnswer(reply.Error is null, reply.Error);
+        _transcript.Add($"config/batchWrite mcp_servers.{rewritten.Name}.command, mcp_servers.{rewritten.Name}.args, mcp_servers.{rewritten.Name}.env: {reply.Error ?? reply.Status ?? "answered"}");
     }
 
     /// <summary>The batch that writes an entry's command, arguments and variables, each in place of what was there.</summary>
@@ -288,7 +283,7 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
     }
 
     /// <summary>The answer to one request; every other line, a notification included, is passed over.</summary>
-    private static async Task<Reply?> ReplyAsync(IConversation conversation, int id, CancellationToken cancellationToken)
+    private async Task<Reply?> ReplyAsync(IConversation conversation, int id, CancellationToken cancellationToken)
     {
         while (await conversation.ReceiveAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {
@@ -301,7 +296,7 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         return null;
     }
 
-    private static Reply? Parse(string line, int id)
+    private Reply? Parse(string line, int id)
     {
         try
         {
@@ -333,18 +328,21 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         }
     }
 
-    /// <summary>An error's message on one line, without what it repeats of a file, which has to go while the lines are still apart.</summary>
-    private static string Refusal(JsonElement error)
+    /// <summary>
+    /// An error's message on one line, cut to a length a sentence can carry. It may repeat
+    /// what it was sent, the values of the variables included, or a line of a file; that goes
+    /// first, because a cut or a joined line would leave a part of it.
+    /// </summary>
+    private string Refusal(JsonElement error)
     {
         var message = error.ValueKind is JsonValueKind.Object && error.TryGetProperty("message", out var text) && text.ValueKind is JsonValueKind.String
             ? text.GetString() ?? string.Empty
             : error.GetRawText();
 
-        return string.Join(' ', Redaction.WithoutFileText(message).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-    }
+        var line = string.Join(' ', redact(message).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
-    /// <summary>A message cut to a length a sentence can carry.</summary>
-    private static string Cut(string line) => line.Length <= 200 ? line : line[..200] + " (cut)";
+        return line.Length <= 200 ? line : line[..200] + " (cut)";
+    }
 
     /// <summary>One key to write, or to remove when its value is null.</summary>
     /// <param name="Setting">The setting it belongs to.</param>

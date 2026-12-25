@@ -55,7 +55,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
         return run.Result(before, Change.Failed, after) with
         {
-            Error = run.Redact($"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone."),
+            Error = $"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone.",
         };
     }
 
@@ -263,7 +263,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     /// <summary>One conversation with <c>codex app-server</c>, in the user's Codex home: it writes the settings, or with an entry that entry again.</summary>
     private async Task<Talked> TalkAsync(string what, List<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
     {
-        var talk = new CodexAppServer(edits, entry);
+        var talk = new CodexAppServer(run.Redact, edits, entry);
         var outcome = await run.ConverseAsync(CodexAppServer.Arguments, what, talk.TalkAsync).ConfigureAwait(false);
 
         run.Say(outcome.Output.Length > 0 ? talk.Transcript.Append(outcome.Output) : talk.Transcript);

@@ -47,6 +47,29 @@ internal sealed class CodexOutputTests
     }
 
     /// <summary>
+    /// A setting the app-server refuses with a message that repeats the entry's variable is
+    /// reported without its value, also when the value has more than one line, when the
+    /// message is cut inside it, and when the message ends at the line feed it ends with.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("Wq7\nZx9")]
+    [Arguments("Wq7-0123456789-0123456789-0123456789")]
+    [Arguments("Wq7-Zx9\n")]
+    public async Task ARefusedSettingIsReportedWithoutAVariablesValue(string value)
+    {
+        using var bench = Bench.Create("codexrepeat");
+        bench.Variables[AppServerModel.ModeVariable] = "refuse-repeat";
+
+        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--tool-timeout", "700", "--", bench.Server])).Results[0];
+        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
+
+        await Assert.That(result.Error!).Contains("Codex refused the write: Invalid configuration: ");
+        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true || text?.Contains("Zx9", StringComparison.Ordinal) is true)).IsEmpty();
+    }
+
+    /// <summary>
     /// A <c>codex mcp get</c> or <c>codex mcp list</c> that fails with an error that quotes a
     /// line of config.toml is quoted without the value of the entry's variable: in the
     /// entry's settings and in the advice about the settings that could not be read back,

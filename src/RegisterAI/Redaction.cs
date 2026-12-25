@@ -12,18 +12,20 @@ internal static partial class Redaction
     public const string Mark = "<redacted>";
 
     /// <summary>
-    /// Replaces every value of three characters or more with <see cref="Mark"/>, as it is
-    /// and as a message that repeats it inside quotes writes it, with each backslash and
-    /// each double quote escaped by a backslash. Shorter values are left, because they would
-    /// match too much. What the message repeats of a file goes first, as
-    /// <see cref="WithoutFileText"/> says.
+    /// Replaces every value of three characters or more with <see cref="Mark"/>, the longest
+    /// first, because one can be part of another: as it is, and escaped, as a message that
+    /// repeats it inside quotes writes it. Blanks around a value are not looked for, because
+    /// what is printed loses them at its end, and shorter values are left, because they would
+    /// match too much. What the message repeats of a file goes before that.
     /// </summary>
-    /// <param name="text">The words.</param>
+    /// <param name="text">The words, whole and with their line ends: a cut or a joined line hides a value from this.</param>
     /// <param name="values">The values.</param>
     /// <returns>The words without the values.</returns>
     public static string Apply(string text, IEnumerable<string> values) =>
         values
+            .Select(value => value.Trim())
             .Where(value => value.Length >= 3)
+            .OrderByDescending(value => value.Length)
             .Aggregate(WithoutFileText(text), (current, value) => current
                 .Replace(Escaped(value), Mark, StringComparison.Ordinal)
                 .Replace(value, Mark, StringComparison.Ordinal));
@@ -41,7 +43,7 @@ internal static partial class Redaction
     /// A value is taken out up to the last <c>, expected</c> of its line, because it can hold
     /// those words itself.
     /// </remarks>
-    public static string WithoutFileText(string text) =>
+    private static string WithoutFileText(string text) =>
         WrongKind().Replace(QuotedLine().Replace(text, "$1" + Mark), "$1" + Mark);
 
     [GeneratedRegex(@"^([ \t]*[0-9]+ \| ?)[^\r\n]+", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
@@ -51,5 +53,5 @@ internal static partial class Redaction
     private static partial Regex WrongKind();
 
     private static string Escaped(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
 }

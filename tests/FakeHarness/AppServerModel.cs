@@ -35,7 +35,8 @@ namespace RegisterAI.FakeHarness;
 /// <c>initialize</c> and exits 101 at the first write; <c>crash-quote-config</c> does
 /// the same with the error a TOML parse error prints, quoting the line of its config.toml that
 /// holds the last variable of an entry; <c>refuse-quote-config</c> refuses every
-/// write with that same error; <c>noisy</c> prints a line that is not JSON before each answer, the
+/// write with that same error; <c>refuse-repeat</c> refuses every write with a message that
+/// repeats that variable's value as it is, 180 characters in, so that a cut can fall inside it; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
 /// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
@@ -66,7 +67,7 @@ internal sealed class AppServerModel
     public static IReadOnlyList<string> Modes { get; } =
     [
         "absent", "no-value-write", "no-batch-write", "refuse-batch", "ignore-batch", "crash-after-batch", "silent", "stuck",
-        "crash", "crash-quote-config", "refuse-quote-config", "noisy", "latin1", "warn-stuck",
+        "crash", "crash-quote-config", "refuse-quote-config", "refuse-repeat", "noisy", "latin1", "warn-stuck",
     ];
 
     /// <summary>The argument the fake harness's process starts its stand-in for the plugin sync's git with.</summary>
@@ -298,6 +299,11 @@ internal sealed class AppServerModel
         if (_mode is "refuse-quote-config")
         {
             return [Refusal(id, VariableQuoted(), "configValidationError")];
+        }
+
+        if (_mode is "refuse-repeat")
+        {
+            return [Refusal(id, $"Invalid configuration: {new string('.', 157)}{CodexModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last().Value}", "configValidationError")];
         }
 
         var parameters = message["params"] as JsonObject ?? [];
