@@ -240,6 +240,11 @@ lines in this file.
   with an error that says it is not a Windows program. An app execution alias, which
   cannot be opened to be read, is started as before.
 
+- 🐛 **A `--name`, or an `--env` key, that ends in a line feed is a usage error now.**
+  Both checks let one line feed through at the end, because the end of their pattern also
+  matched before a final line feed. Such a name now exits with code 2 and the check's
+  usual error, and nothing runs. Before, `unregister --name` with such a name ran with it.
+
 ## [0.4.0] - 2026-12-21
 
 RegisterAI registers a local MCP server with Claude Code and Codex by running each
