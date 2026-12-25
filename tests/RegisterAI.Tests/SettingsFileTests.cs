@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Text;
+using RegisterAI.FakeClient;
 using RegisterAI.Tests.Harness;
 
 namespace RegisterAI.Tests;
@@ -303,6 +304,72 @@ internal sealed class SettingsFileTests
 
         await Assert.That(wrote).IsEqualTo(new Wrote(false, "it is of another kind"));
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("a");
+    }
+
+    /// <summary>
+    /// A temporary file a run left beside the file when it was ended before its rename is
+    /// removed by the next write: one named for a process that was ended, whether or not a
+    /// handle to it is still open, and one named for a process that started after the file
+    /// was made, which therefore did not make it. One named for a process that runs and is
+    /// older than the file stays, and so does one of another file, or of another form.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ATemporaryFileARunLeftIsRemovedByTheNextWriteOnceItsRunHasEnded()
+    {
+        using var scratch = Scratch.Create("leftover");
+        var file = Seeded(scratch);
+
+        // Each made while its process runs, as a run's own is; the first process stays open
+        // until the write is over, so its number is not given to another, and the second
+        // is let go, so its number is free.
+        using var held = Running();
+        using var closed = Running();
+        var mine = Environment.ProcessId;
+
+        await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{held.Id}-0000000a.tmp"), "ended, held");
+        await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{closed.Id}-0000000b.tmp"), "ended, let go");
+        await File.WriteAllTextAsync(scratch.In($"other.json.registerai-{held.Id}-0000000d.tmp"), "another file");
+        await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{held.Id}-e.tmp"), "another form");
+
+        foreach (var process in new[] { held, closed })
+        {
+            process.Kill();
+            await process.WaitForExitAsync();
+        }
+
+        closed.Dispose();
+
+        var younger = scratch.In($"settings.json.registerai-{mine}-0000000f.tmp");
+        await File.WriteAllTextAsync(younger, "younger");
+        File.SetCreationTimeUtc(younger, Process.GetCurrentProcess().StartTime.ToUniversalTime() - TimeSpan.FromHours(1));
+        await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{mine}-0000000c.tmp"), "running");
+
+        var wrote = await SettingsFile.WriteAsync(file, Plus("b"), Budget);
+        string[] kept = ["settings.json", $"settings.json.registerai-{mine}-0000000c.tmp", $"other.json.registerai-{held.Id}-0000000d.tmp", $"settings.json.registerai-{held.Id}-e.tmp"];
+
+        await Assert.That(wrote).IsEqualTo(new Wrote(true, null));
+        await Assert.That(Listed(scratch)).IsEqualTo(string.Join(' ', kept.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>A process that runs until it is ended: the fake client's stand-in for git, without a window.</summary>
+    private static Process Running()
+    {
+        var start = new ProcessStartInfo(FakeClients.Executable, AppServerModel.StandInArgument)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Child.Utf8,
+            StandardErrorEncoding = Child.Utf8,
+        };
+
+        lock (ClientProcess.InheritableEnds)
+        {
+            return Process.Start(start)!;
+        }
     }
 
     private static string Seeded(Scratch scratch)

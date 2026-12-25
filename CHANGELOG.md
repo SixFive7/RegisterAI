@@ -36,8 +36,9 @@ lines in this file.
   other byte of the file as it was: the order, the indentation, the line ends and a byte
   order mark. The file is written in one step under Claude Code's own lock folder,
   `settings.json.lock`, read again just before it is replaced and before each try of the
-  rename while another program holds it, and read back. A rule the
-  file has for the server stays: an `ask` or a `deny` rule, or `mcp__<name>`.
+  rename while another program holds it, and read back. A temporary file a run ended
+  before its rename left beside it is removed by the next write once that run is over.
+  A rule the file has for the server stays: an `ask` or a `deny` rule, or `mcp__<name>`.
   `--tool-approval approve` takes out the server's own `ask` rules, and `unset` takes out
   every rule that approves the whole server. `unregister` takes the rule out unless Claude
   Code still holds an entry the rule covers, such as `demo.x` for `demo_x`, at user scope

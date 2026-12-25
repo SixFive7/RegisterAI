@@ -412,6 +412,16 @@ hold the edit and the write.
   holds without letting it be deleted, are not written: after about 2 seconds of tries the
   write is given up, the file stays as it was, and `claude-settings-not-set` gives
   Windows' reason.
+- **What an ended run leaves.** A run ended after it wrote its temporary file and before
+  the rename leaves that file beside `settings.json`: `settings.json.registerai-<pid>-<8
+  hex>.tmp`, the whole new file. The next write of the file removes each such file whose
+  run is over: no process has the number in its name, the one that has it has exited, or
+  it started after the file was made. One whose process may still be writing it stays.
+  Such a run can leave the lock folder too. It carries no owner, because Claude Code makes
+  the same empty folder, so a folder a run left cannot be told from one Claude Code
+  holds: RegisterAI writes past it after two seconds and takes it over once it is ten
+  seconds old. Claude Code 2.1.353 wrote past one after about half a second, and took
+  over one 12 seconds old but not one 8 seconds old.
 - **One word for the approval.** `toolApproval` for Claude Code is read from that file:
   `deny` when a deny rule covers the whole server, else `ask` when an ask rule does, else
   `approve` when an allow rule approves the whole server, else `none`. That is the order in

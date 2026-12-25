@@ -5,6 +5,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace RegisterAI;
 
@@ -54,6 +56,9 @@ internal readonly record struct Wrote(bool Written, string? Problem);
 internal static partial class SettingsFile
 {
     private const int AlreadyExists = 183;
+    private const int InvalidParameter = 87;
+    private const uint QueryLimitedInformation = 0x1000;
+    private const uint StillActive = 259;
 
     /// <summary>How often a plan is made again because the file moved while it was being written.</summary>
     public const int Attempts = 5;
@@ -102,6 +107,8 @@ internal static partial class SettingsFile
 
         try
         {
+            RemoveLeftovers(Target(path));
+
             for (var attempt = 0; attempt < Attempts; attempt++)
             {
                 var current = Read(path);
@@ -175,6 +182,61 @@ internal static partial class SettingsFile
         {
             return new Wrote(false, $"'{path}' could not be written: {Clause(failure.Message)}");
         }
+    }
+
+    /// <summary>
+    /// Removes the temporary files a run left beside the file when it was ended before its
+    /// rename: those named for a process that has ended, and those named for a process that
+    /// started after the file was made, which got the number once the run that made the
+    /// file was gone. One named for a process that may still be writing it stays, as does a
+    /// link, and one that cannot be removed is left for the next write.
+    /// </summary>
+    private static void RemoveLeftovers(string target)
+    {
+        var name = Path.GetFileName(target);
+
+        try
+        {
+            foreach (var leftover in Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(target))!, name + ".registerai-*.tmp"))
+            {
+                try
+                {
+                    var tail = TemporaryTail().Match(Path.GetFileName(leftover)[name.Length..]);
+
+                    if (tail.Success && uint.TryParse(tail.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                        && !File.GetAttributes(leftover).HasFlag(FileAttributes.ReparsePoint) && Ended(number, File.GetCreationTimeUtc(leftover)))
+                    {
+                        File.Delete(leftover);
+                    }
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                {
+                    // Held, or not ours to remove: the next write tries again.
+                }
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // A folder that cannot be listed holds nothing this write can remove.
+        }
+    }
+
+    /// <summary>
+    /// Whether the run a temporary file is named for is over: no process has the number,
+    /// the one that has it has exited, or it started after the file was made. A process
+    /// that may not be asked is taken to be running.
+    /// </summary>
+    private static bool Ended(uint number, DateTime made)
+    {
+        using var process = OpenProcess(QueryLimitedInformation, false, number);
+
+        if (process.IsInvalid)
+        {
+            return Marshal.GetLastPInvokeError() is InvalidParameter;
+        }
+
+        return GetExitCodeProcess(process, out var code) && (code is not StillActive
+            || (GetProcessTimes(process, out var created, out _, out _, out _) && DateTime.FromFileTimeUtc(created) > made));
     }
 
     /// <summary>
@@ -324,6 +386,10 @@ internal static partial class SettingsFile
     /// <summary>Windows' message as a clause: the sentence it goes into ends it, so its own full stop goes.</summary>
     private static string? Clause(string? message) => message?.TrimEnd().TrimEnd('.');
 
+    /// <summary>What follows the file's name in the name of a temporary file this writer makes: the number of its process and 8 random hex digits.</summary>
+    [GeneratedRegex(@"^\.registerai-([0-9]{1,10})-[0-9a-f]{8}\.tmp\z")]
+    private static partial Regex TemporaryTail();
+
     /// <summary>How a rename ended.</summary>
     /// <param name="Done">Whether the temporary file is in place.</param>
     /// <param name="Changed">Whether the file changed while the rename waited, so the plan is to be made again.</param>
@@ -334,4 +400,18 @@ internal static partial class SettingsFile
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CreateDirectoryW(string path, nint securityAttributes);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetExitCodeProcess(SafeProcessHandle process, out uint exitCode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessTimes(SafeProcessHandle process, out long creation, out long exit, out long kernel, out long user);
 }
