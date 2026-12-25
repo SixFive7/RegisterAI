@@ -858,7 +858,7 @@ internal static partial class Engine
         }
 
         /// <summary>Why one setting does not read as it was written.</summary>
-        private static string Why(CodexSetting setting, Talked talked, CodexSettings read)
+        private string Why(CodexSetting setting, Talked talked, CodexSettings read)
         {
             if (talked.Before is { } before)
             {
@@ -893,14 +893,15 @@ internal static partial class Engine
         }
 
         /// <summary>How a conversation ended before it answered a write.</summary>
-        private static string Stopped(CodexAppServer talk, RunOutcome outcome)
+        private string Stopped(CodexAppServer talk, RunOutcome outcome)
         {
             if (outcome.Failure is { } failure)
             {
                 return "'codex app-server' could not be started: " + failure;
             }
 
-            var said = outcome.Output.Length > 0 ? ", saying: " + Clip(outcome.Output) : string.Empty;
+            // Redacted before it is cut, so that a cut in the middle of a value leaves no part of it.
+            var said = outcome.Output.Length > 0 ? ", saying: " + Clip(Redact(outcome.Output)) : string.Empty;
 
             // The talk stops at the first line of its output that is not UTF-8, so this is
             // why nothing after it was answered.

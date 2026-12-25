@@ -163,7 +163,7 @@ internal static partial class Engine
         }
 
         /// <summary>Why a write in place that did not reach the file was not taken, as a clause.</summary>
-        private static string NotTaken(Talked talked)
+        private string NotTaken(Talked talked)
         {
             if (talked.Before is { } before)
             {

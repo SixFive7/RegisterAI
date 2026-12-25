@@ -35,7 +35,9 @@ namespace RegisterAI.FakeClient;
 /// values, the most a refusal could echo of what it was sent; <c>ignore-batch</c> answers a batch as taken and writes
 /// none of it; <c>crash-after-batch</c> writes a batch and exits 101 before it answers; <c>silent</c> never answers; <c>stuck</c> does not even
 /// read its input, so the end of it does not end the process; <c>crash</c> answers
-/// <c>initialize</c> and a read, and exits 101 at the first write; <c>noisy</c> prints a line that is not JSON before each answer, the
+/// <c>initialize</c> and a read, and exits 101 at the first write; <c>crash-quote-config</c> does
+/// the same with the error a TOML parse error prints, quoting the last line of its config.toml, which
+/// for an entry with variables holds one of their values; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
 /// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
@@ -342,6 +344,20 @@ internal sealed class AppServerModel
             Ended = true;
             ExitCode = 101;
             _ = _error.Append("thread 'main' panicked at app-server/src/config.rs:1:1:\nthe fake app-server was told to crash\n");
+
+            return [];
+        }
+
+        // The file's last line, which for an entry with variables holds one of their values,
+        // quoted the way a TOML parse error quotes the line it stopped at.
+        if (_mode is "crash-quote-config" && method is not "config/read")
+        {
+            var file = Path.Combine(Home, ClientModel.CodexStateFile);
+            var lines = File.Exists(file) ? File.ReadAllLines(file).Where(line => line.Length > 0).ToArray() : [];
+
+            Ended = true;
+            ExitCode = 101;
+            _ = _error.Append($"TOML parse error at line {lines.Length}, column 1\n  |\n{lines.Length} | {lines.LastOrDefault()}\n  | ^\n");
 
             return [];
         }

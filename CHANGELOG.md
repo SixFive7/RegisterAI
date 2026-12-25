@@ -250,6 +250,13 @@ lines in this file.
   matched before a final line feed. Such a name now exits with code 2 and the check's
   usual error, and nothing runs. Before, `unregister --name` with such a name ran with it.
 
+- 🐛 **What Codex's app-server printed when it stopped no longer shows a value given with `--env`.**
+  When the conversation that writes an entry's settings ended before it answered, the
+  advice `codex-settings-not-set` quoted the app-server's output as it was, so an error
+  that quoted a line of `config.toml`, as a TOML parse error does, showed the value of a
+  variable the entry was given. That output is redacted now, as the rest of what a client
+  prints is, and before it is cut to 300 characters, so a cut leaves no part of a value.
+
 ## [0.4.0] - 2026-12-21
 
 RegisterAI registers a local MCP server with Claude Code and Codex by running each
