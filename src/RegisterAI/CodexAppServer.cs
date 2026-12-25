@@ -99,9 +99,6 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
     /// <summary>How the entry's batch was answered, or null when it was not.</summary>
     public BatchAnswer? Batch { get; private set; }
 
-    /// <summary>Whether Codex took anything of this conversation.</summary>
-    public bool WroteAnything => Batch is { Written: true } || Answers.Any(answer => answer.Written);
-
     /// <summary>One line per message answered, for <c>said</c>.</summary>
     public IReadOnlyList<string> Transcript => _transcript;
 
