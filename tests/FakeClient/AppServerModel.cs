@@ -12,7 +12,7 @@ namespace RegisterAI.FakeClient;
 /// <summary>
 /// A model of <c>codex app-server</c> as far as RegisterAI talks to it: one JSON message
 /// per line without a <c>jsonrpc</c> member, <c>initialize</c> first, then
-/// <c>config/value/write</c>, <c>config/batchWrite</c> and <c>config/read</c> on the
+/// <c>config/value/write</c> and <c>config/batchWrite</c> on the
 /// servers the Codex model of <see cref="ClientModel"/> keeps. It answers the way
 /// codex-cli 0.178.0-alpha.5 does, measured 2026-12-15: a request before
 /// <c>initialize</c> is refused with <c>Not initialized</c>, a write into a server that
@@ -20,9 +20,7 @@ namespace RegisterAI.FakeClient;
 /// leaves the servers as they were, a value of null removes the key, and a method it
 /// does not have is answered with code -32600 and the words <c>unknown variant</c>. A
 /// batch is checked whole before any of it is written, so one edit it refuses leaves the
-/// file as it was, as codex-cli 0.179.0-alpha.5.1 does, measured 2026-12-21; and with
-/// <c>includeLayers</c>, <c>config/read</c> answers each layer's own table, the user's as
-/// the file holds it.
+/// file as it was, as codex-cli 0.179.0-alpha.5.1 does, measured 2026-12-21.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,10 +32,10 @@ namespace RegisterAI.FakeClient;
 /// values, the most a refusal could echo of what it was sent; <c>ignore-batch</c> answers a batch as taken and writes
 /// none of it; <c>crash-after-batch</c> writes a batch and exits 101 before it answers; <c>silent</c> never answers; <c>stuck</c> does not even
 /// read its input, so the end of it does not end the process; <c>crash</c> answers
-/// <c>initialize</c> and a read, and exits 101 at the first write; <c>crash-quote-config</c> does
+/// <c>initialize</c> and exits 101 at the first write; <c>crash-quote-config</c> does
 /// the same with the error a TOML parse error prints, quoting the line of its config.toml that
 /// holds the last variable of an entry; <c>refuse-quote-config</c> refuses every
-/// read and write with that same error; <c>noisy</c> prints a line that is not JSON before each answer, the
+/// write with that same error; <c>noisy</c> prints a line that is not JSON before each answer, the
 /// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
 /// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
 /// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
@@ -263,7 +261,6 @@ internal sealed class AppServerModel
         {
             "config/value/write" => _mode is not "no-value-write",
             "config/batchWrite" => _mode is not "no-batch-write",
-            "config/read" => true,
             _ => false,
         };
 
@@ -272,7 +269,7 @@ internal sealed class AppServerModel
             return [Refusal(id, $"Invalid request: unknown variant `{method}`, expected one of `initialize`, `thread/start`, `config/read`", null)];
         }
 
-        if (_mode is "crash" && method is not "config/read")
+        if (_mode is "crash")
         {
             Ended = true;
             ExitCode = 101;
@@ -281,7 +278,7 @@ internal sealed class AppServerModel
             return [];
         }
 
-        if (_mode is "crash-quote-config" && method is not "config/read")
+        if (_mode is "crash-quote-config")
         {
             Ended = true;
             ExitCode = 101;
@@ -296,12 +293,7 @@ internal sealed class AppServerModel
         }
 
         var parameters = message["params"] as JsonObject ?? [];
-        var answered = method switch
-        {
-            "config/read" => Read(id),
-            "config/batchWrite" => Batch(id, parameters),
-            _ => Write(id, parameters),
-        };
+        var answered = method is "config/batchWrite" ? Batch(id, parameters) : Write(id, parameters);
 
         // A batch it wrote and then crashed on has no answer.
         return answered is null ? [] : [answered];
@@ -386,45 +378,6 @@ internal sealed class AppServerModel
         }
 
         return Result(id, Written(servers, managed));
-    }
-
-    /// <summary>
-    /// What the configuration holds: the merged view, and with it the layers, of which the
-    /// user's is the file as it is, without a key the model keeps as null, and with a
-    /// key that is a table of its own after the others, where TOML has it.
-    /// </summary>
-    private string Read(JsonNode id)
-    {
-        var servers = ClientModel.LoadServers(Home);
-        var file = new JsonObject();
-
-        foreach (var (name, server) in servers)
-        {
-            file[name] = server is JsonObject table
-                ? new JsonObject([.. table.Where(pair => pair.Value is not null).OrderBy(pair => pair.Value is JsonObject).Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value!.DeepClone()))])
-                : server?.DeepClone();
-        }
-
-        return Result(id, new JsonObject
-        {
-            ["config"] = new JsonObject { ["mcp_servers"] = file.DeepClone() },
-            ["origins"] = new JsonObject(),
-            ["layers"] = new JsonArray(
-                new JsonObject
-                {
-                    ["name"] = new JsonObject { ["type"] = "sessionFlags" },
-                    ["version"] = "sha256:0",
-                    ["config"] = new JsonObject { ["features"] = new JsonObject { ["plugins"] = false } },
-                    ["disabledReason"] = null,
-                },
-                new JsonObject
-                {
-                    ["name"] = new JsonObject { ["type"] = "user", ["file"] = Path.Combine(Home, ClientModel.CodexStateFile), ["profile"] = null },
-                    ["version"] = Version(servers),
-                    ["config"] = new JsonObject { ["mcp_servers"] = file },
-                    ["disabledReason"] = null,
-                }),
-        });
     }
 
     /// <summary>Why an edit is refused, in Codex's words, or null when it is taken.</summary>

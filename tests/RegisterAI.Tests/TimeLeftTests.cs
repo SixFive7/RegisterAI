@@ -18,8 +18,9 @@ internal sealed class TimeLeftTests
     /// <summary>
     /// A write runs with exactly the time it needs left, and with a hundredth of a second
     /// less nothing of it does: 3 s, or half of <c>--timeout</c> when that is less, for
-    /// each command it takes, and a rewrite of the caller's own Codex entry is one, the
-    /// conversation that writes it in place. The clock stands still while the write runs,
+    /// each command it takes: a rewrite of the caller's own Codex entry is one, the
+    /// conversation that writes it in place, and an entry taken over is two, the remove and
+    /// the add, also where the call names a setting. The clock stands still while the write runs,
     /// so a new or rewritten entry then has the same time left for its approval. The command that was
     /// not started is in <c>ran</c> without an exit code, the refusal says what was left
     /// and what is needed, the entry stays as it was with its settings not known, and the
@@ -37,6 +38,8 @@ internal sealed class TimeLeftTests
     [Arguments("remove", "1", 0.5, "removing the entry needs 0.5 s, and 0.4 s of the run's --timeout of 1 s was left")]
     [Arguments("rewrite", "30", 3.0, "writing the entry again needs 3 s, and 2.9 s of the run's --timeout of 30 s was left")]
     [Arguments("rewrite", "5", 2.5, "writing the entry again needs 2.5 s, and 2.4 s of the run's --timeout of 5 s was left")]
+    [Arguments("take-over", "30", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 30 s was left")]
+    [Arguments("take-over", "5", 5.0, "removing the entry and writing it again needs 5 s, and 4.9 s of the run's --timeout of 5 s was left")]
     public async Task AWriteIsStartedOnlyWithTheTimeItNeeds(string write, string timeout, double needed, string refusal)
     {
         var all = double.Parse(timeout, CultureInfo.InvariantCulture);
@@ -49,7 +52,7 @@ internal sealed class TimeLeftTests
 
             if (write is not "add")
             {
-                bench.WriteCodexEntry(bench.CodexHome, bench.Server);
+                bench.WriteCodexEntry(bench.CodexHome, write is "take-over" ? @"D:\Other\demo-mcp.exe" : bench.Server);
             }
 
             bench.Clock = clock;
@@ -59,6 +62,7 @@ internal sealed class TimeLeftTests
             {
                 "remove" => ["unregister", .. place],
                 "rewrite" => ["register", .. place, "--replace", "--", bench.Server],
+                "take-over" => ["register", .. place, "--take-over", "--codex-tool-timeout", "700", "--", bench.Server],
                 _ => ["register", .. place, "--", bench.Server],
             });
 
@@ -73,6 +77,7 @@ internal sealed class TimeLeftTests
         {
             "remove" => "list remove list",
             "rewrite" => "list get app-server list get app-server get",
+            "take-over" => "list remove add list get app-server get",
             _ => "list add list get app-server get",
         });
         await Assert.That(written).IsEqualTo(write is "remove" ? string.Empty : "demo");
@@ -89,7 +94,7 @@ internal sealed class TimeLeftTests
         await Assert.That(write is "rewrite" ? first.Argv[^1] : first.Argv[2]).IsEqualTo(write switch
         {
             "add" => "add",
-            "remove" => "remove",
+            "remove" or "take-over" => "remove",
             _ => "app-server",
         });
         await Assert.That(first.ExitCode).IsNull();
@@ -225,107 +230,36 @@ internal sealed class TimeLeftTests
     }
 
     /// <summary>
-    /// For Codex the read after the writes is a command too. Where the app-server does not
-    /// take the entry in place and it is removed, with nothing left once the remove has
-    /// run, neither the add nor the list after it starts, so the entry reads unreadable and
-    /// not absent, the run fails with exit code 1, and the entry is gone.
+    /// For Codex the read after the writes is a command too. With nothing left once the
+    /// remove of an entry taken over has run, neither the add nor the list after it starts,
+    /// so the entry reads unreadable and not absent, the run fails with exit code 1, and the
+    /// entry is gone.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task ACodexEntryAlreadyRemovedReadsUnreadableWhenNothingIsLeft()
     {
         var clock = new StoppedClock();
-        using var bench = Bench.Create("timerewritecodex");
+        using var bench = Bench.Create("timetakeover");
 
-        bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-        bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
+        bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
         bench.Clock = clock;
         Spend(bench, clock, "remove", 30);
 
-        var run = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server);
+        var run = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--take-over", "--", bench.Server);
         var nothing = run.Results[0];
 
-        await Assert.That(string.Join(' ', bench.Runner.Verbs)).IsEqualTo("list get app-server remove");
-        await Assert.That(nothing.Ran.Count).IsEqualTo(6);
-        await Assert.That(nothing.Ran[4].Argv[2]).IsEqualTo("add");
-        await Assert.That(nothing.Ran[4].ExitCode).IsNull();
-        await Assert.That(nothing.Ran[5].Argv[2]).IsEqualTo("list");
-        await Assert.That(nothing.Ran[5].ExitCode).IsNull();
+        await Assert.That(string.Join(' ', bench.Runner.Verbs)).IsEqualTo("list remove");
+        await Assert.That(nothing.Ran.Count).IsEqualTo(4);
+        await Assert.That(nothing.Ran[2].Argv[2]).IsEqualTo("add");
+        await Assert.That(nothing.Ran[2].ExitCode).IsNull();
+        await Assert.That(nothing.Ran[3].Argv[2]).IsEqualTo("list");
+        await Assert.That(nothing.Ran[3].ExitCode).IsNull();
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(run.ExitCode).IsEqualTo(1);
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
-        await Assert.That(nothing.Error!).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: ");
-        await Assert.That(nothing.Error!).Contains(" codex.exe could not be started: the run's --timeout of 30 s was spent before it started");
+        await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started: the run's --timeout of 30 s was spent before it started");
         await Assert.That(ClientModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
-    }
-
-    /// <summary>
-    /// A rewrite of the caller's own Codex entry that the app-server does not take in place
-    /// removes the entry, adds it again and writes the old entry's settings back in a
-    /// conversation after the add, which writes none of them. Once the remove has run,
-    /// that conversation starts with whatever is left, as the add does, because refusing
-    /// it would lose them for good; with nothing left it is not started. Before the
-    /// remove such a rewrite needs what a write needs for each of its three commands.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task ARewriteThatCarriesSettingsWritesThemBackWithWhateverIsLeft()
-    {
-        static async Task<(EngineResult Run, string Verbs, string? Kept)> run(string verb, double seconds, int call = 1)
-        {
-            var clock = new StoppedClock();
-            using var bench = Bench.Create("timecarry");
-
-            bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-            Bench.SetCodexKeys(bench.CodexHome, ("tool_timeout_sec", 700));
-            bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
-            bench.Clock = clock;
-            Spend(bench, clock, verb, seconds, call);
-
-            var result = await bench.RunAsync("register", "--name", "demo", "--client", "codex", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server);
-            var kept = bench.CodexKeys().GetValueOrDefault("tool_timeout_sec");
-
-            return (result, string.Join(' ', bench.Runner.Verbs), kept);
-        }
-
-        // The add left less than a write needs, and the settings are written back all the same.
-        var (late, talked, kept) = await run("add", 30 - 2.99);
-        var carried = late.Results[0];
-
-        await Assert.That(talked).IsEqualTo("list get app-server remove add list get app-server get");
-        await Assert.That(carried.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(late.ExitCode).IsEqualTo(0);
-        await Assert.That(kept).IsEqualTo("700");
-        await Assert.That(carried.Advice.Select(advice => advice.Code)).DoesNotContain("codex-settings-not-set");
-
-        // The read after the add spent more than was left: nothing is said to an app-server.
-        var (spent, silent, lost) = await run("get", 31, call: 2);
-        var gone = spent.Results[0];
-
-        await Assert.That(silent).IsEqualTo("list get app-server remove add list get");
-        await Assert.That(gone.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(spent.ExitCode).IsEqualTo(0);
-        await Assert.That(lost).IsNull();
-        await Assert.That(gone.Ran.Last(ran => ran.Argv[^1] is "app-server").ExitCode).IsNull();
-        await Assert.That(gone.Advice.Single(advice => advice.Code is "codex-settings-not-set").Text).Contains(
-            "'codex app-server' could not be started: the run's --timeout of 30 s was spent before it started");
-
-        // Before the remove, three commands: the remove, the add and the conversation. The
-        // conversation that did not write the entry in place came before and spent nothing.
-        var (enough, all, _) = await run("list", 30 - 9);
-
-        await Assert.That(all).IsEqualTo("list get app-server remove add list get app-server get");
-        await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Replaced);
-
-        var (tooLittle, read, still) = await run("list", 30 - 8.99);
-        var refused = tooLittle.Results[0];
-
-        await Assert.That(read).IsEqualTo("list get app-server");
-        await Assert.That(refused.Action).IsEqualTo(Change.Failed);
-        await Assert.That(tooLittle.ExitCode).IsEqualTo(1);
-        await Assert.That(still).IsEqualTo("700");
-        await Assert.That(refused.Error).EndsWith(
-            "codex.exe was not started: removing the entry, writing it again and writing back its settings needs 9 s, and 8.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
     }
 
     /// <summary>A read is started while anything is left, and not when nothing is, as before.</summary>
@@ -360,15 +294,16 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Before.Codex!.Error!).Contains("could not be started: the run's --timeout of 30 s was spent before it started");
     }
 
-    /// <summary>Lets one call of one verb take this long, the first unless told which, and has the model answer every call as before.</summary>
-    private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds, int call = 1)
+    /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>
+    private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds)
     {
-        var seen = 0;
+        var spent = false;
 
         bench.Runner.Answer = _ =>
         {
-            if (bench.Runner.Verbs[^1] == verb && ++seen == call)
+            if (!spent && bench.Runner.Verbs[^1] == verb)
             {
+                spent = true;
                 clock.Pass(seconds);
             }
 

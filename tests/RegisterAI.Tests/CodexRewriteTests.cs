@@ -10,9 +10,9 @@ namespace RegisterAI.Tests;
 /// <summary>
 /// A rewrite of the caller's own Codex entry, against the client model in process. It is
 /// written in place, through one <c>config/batchWrite</c> of its command, arguments and
-/// variables, so every other key of its table stays. Only when the app-server does not
-/// take that write, and the entry still reads as before, is it removed and added again,
-/// and the advice names what that dropped.
+/// variables, so every other key of its table stays. When the app-server does not take
+/// that write the run fails, and the entry is as it was: it is never removed and added
+/// again, which would drop those keys.
 /// </summary>
 internal sealed class CodexRewriteTests
 {
@@ -75,76 +75,54 @@ internal sealed class CodexRewriteTests
     }
 
     /// <summary>
-    /// When the app-server does not take the write in place, and the entry still reads as
-    /// before, the entry is removed and added again, the settings RegisterAI carries over
-    /// are written back where Codex takes them, and the advice names the server's file and
-    /// every other key of the old table as it stood, with its value where that says how the
-    /// entry and its tools are used and without it otherwise, says why the write in place
-    /// was not taken, and that the entry's approval now holds for each of its tools. An
-    /// app-server that stopped after the write was sent is read back first: the entry
-    /// still reads as before, so the write was not taken.
+    /// When the app-server does not take the write in place, or cannot be talked to at all,
+    /// the run fails with exit code 1 and every key of the entry is as it was. The error
+    /// says why in Codex's own words, that the entry is as it was, and what a person can do;
+    /// where nothing is left to read the entry back with, it says that nothing was written.
     /// </summary>
     /// <param name="mode">How the app-server misbehaves.</param>
-    /// <param name="why">What the advice says of it.</param>
+    /// <param name="timeout">The run's <c>--timeout</c>.</param>
+    /// <param name="why">What the error says of it.</param>
+    /// <param name="rest">What the error says after that.</param>
     /// <param name="verbs">The calls of the run.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("no-batch-write", "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "list get app-server remove add list get app-server get")]
-    [Arguments("refuse-batch", "Codex refused the write: Invalid configuration: the fake app-server was told to refuse", "list get app-server remove add list get app-server get")]
-    [Arguments("crash", "'codex app-server' exited 101", "list get app-server list remove add list get app-server get")]
-    public async Task WhenCodexDoesNotTakeTheEntryInPlaceItIsAddedAgainAndTheAdviceNamesWhatIsGone(string mode, string why, string verbs)
+    [Arguments("no-batch-write", "30", "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("refuse-batch", "30", "Codex refused the write: Invalid configuration: the fake app-server was told to refuse", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("crash", "30", "'codex app-server' exited 101", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("absent", "30", "'codex app-server' exited 1, saying: Error: stdin is not a terminal", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("silent", "1", "'codex app-server' did not answer in time and was stopped", "Nothing was written. Run it again with a larger --timeout.", "list get app-server")]
+    public async Task AWriteInPlaceCodexDoesNotTakeFailsAndLeavesTheEntryAsItWas(string mode, string timeout, string why, string rest, string verbs)
     {
-        using var bench = Bench.Create("codexfallback");
-
-        bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-        Bench.SetCodexKeys(bench.CodexHome, [.. PersonsKeys(), ("note", "C:\\Apps\\Demo\\kept.txt")]);
-        bench.Variables[AppServerModel.ModeVariable] = mode;
-
-        var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
-        var dropped = result.Advice.Where(item => item.Code == NotSet && item.Text.Contains("removed the entry and added it again", StringComparison.Ordinal)).ToList();
-
-        await Assert.That(result.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome)["demo"]!["args"]!.ToJsonString()).IsEqualTo("[\"--stdio\"]");
-        await Assert.That(dropped.Count).IsEqualTo(1);
-        await Assert.That(dropped[0].Text).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: " + why);
-        await Assert.That(dropped[0].Text).EndsWith(
-            $"so these keys of the old entry in '{Path.Combine(bench.CodexHome, "config.toml")}' are gone: enabled = false; disabled_tools = [\"x\"]; env_vars = [\"DEMO_TOKEN\"]; note, whose value is not repeated here; tools.send.approval_mode = \"prompt\". The entry's approval now holds for each of its tools.");
-        await Assert.That(dropped[0].Text.Contains("kept.txt", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(Kept(ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo(mode is "crash" ? string.Empty : "default_tools_approval_mode=\"prompt\"");
-    }
-
-    /// <summary>
-    /// When the app-server answers nothing, so the old table could not be read before it
-    /// was removed, the advice says that, and what may be gone with it.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task WhenTheOldTableCouldNotBeReadTheAdviceSaysWhatMayBeGone()
-    {
-        using var bench = Bench.Create("codexunread");
+        using var bench = Bench.Create("codexnottaken");
 
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
         Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
-        bench.Variables[AppServerModel.ModeVariable] = "absent";
+        bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
-        var dropped = result.Advice.Single(item => item.Code == NotSet && item.Text.Contains("removed the entry and added it again", StringComparison.Ordinal));
+        var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
+        var run = await bench.RunAsync(Register(bench, ["--replace", "--timeout", timeout], "--stdio"));
+        var result = run.Results[0];
 
-        await Assert.That(result.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(dropped.Text).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: 'codex app-server' exited 1");
-        await Assert.That(dropped.Text).Contains(
-            $"and the old entry's table in '{Path.Combine(bench.CodexHome, "config.toml")}' could not be read first, so any rule it had for one tool, any list of disabled tools and every other key it had beside those settings are gone, and the entry's approval holds for each of its tools.");
+        await Assert.That(result.Action).IsEqualTo(Change.Failed);
+        await Assert.That(run.ExitCode).IsEqualTo(1);
+        await Assert.That(result.Error!).StartsWith("Codex's app-server ");
+        await Assert.That(result.Error!).Contains("the entry's command, arguments and variables in place: " + why);
+        await Assert.That(result.Error!).EndsWith(". " + rest + " To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
+        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
+        await Assert.That(result.Manual!).Contains("mcp add demo");
+        await Assert.That(result.Advice).IsEmpty();
     }
 
     /// <summary>
     /// An app-server that stopped after the write in place was sent, for a rewrite that
     /// changes nothing Codex prints back, leaves it unknown whether the write was taken: the
-    /// entry is not removed and added again, the run fails, and the error says why.
+    /// run fails, and the error says why.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AWriteInPlaceNobodyCanTellWasTakenIsNotFollowedByARemove()
+    public async Task AWriteInPlaceNobodyCanTellWasTakenFails()
     {
         using var bench = Bench.Create("codexunknown");
 
@@ -158,18 +136,18 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
         await Assert.That(result.Error).IsEqualTo(
-            "Codex's app-server stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry reads back the same either way, because RegisterAI compares a variable by its name alone, so RegisterAI did not remove it and add it again. Run it again.");
+            "Codex's app-server stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry reads back the same either way, because RegisterAI compares a variable by its name alone, so whether it was written is not known. Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
         await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
     /// <summary>
     /// An app-server that stopped after the write in place was sent, where the entry then
-    /// cannot be read back, leaves it unknown whether the write was taken: the run fails
-    /// without a remove, and the entry is as it was.
+    /// cannot be read back, leaves it unknown whether the write was taken: the run fails,
+    /// and the error says that, with the reason the read gave.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AWriteInPlaceThatCannotBeReadBackIsNotFollowedByARemove()
+    public async Task AWriteInPlaceThatCannotBeReadBackFails()
     {
         using var bench = Bench.Create("codexunreadback");
 
@@ -185,14 +163,13 @@ internal sealed class CodexRewriteTests
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
-        await Assert.That(result.Error).EndsWith("the fake app-server was told to crash. The entry could not be read back, so RegisterAI did not remove it and add it again. Run it again.");
+        await Assert.That(result.Error).Contains("the fake app-server was told to crash. The entry could not be read back, so whether it was written is not known: 'codex mcp list --json' exited 1, saying: the fake list was told to fail, so what Codex has registered is not known. Run it again, after an update of Codex if it keeps failing.");
         await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
     /// <summary>
     /// An app-server that wrote the entry in place and stopped before it answered is read
-    /// back: the entry reads as asked and no longer as before, so the write was taken, and
-    /// it is not removed and added again.
+    /// back: the entry reads as asked and no longer as before, so the write was taken.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -216,12 +193,11 @@ internal sealed class CodexRewriteTests
 
     /// <summary>
     /// When Codex answers that it took the write in place and the entry does not read back
-    /// as asked, the run fails and the entry is not removed and added again, because the
-    /// write went somewhere that Codex does not read the entry from.
+    /// as asked, the run fails, and the error says how the entry reads.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AWriteInPlaceThatDoesNotReadBackFailsWithoutARemove()
+    public async Task AWriteInPlaceThatDoesNotReadBackFails()
     {
         using var bench = Bench.Create("codexignored");
 
@@ -232,30 +208,7 @@ internal sealed class CodexRewriteTests
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
-        await Assert.That(result.Error).IsEqualTo($"Codex's app-server took the entry's command, arguments and variables in place, but the entry reads back as '{bench.Server}' with 0 argument(s) and 0 variable(s), not as written.");
-    }
-
-    /// <summary>
-    /// When the old table held nothing the remove and add drop beyond the settings RegisterAI
-    /// carries over, an older key Codex reads in a setting's place included, the fallback
-    /// names nothing.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task WhenNothingIsLostTheFallbackNamesNothing()
-    {
-        using var bench = Bench.Create("codexnothing");
-
-        bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "prompt"), ("tool_timeout_sec", 700), ("startup_timeout_ms", 20000));
-        bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
-
-        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
-
-        await Assert.That(result.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server remove add list get app-server get");
-        await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();
-        await Assert.That(Kept(ClientModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo("default_tools_approval_mode=\"prompt\" startup_timeout_sec=20 tool_timeout_sec=700");
+        await Assert.That(result.Error).IsEqualTo($"Codex's app-server took the entry's command, arguments and variables in place, but the entry reads back as '{bench.Server}' with 0 argument(s) and 0 variable(s), not as written. Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
     }
 
     /// <summary>
@@ -286,130 +239,6 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Ran[^1].Argv[^1]).IsEqualTo("app-server");
         await Assert.That(result.Ran[^1].ExitCode).IsNull();
         await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
-    }
-
-    /// <summary>
-    /// When the app-server refused the write in place and took the time that a remove, an
-    /// add and the conversation writing back the entry's settings need, the remove is not
-    /// started: the entry stays as it was, with every key, and the error says why the write
-    /// in place was not taken and what was left.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task TimeSpentInAConversationCodexRefusedLeavesTheEntryAsItWas()
-    {
-        var clock = new StoppedClock();
-        using var bench = Bench.Create("codexrefusedlate");
-
-        bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-        Bench.SetCodexKeys(bench.CodexHome, PersonsKeys());
-        bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
-
-        var before = ClientModel.LoadServers(bench.CodexHome).ToJsonString();
-
-        bench.Clock = clock;
-        bench.Runner.DuringTalk = _ => clock.Pass(30 - 8.99);
-
-        var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
-
-        await Assert.That(result.Action).IsEqualTo(Change.Failed);
-        await Assert.That(result.Error).StartsWith("Codex's app-server did not take the entry's command, arguments and variables in place: Codex refused the write: Invalid request: unknown variant `config/batchWrite`");
-        await Assert.That(result.Error).EndsWith("codex.exe was not started: removing the entry, writing it again and writing back its settings needs 9 s, and 8.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server");
-        await Assert.That(ClientModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
-    }
-
-    /// <summary>
-    /// Once a rewrite has removed the entry, a setting the call names is gone with it, as
-    /// one the old entry had is, because <c>codex mcp add</c> writes none of them: the
-    /// conversation after the add that writes it starts with whatever is left. That holds
-    /// for an entry taken over, which passes nothing on, and for the
-    /// approval <c>--tool-approval approve</c> asks for. Before the remove such a rewrite
-    /// needs what a write needs for each of its three commands. A setting the call takes
-    /// away is not there after the add, so nothing writes it, also an approval
-    /// <c>--codex-tool-approval unset</c> takes away where <c>--tool-approval approve</c>
-    /// asks for one, and the approval a new entry gets by default is not counted for an old
-    /// entry that had none: such a rewrite needs what a write needs for two.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task ASettingTheCallNamesIsWrittenAfterTheRemoveWithWhateverIsLeft()
-    {
-        static async Task<(EngineResult Run, string Verbs, JsonObject? Entry)> run(string[] options, string verb, double seconds, bool foreign = false)
-        {
-            var clock = new StoppedClock();
-            using var bench = Bench.Create("codexnamedtime");
-            var home = bench.CodexHome;
-
-            bench.WriteCodexEntry(home, foreign ? Path.Combine(bench.Profile, "elsewhere", "other-mcp.exe") : bench.Server);
-            bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
-            bench.Clock = clock;
-            Spend(bench, clock, verb, seconds);
-
-            var result = await bench.RunAsync(Register(bench, options));
-
-            return (result, Sequence(bench.Runner.Verbs), ClientModel.LoadServers(home)["demo"]?.AsObject());
-        }
-
-        const string Again = "list get app-server remove add list get app-server get";
-        string[] named = ["--replace", "--codex-tool-timeout", "700"];
-
-        // The add left less than a write needs, and the setting asked for is written all the same.
-        var (late, talked, entry) = await run(named, "add", 30 - 2.99);
-
-        await Assert.That(talked).IsEqualTo(Again);
-        await Assert.That(late.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(late.ExitCode).IsEqualTo(0);
-        await Assert.That(entry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
-        await Assert.That(late.Results[0].Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-
-        var (taken, takenOver, takenEntry) = await run(["--take-over", "--codex-tool-timeout", "700"], "add", 30 - 2.99, foreign: true);
-
-        await Assert.That(takenOver).IsEqualTo("list remove add list get app-server get");
-        await Assert.That(taken.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(takenEntry!["tool_timeout_sec"]?.ToJsonString()).IsEqualTo("700");
-
-        var (approved, approving, approvedEntry) = await run(["--replace", "--tool-approval", "approve"], "add", 30 - 2.99);
-
-        await Assert.That(approving).IsEqualTo(Again);
-        await Assert.That(approved.Results[0].Action).IsEqualTo(Change.Replaced);
-        await Assert.That(approvedEntry!["default_tools_approval_mode"]?.ToJsonString()).IsEqualTo("\"approve\"");
-
-        // Before the remove, three commands: the remove, the add and the conversation. The
-        // conversation that did not write the entry in place came before and spent nothing.
-        var (enough, all, _) = await run(named, "list", 30 - 9);
-
-        await Assert.That(all).IsEqualTo(Again);
-        await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Replaced);
-
-        var (tooLittle, read, still) = await run(named, "list", 30 - 8.99);
-
-        await Assert.That(read).IsEqualTo("list get app-server");
-        await Assert.That(tooLittle.Results[0].Action).IsEqualTo(Change.Failed);
-        await Assert.That(tooLittle.ExitCode).IsEqualTo(1);
-        await Assert.That(still!.ContainsKey("tool_timeout_sec")).IsFalse();
-        await Assert.That(tooLittle.Results[0].Error).EndsWith(
-            "codex.exe was not started: removing the entry, writing it again and writing the settings asked for needs 9 s, and 8.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
-
-        // A setting taken away is written by nothing after the add, and the approval an
-        // entry that had none gets by default is not counted: two commands.
-        string[] unset = ["--replace", "--codex-tool-timeout", "unset"];
-        var (two, both, _) = await run(unset, "list", 30 - 6);
-
-        await Assert.That(both).IsEqualTo(Again);
-        await Assert.That(two.Results[0].Action).IsEqualTo(Change.Replaced);
-
-        var (tooLittleForTwo, refusedRead, _) = await run(unset, "list", 30 - 5.99);
-
-        await Assert.That(refusedRead).IsEqualTo("list get app-server");
-        await Assert.That(tooLittleForTwo.Results[0].Error).EndsWith(
-            "codex.exe was not started: removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
-
-        // For Codex the Codex option wins, so nothing is written after the add.
-        var (overruled, overruling, _) = await run(["--replace", "--tool-approval", "approve", "--codex-tool-approval", "unset"], "list", 30 - 6);
-
-        await Assert.That(overruling).IsEqualTo("list get app-server remove add list get");
-        await Assert.That(overruled.Results[0].Action).IsEqualTo(Change.Replaced);
     }
 
     /// <summary>
@@ -470,7 +299,7 @@ internal sealed class CodexRewriteTests
         var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk" + new string('k', longer)]))).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
-        await Assert.That(result.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(result.Action).IsEqualTo(mode is "" ? Change.Replaced : Change.Failed);
         await Assert.That(result.Said).IsNotNull();
         await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
     }

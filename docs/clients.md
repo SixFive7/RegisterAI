@@ -148,10 +148,7 @@ These are not held by a test:
   - A batch with one edit Codex refused, an `args` of `5`, was answered with -32600 and
     `configValidationError`, and the file kept none of the batch. The message repeated
     the value it refused.
-  - `config/read` with `includeLayers` answered the merged configuration, with every key
-    Codex knows, and beside it each layer: the session's flags, the home's `config.toml`
-    as the file holds it, and the system's file.
-  - Read in the app-server's protocol, not run: `config/read`, `config/value/write` and
+  - Read in the app-server's protocol, not run: `config/value/write` and
     `config/batchWrite` are there at rust-v0.103.0, rust-v0.123.0, rust-v0.159.0 and
     rust-v0.179.0-alpha.5.1.
 - Read in Codex's source, not run: the `plugins` feature is there, stable and on by

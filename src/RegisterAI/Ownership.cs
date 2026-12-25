@@ -19,10 +19,9 @@ namespace RegisterAI;
 /// <para>
 /// Naming the command allows for spelling: two full paths name the same command when
 /// they are the same path once separators, case, doubled separators, <c>.</c> and
-/// <c>..</c> and 8.3 short names are set aside. A needless rewrite is not harmless:
-/// <c>codex mcp add</c> writes a fresh table and drops every setting a person added to
-/// the old one. A link or a junction that reaches the same file today is not the same
-/// path, because it can be pointed elsewhere tomorrow: an install that moves a link to
+/// <c>..</c> and 8.3 short names are set aside. A needless rewrite is not harmless: it
+/// drops the arguments and variables a person added. A link or a junction that reaches
+/// the same file today is not the same path, because it can be pointed elsewhere tomorrow: an install that moves a link to
 /// a new version folder would leave an entry on the old one. A bare name and a command
 /// with a variable are compared as written, case aside.
 /// </para>

@@ -23,7 +23,7 @@ Fixes ship in a new release. Only the newest release receives them.
   line.
 - Three settings of a Codex entry, `default_tools_approval_mode`,
   `startup_timeout_sec` and `tool_timeout_sec`, only through `codex app-server`, and
-  only those asked for or carried over from the caller's own old entry, and the approval.
+  only those asked for and the approval.
   A register that does not say otherwise writes `default_tools_approval_mode = "approve"`
   where the entry has no approval mode, which lets Codex run the server's tools without
   asking; a mode the entry has stays, and `--tool-approval unset` writes none. A foreign

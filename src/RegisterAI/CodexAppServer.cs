@@ -12,12 +12,12 @@ namespace RegisterAI;
 /// One conversation with <c>codex app-server</c>, the JSON-RPC interface Codex's own apps
 /// change its configuration through: one JSON message per line, without a
 /// <c>jsonrpc</c> member. It initializes, then writes each key with
-/// <c>config/value/write</c> and waits for each answer before the next. With an entry to
-/// write again, it first reads the entry's table with <c>config/read</c> and writes the
-/// entry's command, arguments and variables in one <c>config/batchWrite</c>.
+/// <c>config/value/write</c> and waits for each answer before the next; or, with an entry
+/// to write again, that entry's command, arguments and variables in one
+/// <c>config/batchWrite</c>.
 /// </summary>
 /// <param name="edits">The keys to write, in order.</param>
-/// <param name="entry">The entry to write again in place, or null.</param>
+/// <param name="entry">The entry to write again in place, instead of the keys, or null.</param>
 /// <remarks>
 /// <para>
 /// Every answer is waited for before the input is ended: the app-server stops taking
@@ -37,16 +37,15 @@ namespace RegisterAI;
 /// Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes: a batch that
 /// replaces <c>command</c>, <c>args</c> and <c>env</c> of an entry leaves every other key
 /// of its table and the comments of the file as they were, and replaces the whole
-/// <c>env</c> table; a batch with one edit Codex refuses writes none of them; and
-/// <c>config/read</c> with <c>includeLayers</c> answers the user configuration's own table,
-/// as the file holds it, beside the merged view. The three methods are in the
-/// app-server's protocol at rust-v0.103.0, rust-v0.123.0, rust-v0.159.0 and
-/// rust-v0.179.0-alpha.5.1, read in its source and not run for the older ones.
+/// <c>env</c> table; and a batch with one edit Codex refuses writes none of them. Both
+/// methods are in the app-server's protocol at rust-v0.103.0, rust-v0.123.0, rust-v0.159.0
+/// and rust-v0.179.0-alpha.5.1, read in its source and not run for the older ones.
 /// </para>
 /// </remarks>
 internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
 {
     private const int Initialize = 0;
+    private const int FirstWrite = 1;
     private readonly List<string> _transcript = [];
 
     /// <summary>The app-server's arguments: plugins switched off for this one process, then the subcommand.</summary>
@@ -81,17 +80,6 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
 
     /// <summary>Why the conversation stopped before every edit was answered, or null.</summary>
     public string? Failure { get; private set; }
-
-    /// <summary>
-    /// The entry's table as the user configuration holds it, read before the entry is
-    /// written again: each key with its value as JSON, a table's keys under its own name
-    /// with a dot, and the command, arguments and variables left out; null when it was not
-    /// read.
-    /// </summary>
-    public IReadOnlyList<KeyValuePair<string, string>>? Table { get; private set; }
-
-    /// <summary>Why the table was not read, or null.</summary>
-    public string? TableUnread { get; private set; }
 
     /// <summary>Whether the entry's batch was sent.</summary>
     public bool BatchSent { get; private set; }
@@ -156,30 +144,26 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         if (!await conversation.SendAsync("{\"method\":\"initialized\"}", cancellationToken).ConfigureAwait(false))
         {
             Failure = "it closed its input after initialize";
-            TableUnread = Failure;
             return;
         }
 
-        var id = Initialize + 1;
-
-        if (entry is not null && !await RewriteAsync(conversation, entry, id, cancellationToken).ConfigureAwait(false))
+        if (entry is not null)
         {
+            await RewriteAsync(conversation, entry, cancellationToken).ConfigureAwait(false);
             return;
         }
-
-        id += entry is null ? 0 : 2;
 
         for (var index = 0; index < edits.Count; index++)
         {
             var edit = edits[index];
 
-            if (!await conversation.SendAsync(Write(id + index, edit), cancellationToken).ConfigureAwait(false))
+            if (!await conversation.SendAsync(Write(FirstWrite + index, edit), cancellationToken).ConfigureAwait(false))
             {
                 Failure = string.Create(CultureInfo.InvariantCulture, $"it closed its input after {index} of {edits.Count} writes");
                 return;
             }
 
-            if (await ReplyAsync(conversation, id + index, cancellationToken).ConfigureAwait(false) is not { } reply)
+            if (await ReplyAsync(conversation, FirstWrite + index, cancellationToken).ConfigureAwait(false) is not { } reply)
             {
                 Failure = string.Create(CultureInfo.InvariantCulture, $"it ended its output after answering {index} of {edits.Count} writes");
                 return;
@@ -192,49 +176,21 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         }
     }
 
-    /// <summary>Reads the entry's table, then writes its command, arguments and variables in one batch.</summary>
-    /// <returns>Whether the conversation can go on.</returns>
-    private async Task<bool> RewriteAsync(IConversation conversation, Entry rewritten, int id, CancellationToken cancellationToken)
+    /// <summary>Writes the entry's command, arguments and variables in one batch.</summary>
+    private async Task RewriteAsync(IConversation conversation, Entry rewritten, CancellationToken cancellationToken)
     {
-        if (!await conversation.SendAsync(Message(id, "config/read", writer => writer.WriteBoolean("includeLayers", true)), cancellationToken).ConfigureAwait(false))
-        {
-            Failure = "it closed its input before the read";
-            TableUnread = Failure;
-            return false;
-        }
-
-        switch (await ReplyAsync(conversation, id, cancellationToken).ConfigureAwait(false))
-        {
-            case null:
-                Failure = "it ended its output without answering the read";
-                TableUnread = Failure;
-                return false;
-
-            case { Error: { } refused }:
-                TableUnread = "it refused the read: " + Cut(refused);
-                _transcript.Add("config/read: " + Cut(refused));
-                break;
-
-            case { Result: { } read }:
-                (Table, TableUnread) = TableOf(read, rewritten.Name);
-                _transcript.Add("config/read: " + (TableUnread ?? "answered"));
-                break;
-        }
-
-        var keys = $"mcp_servers.{rewritten.Name}.command, mcp_servers.{rewritten.Name}.args, mcp_servers.{rewritten.Name}.env";
-
-        if (!await conversation.SendAsync(BatchWrite(id + 1, rewritten), cancellationToken).ConfigureAwait(false))
+        if (!await conversation.SendAsync(BatchWrite(rewritten), cancellationToken).ConfigureAwait(false))
         {
             Failure = "it closed its input before the write";
-            return false;
+            return;
         }
 
         BatchSent = true;
 
-        if (await ReplyAsync(conversation, id + 1, cancellationToken).ConfigureAwait(false) is not { } reply)
+        if (await ReplyAsync(conversation, FirstWrite, cancellationToken).ConfigureAwait(false) is not { } reply)
         {
             Failure = "it ended its output without answering the write";
-            return false;
+            return;
         }
 
         // A refusal may repeat what it was sent, the values of the variables included, so
@@ -242,14 +198,12 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         var refusal = reply.Error is { } error ? Cut(Redaction.Apply(error, rewritten.Environment.Select(pair => pair.Value))) : null;
 
         Batch = new BatchAnswer(refusal is null, refusal);
-        _transcript.Add($"config/batchWrite {keys}: {refusal ?? reply.Status ?? "answered"}");
-
-        return true;
+        _transcript.Add($"config/batchWrite mcp_servers.{rewritten.Name}.command, mcp_servers.{rewritten.Name}.args, mcp_servers.{rewritten.Name}.env: {refusal ?? reply.Status ?? "answered"}");
     }
 
     /// <summary>The batch that writes an entry's command, arguments and variables, each in place of what was there.</summary>
-    private static string BatchWrite(int id, Entry rewritten) =>
-        Message(id, "config/batchWrite", writer =>
+    private static string BatchWrite(Entry rewritten) =>
+        Message(FirstWrite, "config/batchWrite", writer =>
         {
             writer.WriteStartArray("edits");
             WriteEdit(writer, $"mcp_servers.{rewritten.Name}.command", value => value.WriteStringValue(rewritten.Command));
@@ -292,65 +246,6 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
         value(writer);
         writer.WriteString("mergeStrategy", "replace");
         writer.WriteEndObject();
-    }
-
-    /// <summary>The entry's table in the user configuration's layer of a <c>config/read</c> answer, or why there is none.</summary>
-    private static (IReadOnlyList<KeyValuePair<string, string>>? Table, string? Problem) TableOf(JsonElement read, string name)
-    {
-        if (read.ValueKind is not JsonValueKind.Object || !read.TryGetProperty("layers", out var layers) || layers.ValueKind is not JsonValueKind.Array)
-        {
-            return (null, "it answered no layers");
-        }
-
-        foreach (var layer in layers.EnumerateArray())
-        {
-            if (layer.ValueKind is not JsonValueKind.Object
-                || !layer.TryGetProperty("name", out var layerName)
-                || layerName.ValueKind is not JsonValueKind.Object
-                || !layerName.TryGetProperty("type", out var type)
-                || type.ValueKind is not JsonValueKind.String
-                || type.GetString() is not "user")
-            {
-                continue;
-            }
-
-            if (layer.TryGetProperty("config", out var config)
-                && config.ValueKind is JsonValueKind.Object
-                && config.TryGetProperty("mcp_servers", out var servers)
-                && servers.ValueKind is JsonValueKind.Object
-                && servers.TryGetProperty(name, out var table)
-                && table.ValueKind is JsonValueKind.Object)
-            {
-                var keys = new List<KeyValuePair<string, string>>();
-
-                Flatten(table, string.Empty, keys);
-                return (keys, null);
-            }
-
-            return (null, "the user configuration holds no table of that name");
-        }
-
-        return (null, "it answered no user configuration");
-    }
-
-    private static void Flatten(JsonElement table, string prefix, List<KeyValuePair<string, string>> keys)
-    {
-        foreach (var property in table.EnumerateObject())
-        {
-            if (prefix.Length is 0 && property.Name is "command" or "args" or "env")
-            {
-                continue;
-            }
-
-            if (property.Value.ValueKind is JsonValueKind.Object)
-            {
-                Flatten(property.Value, prefix + property.Name + ".", keys);
-            }
-            else
-            {
-                keys.Add(KeyValuePair.Create(prefix + property.Name, property.Value.GetRawText()));
-            }
-        }
     }
 
     private static string Write(int id, Edit edit) =>
@@ -425,11 +320,11 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
 
             if (root.TryGetProperty("error", out var error))
             {
-                return new(null, Refusal(error), null);
+                return new(null, Refusal(error));
             }
 
             return root.TryGetProperty("result", out var result)
-                ? new(result.ValueKind is JsonValueKind.Object && result.TryGetProperty("status", out var status) && status.ValueKind is JsonValueKind.String ? status.GetString() : null, null, result.Clone())
+                ? new(result.ValueKind is JsonValueKind.Object && result.TryGetProperty("status", out var status) && status.ValueKind is JsonValueKind.String ? status.GetString() : null, null)
                 : null;
         }
         catch (JsonException)
@@ -476,5 +371,5 @@ internal sealed class CodexAppServer(IReadOnlyList<CodexAppServer.Edit> edits, C
     /// <param name="Refusal">Codex's message for a batch it refused.</param>
     internal sealed record BatchAnswer(bool Written, string? Refusal);
 
-    private sealed record Reply(string? Status, string? Error, JsonElement? Result);
+    private sealed record Reply(string? Status, string? Error);
 }

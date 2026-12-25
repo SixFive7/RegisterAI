@@ -87,7 +87,7 @@ internal static class Vocabulary
     [
         (Change.None, "none", "Nothing needed doing, so nothing was written; or a Codex setting that differed could not be set, which codex-settings-not-set reports."),
         (Change.Added, "added", "The entry was written where there was none."),
-        (Change.Replaced, "replaced", "The entry was removed and written again."),
+        (Change.Replaced, "replaced", "The entry was written again: the caller's own Codex entry in place, any other removed and added."),
         (Change.Updated, "updated", "The entry was kept, and a setting of it was written and reads back: a Codex setting through codex app-server, or Claude Code's approval of the server's tools in its settings."),
         (Change.Removed, "removed", "The entry was removed."),
         (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
@@ -105,7 +105,7 @@ internal static class Vocabulary
         ("codex-new-thread", "Codex does not pick up a change in a thread that is already open."),
         ("codex-restart-for-path", "Codex finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("entry-disabled", "The caller's own entry is switched off in the client, so the client does not start the server. RegisterAI leaves it off."),
-        ("codex-settings-not-set", "A Codex setting that was asked for, carried over from the entry it replaced, or written by default does not read back as written, or the entry's settings could not be read, or the caller's own entry was removed and added again because the app-server did not take it in place, which drops the keys of its table this names. The entry itself is registered."),
+        ("codex-settings-not-set", "A Codex setting that was asked for or written by default does not read back as written, or the entry's settings could not be read. The entry itself is registered."),
     ];
 
     /// <summary>Each exit code, its short name and its meaning.</summary>

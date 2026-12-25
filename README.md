@@ -188,23 +188,16 @@ writes your own entry again, with `--replace` or for a new command, the app-serv
 its command, arguments and variables in place, so every other key of its table stays:
 the settings, a rule for one tool, the list of disabled tools and `enabled = false`. The
 variables are replaced as a whole, so one the call does not name is gone. When the
-app-server does not take that write, the entry is removed and added again, the settings
-it had are written back, because `codex mcp add` writes the entry without them, and the
-advice `codex-settings-not-set` names every other key of the old table that this
-dropped. An entry taken over with `--take-over` is always removed and added again,
-passes none on, and gets the approval a new entry gets. When the old entry's settings
-could not be read before it was removed, they are gone, the advice says so, and the new
-entry gets the approval too. A setting Codex does not take leaves the entry registered
+app-server does not take that write, the run fails with exit code 1 and the entry stays
+as it was; the error says why in Codex's own words, and what you can do. An entry taken
+over with `--take-over` is removed and added again, passes none of its settings on, and
+gets the approval a new entry gets. A setting Codex does not take leaves the entry registered
 and the exit code as it was, and the advice `codex-settings-not-set` names the setting,
 what it reads and why. When the settings of an entry that was kept or written in place
 cannot be read, `register` writes no approval over them, and the advice says so.
 
-A rule a person set for one tool in `config.toml`, the list of disabled tools and every
-other key of the entry's table stay when RegisterAI writes the entry in place. They are
-lost only when it has to remove the entry and add it again, as `codex mcp add` writes a
-fresh table; the advice then names each of them, and the entry's approval holds for each
-of its tools. A `register` writes the entry again only when its command changed or
-`--replace` is given.
+A `register` writes the entry again only when its command changed or `--replace` is
+given.
 
 The full table of states and what each verb does about them is in
 [docs/contract.md](docs/contract.md#the-state-by-verb-table), and the rules for the Codex
@@ -252,7 +245,7 @@ Run with no arguments at all, RegisterAI prints the help text and exits with cod
 | `--replace` | register | Rewrite your own entry even when it already matches. |
 | `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
 | `--dry-run` | register, unregister | Decide and report, and change nothing. |
-| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite that removes an entry and adds it again only while twice that is left, or three times that when it then writes settings of a Codex entry, the old entry's or those the call names. Codex's write of your own entry in place is one write. |
+| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite that removes an entry and adds it again only while twice that is left. Codex's write of your own entry in place is one write. |
 | `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. A batch file is refused: name the program it runs. A file that is not a Windows program is not started, and the client's commands fail with that reason. Repeatable. |
 
 `help` lists the same options, and `registerai help <command>` shows the ones a command
@@ -421,7 +414,7 @@ Each result's `advice` lists what a person still has to do:
 | `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
 | `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
 | `entry-disabled` | Your own entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off and says how to switch it on, or the reason Codex gives. |
-| `codex-settings-not-set` | A Codex setting asked for, carried over from your old entry or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. It also says when your own entry had to be removed and added again because the app-server did not take it in place, and names each key of the old table that this dropped. The entry stays registered and the exit code does not change. |
+| `codex-settings-not-set` | A Codex setting asked for or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. The entry stays registered and the exit code does not change. |
 
 ## Exit codes
 
@@ -443,7 +436,8 @@ reports it.
 
 RegisterAI changes these, and nothing else:
 
-- **A client's MCP entries**, only through that client's own `mcp add` and `mcp remove`.
+- **A client's MCP entries**, only through that client's own `mcp add` and `mcp remove`,
+  and your own Codex entry, when it is written again, through `codex app-server`.
 - **Claude Code's `settings.json`**, your own, and in it only the rule `mcp__<name>__*` in
   `permissions.allow`: `register` adds it, `unregister` takes it out,
   `--tool-approval unset` takes it out together with `mcp__<name>`, and
@@ -452,8 +446,7 @@ RegisterAI changes these, and nothing else:
   RegisterAI holds Claude Code's own lock folder, `settings.json.lock`, and renames a
   temporary file beside it over it.
 - **The settings of a Codex entry**, only through `codex app-server`, and only those you
-  ask for, those your own old entry had, and the approval of its tools where the entry
-  has none. Every other byte the app-server leaves as it was.
+  ask for and the approval of its tools where the entry has none. Every other byte the app-server leaves as it was.
 
 It never:
 
@@ -490,8 +483,6 @@ ran them yourself.
 - `--timeout` bounds the whole run; the default is 30 seconds. A write that would start
   with less than 3 seconds left, or a rewrite that removes the entry and adds it again
   with less than 6, is not started, fails with exit code 1, and says how much was left.
-  Such a rewrite of a Codex entry that then writes settings, the old entry's or those
-  the call names, needs 9, and an entry RegisterAI approved by default has one.
 - When you set Codex settings, read `codex` and the `codex-settings-not-set` advice: a
   setting Codex does not take does not fail the run.
 - In Claude Code and in Codex, `register` approves the server's tools unless told

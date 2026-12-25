@@ -25,11 +25,10 @@ root, every entry is foreign.
 
 An entry names the caller's command when the two are the same text, case aside, or the
 same full path spelled another way: separators, case, doubled separators, `.` and `..`,
-and 8.3 short names are set aside. A needless rewrite is not harmless: where Codex's
-app-server does not take the caller's own entry in place, `codex mcp add` writes a fresh
-table and drops every setting a person added to the old one. A link or a junction that reaches the same file today is not the same path: it can
-be pointed elsewhere tomorrow, and an install that moves a link to a new version folder
-would leave an entry on the old one.
+and 8.3 short names are set aside. A needless rewrite is not harmless: it drops the
+arguments and variables a person added. A link or a junction that reaches the same file
+today is not the same path: it can be pointed elsewhere tomorrow, and an install that
+moves a link to a new version folder would leave an entry on the old one.
 
 An own entry is `ours` when the file it names exists and, if a command was given, it
 names that command. Otherwise it is `ours-stale`. Arguments and environment variables do
@@ -180,28 +179,14 @@ writes, `mcp add`, `mcp remove` and the conversation with `codex app-server`, is
 only while 3 s are left, or half of `--timeout` when that is less. A rewrite of the
 caller's own Codex entry is one conversation with the app-server, which writes it in
 place, and needs what one write needs. A rewrite that removes the entry and adds it again,
-Claude Code's and Codex's where the app-server did not take the entry in place, is a
-remove and an add, and twice that has to be left before the remove, what one needs for
-each: 6 s, or all of a `--timeout` of 6 s or less, which the reads before the remove leave
-short. Where it removes a Codex entry, it is three when the conversation
-after the add writes settings: `codex mcp add` writes none, so that conversation writes
-back each setting your own old entry had that the call leaves alone, and writes each
-setting the call names. Three times that has to be left, 9 s, which the reads leave short
-at a `--timeout` of 9 s or less. The approval is such a setting where the old entry has
-one, the one RegisterAI wrote by default among them, and where the call asks for one:
-with a word of `--codex-tool-approval`, or with `--tool-approval approve` where that
-option is not given. A setting the call takes away is not, because the new entry is
-without it, and neither is the approval a new entry gets by default where the old entry
-had none or was taken over. Time an app-server spent on a write it did not take counts,
-so the remove can then be refused, and the entry stays as it was.
-Once the remove has run, the add and that conversation start with whatever is left, also
-with less than they need, because refusing them would lose the entry, its settings or
-those the call asked for. Only a budget already spent keeps one from starting. What the
-result then says differs by client. Claude Code's entries are read from its file, so the
-entry reads absent. For Codex the read afterwards, `codex mcp list`, is a command and is
-not started either, so the entry reads `unreadable`. When the add ran and only the
-conversation did not, the run ends with exit code 0 and `codex-settings-not-set` names
-each setting that is gone. A read starts while anything is left.
+Claude Code's and an entry of Codex's that is taken over, is two commands, and what each
+needs has to be left before the remove: 6 s, or all of a `--timeout` of 6 s or less, which
+the reads before the remove leave short. Once the remove has run, the add starts with
+whatever is left, because refusing it would leave no entry. Only a budget already spent
+keeps it from starting. What the result then says differs by client. Claude Code's
+entries are read from its file, so the entry reads absent. For Codex the read afterwards,
+`codex mcp list`, is a command and is not started either, so the entry reads
+`unreadable`. A read starts while anything is left.
 
 A write that is not started for this fails with the exit code 1 and changes nothing. Its
 command stands in `ran` with no exit code, and the error says how much was left, how much
@@ -236,9 +221,7 @@ kept per project, and RegisterAI does not read it.
   leaves the entry switched off, give the advice `entry-disabled`: how to switch it on, or the
   reason where Codex gives one. RegisterAI never switches an entry on, because somebody chose
   to switch it off, and neither the state nor the exit code changes.
-- **A rewrite in place keeps it off.** Where the app-server does not take the rewrite, the
-  entry is removed and added again, which switches it on, and `codex-settings-not-set` names
-  `enabled = false` among the keys that were dropped.
+- **A rewrite of the caller's own entry keeps it off**, because it is written in place.
 
 `CodexSettingsTests` holds these rules.
 
@@ -278,12 +261,10 @@ runs the real Codex through them.
   writes `default_tools_approval_mode = "approve"` where the caller's own entry has no
   approval mode, so Codex runs the server's tools without asking: a person who registers a
   server of their own has chosen to use it. A mode the entry has is somebody's choice, so
-  it stays: `prompt`, `writes` and `auto`, one a layer above the user configuration gives,
-  and one a rewrite keeps. A rewrite that removed the entry and added it again, and whose
-  old settings could not be read, loses them, as the rule below says, and the new entry is
-  approved. When the settings of a kept entry or of one written in place cannot be read,
+  it stays: `prompt`, `writes` and `auto`, and one a layer above the user configuration
+  gives. When the settings of a kept entry or of one written in place cannot be read,
   it is not known whether it has one, so nothing is written over it and
-  `codex-settings-not-set` says so; an entry that was added, or removed and added again,
+  `codex-settings-not-set` says so; an entry that was added or taken over
   has none, and gets the default even when its read failed. Taking the line out does not keep
   Codex asking, because the next register writes it again: a person who wants to be asked
   sets `prompt`.
@@ -302,25 +283,19 @@ runs the real Codex through them.
   `[mcp_servers.<name>.tools.<tool>]`, `disabled_tools` and `enabled = false` among them.
   `env` is replaced as a whole, so a variable the call does not name is gone, as after an
   add. A write in place counts once `codex mcp list` reads the entry back as asked.
-- **Removed and added again where the app-server does not take it.** When the
-  app-server refuses the write in place, does not have `config/batchWrite`, or stops before
-  it answers while the entry still reads as before and not as asked, the entry is removed
-  and added again, as for Claude Code. `codex mcp add` writes a fresh table, so every
-  setting the old entry had that the caller did not name is written back, and every other
-  key a person put there is dropped: before the write in place RegisterAI reads the table
-  as the file holds it, through `config/read`, and `codex-settings-not-set` names the file
-  and each such key, with its value where the value says whether the entry and which of
-  its tools are used (`enabled`, `required`, `enabled_tools`, `disabled_tools`, `cwd`,
-  `env_vars` and the rules under `tools`), and says that the entry's approval now holds for
-  each of its tools. When the table could not be read, the advice says what may be gone.
-  When the old entry's settings could not be read, it says they are gone.
+- **Failed where the app-server does not take it.** When the app-server refuses the write
+  in place, does not have `config/batchWrite`, does not start, or stops before it answers,
+  the run is `failed` with exit code 1 and the entry is as it was. The error says why in
+  Codex's own words, how the entry reads back, and what a person can do. RegisterAI does
+  not remove the entry and add it again instead: `codex mcp add` writes a fresh table,
+  without the keys above. An app-server that stops after it wrote the entry is judged by
+  how the entry reads: as asked and no longer as before, it was taken.
 - **Not known whether it was taken.** An app-server that stops after the write in place
   was sent, for an entry that reads back the same either way because only the value of a
   variable changed, or that then cannot be read back, leaves it unknown whether Codex took
-  it. The run fails and the entry is not removed, because the remove would undo what Codex
-  took. An app-server that says it took the write while the entry does not read back as
-  asked fails the run the same way.
-- **A foreign entry passes nothing on.** A foreign entry taken over is always removed and
+  it. The run fails and the error says so. An app-server that says it took the write while
+  the entry does not read back as asked fails the run as well.
+- **A foreign entry passes nothing on.** A foreign entry taken over is removed and
   added again, and passes nothing on, because its settings were chosen for somebody else's
   server; it gets the approval a new entry gets, and no advice names what it had. A
   register writes the caller's own entry again only when its command changed or
@@ -471,7 +446,7 @@ and `SettingsFileTests` hold the edit and the write.
 | `codex-new-thread` | After any change to a Codex entry. |
 | `entry-disabled` | The caller's own entry is switched off in Codex: `enabled` is false. |
 | `codex-restart-for-path` | A Codex entry names a bare command that the new-program PATH finds. |
-| `codex-settings-not-set` | A Codex setting asked for, carried over or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written; it names each one, what it reads and why. Also when a rewrite of the caller's own entry removed it and added it again because the app-server did not take it in place: it names the file and each key of the old table that this dropped. |
+| `codex-settings-not-set` | A Codex setting asked for or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written; it names each one, what it reads and why. |
 
 ## The registry
 

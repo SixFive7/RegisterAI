@@ -99,12 +99,11 @@ internal sealed record EngineResult(IReadOnlyList<ClientResult> Results, int Exi
 /// </para>
 /// <para>
 /// A Codex entry's settings are read with <c>codex mcp get</c> and written through
-/// <c>codex app-server</c>, only when one differs from what is asked, a rewrite of the
-/// entry dropped one the caller's own entry had, or the entry does not say how its tools
-/// are approved, which register then approves. A setting that does not read back as
-/// written is reported with the <c>codex-settings-not-set</c> advice, never as a failed
-/// registration: a Codex too old for a key, or one whose app-server cannot write it,
-/// still gets its entry.
+/// <c>codex app-server</c>, only when one differs from what is asked or the entry does not
+/// say how its tools are approved, which register then approves. A setting that does not
+/// read back as written is reported with the <c>codex-settings-not-set</c> advice, never as
+/// a failed registration: a Codex too old for a key, or one whose app-server cannot write
+/// it, still gets its entry.
 /// </para>
 /// </remarks>
 internal static partial class Engine
@@ -299,16 +298,19 @@ internal static partial class Engine
                 return await SettleAsync(Result(before, change, predicted) with { Manual = manual, Advice = ChangeAdvice(change, predicted) }).ConfigureAwait(false);
             }
 
-            return await SettleAsync(await RewriteAsync(before, change, manual).ConfigureAwait(false)).ConfigureAwait(false);
+            // The caller's own Codex entry is written again in place; every other write is the client's own command.
+            var written = client is ClientId.Codex && change is Change.Replaced && before.State is State.Ours or State.OursStale
+                ? WriteInPlaceAsync(before, manual)
+                : WriteAsync(before, change, manual);
+
+            return await SettleAsync(await written.ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         /// <summary>
-        /// Makes a registered Codex entry's settings read as wanted: what the caller named;
-        /// for a rewrite of the caller's own entry that removed it and added it again, every
-        /// setting the old entry had and the caller did not name, because <c>codex mcp add</c>
-        /// writes none of them; and the approval of its tools where the entry says nothing
-        /// about it. Only the settings that differ are written, all in one conversation with
-        /// <c>codex app-server</c>, and each is read back before it counts.
+        /// Makes a registered Codex entry's settings read as wanted: what the caller named, and
+        /// the approval of its tools where the entry says nothing about it. Only the settings
+        /// that differ are written, all in one conversation with <c>codex app-server</c>, and
+        /// each is read back before it counts.
         /// </summary>
         private async Task<ClientResult> SettleAsync(ClientResult result)
         {
@@ -328,14 +330,15 @@ internal static partial class Engine
             }
 
             var current = result.After.Codex ?? CodexSettings.None;
-            var (target, notes) = Target(result, current);
+            var target = request.CodexAsked.ToDictionary(asked => asked.Key, asked => new Wish(asked.Value), StringComparer.Ordinal);
+            var untold = target.ContainsKey(CodexSetting.Approval.Key) ? null : Approve(target, result, current);
             var differing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (current.Error is not null || !setting.Same(current[setting], wish.Value)))
                 .ToList();
 
             if (differing.Count is 0)
             {
-                return Settled(result, result.After, updated: false, [], notes);
+                return Settled(result, result.After, updated: false, [], untold);
             }
 
             // What a write leaves beside settings that could not be read is not known, so a
@@ -344,14 +347,11 @@ internal static partial class Engine
             {
                 var changes = differing.ToDictionary(setting => setting.Key, setting => target[setting.Key].Value, StringComparer.Ordinal);
 
-                return Settled(result, Holding(result.After, current.Error is null ? current.With(changes) : current), updated: true, [], notes);
+                return Settled(result, Holding(result.After, current.Error is null ? current.With(changes) : current), updated: true, [], untold);
             }
 
-            // Once the old entry is gone, this talk writes the settings it had and those the
-            // call names with whatever is left, as the add does.
-            var whateverIsLeft = result.Action is Change.Replaced && AfterTheRemove(result.Before) is not null;
             List<CodexAppServer.Edit> edits = [.. differing.SelectMany(setting => CodexAppServer.EditsFor(request.Name, setting, target[setting.Key].Value))];
-            var talked = await TalkAsync(edits, whateverIsLeft).ConfigureAwait(false);
+            var talked = await TalkAsync(edits).ConfigureAwait(false);
             var read = await GetSettingsAsync().ConfigureAwait(false);
             var missing = CodexSetting.All
                 .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Error is not null || !setting.Same(read[setting], wish.Value)))
@@ -361,115 +361,10 @@ internal static partial class Engine
             // A setting counts as updated only when it was written and reads back as asked.
             var updated = differing.Any(setting => missing.All(item => item.Setting != setting));
 
-            return Settled(result, Holding(result.After, read), updated, missing, notes) with
+            return Settled(result, Holding(result.After, read), updated, missing, untold) with
             {
                 Said = Redact(string.Join('\n', _said)),
             };
-        }
-
-        /// <summary>
-        /// The settings wanted for the entry: those the caller named; for a rewrite of the
-        /// caller's own entry that removed it and added it again, those the old entry had that
-        /// the caller did not name, where one written in place still has them; and how its
-        /// tools are approved. A foreign entry taken over passes nothing on, because its
-        /// settings were chosen for somebody else's server: it is approved as a new one is.
-        /// </summary>
-        /// <param name="result">What was found and done so far.</param>
-        /// <param name="current">The settings the entry has now.</param>
-        /// <returns>What each setting has to read, and the advice about what could not be told.</returns>
-        private (Dictionary<string, Wish> Target, List<AdviceItem> Notes) Target(ClientResult result, CodexSettings current)
-        {
-            var target = request.CodexAsked.ToDictionary(asked => asked.Key, asked => new Wish(asked.Value), StringComparer.Ordinal);
-            var notes = new List<AdviceItem>();
-            var old = result.Action is Change.Replaced && result.Before.State is State.Ours or State.OursStale && !_inPlace ? result.Before.Codex : null;
-
-            if (old?.Error is { } unread)
-            {
-                notes.Add(new(SettingsNotSet, $"The old entry's Codex settings could not be read before it was written again, so any it had that were not named are gone. {unread}", null));
-            }
-            else if (old is not null)
-            {
-                foreach (var setting in CodexSetting.All.Where(setting => !target.ContainsKey(setting.Key) && old[setting] is not null))
-                {
-                    target[setting.Key] = new(old[setting]);
-                }
-            }
-
-            if (!request.CodexAsked.ContainsKey(CodexSetting.Approval.Key) && Approve(target, result, current) is { } untold)
-            {
-                notes.Add(untold);
-            }
-
-            return (target, notes);
-        }
-
-        /// <summary>
-        /// The settings a rewrite of the caller's own Codex entry that removed it writes back
-        /// after the add, which writes none of them: each that the old entry had and the call
-        /// does not name, less an approval the call sets or takes away with
-        /// <c>--tool-approval</c>. A rewrite in place removed nothing and
-        /// writes nothing back, and nothing is written back when the old entry's settings
-        /// could not be read.
-        /// </summary>
-        /// <param name="before">The entry as it was before the write, with its settings.</param>
-        /// <returns>The settings, each with the old entry's value.</returns>
-        private Dictionary<string, string> Carried(EntryView before)
-        {
-            var carried = new Dictionary<string, string>(StringComparer.Ordinal);
-
-            if (_inPlace || client is not ClientId.Codex || before.State is not (State.Ours or State.OursStale) || before.Codex is not { Error: null } old)
-            {
-                return carried;
-            }
-
-            foreach (var setting in CodexSetting.All.Where(setting => !request.CodexAsked.ContainsKey(setting.Key)))
-            {
-                if (old[setting] is { } value)
-                {
-                    carried[setting.Key] = value;
-                }
-            }
-
-            var approval = CodexSetting.Approval.Key;
-
-            if (request.ToolApproval is ApprovalWords.Approve || (request.ToolApproval is ApprovalWords.Unset && carried.GetValueOrDefault(approval) is ApprovalWords.Approve))
-            {
-                _ = carried.Remove(approval);
-            }
-
-            return carried;
-        }
-
-        /// <summary>
-        /// What the conversation after the add of a rewrite that removed the Codex entry
-        /// writes, as the words of a refusal, or null when it writes nothing that counts: the
-        /// settings of the caller's own old entry that are carried, and the settings the call
-        /// names, the approval <c>--tool-approval approve</c> asks for among them where
-        /// <c>--codex-tool-approval</c> does not take its place.
-        /// <c>codex mcp add</c> writes none of them, so such a conversation starts with
-        /// whatever is left, and its time is reserved before the remove. A setting the call
-        /// takes away is not there after the add, so nothing writes it, and the approval a
-        /// new entry gets by default counts only where the old entry had it, as a carried
-        /// one. A rewrite in place removed nothing.
-        /// </summary>
-        /// <param name="before">The entry as it was before the write, with its settings.</param>
-        /// <returns>The words, or null.</returns>
-        private string? AfterTheRemove(EntryView before)
-        {
-            if (_inPlace || client is not ClientId.Codex)
-            {
-                return null;
-            }
-
-            if (Carried(before).Count > 0)
-            {
-                return "writing back its settings";
-            }
-
-            return request.CodexAsked.Values.Any(value => value is not null)
-                || (request.ToolApproval is ApprovalWords.Approve && !request.CodexAsked.ContainsKey(CodexSetting.Approval.Key))
-                ? "writing the settings asked for"
-                : null;
         }
 
         /// <summary>
@@ -479,14 +374,13 @@ internal static partial class Engine
         /// has is somebody's choice, and stays. <c>--tool-approval unset</c> takes an approval
         /// away and leaves every other word for the same reason.
         /// </summary>
-        /// <param name="target">The settings wanted so far, which holds a word carried over from the old entry.</param>
+        /// <param name="target">The settings the caller named.</param>
         /// <param name="result">What was found and done so far.</param>
         /// <param name="current">The settings the entry has now.</param>
-        /// <returns>The advice when the settings of an entry that was kept or written in place could not be read: it may hold such a word, so nothing is written over it.</returns>
+        /// <returns>The advice when the settings of the caller's own entry, kept or written in place, could not be read: it may hold such a word, so nothing is written over it.</returns>
         private AdviceItem? Approve(Dictionary<string, Wish> target, ClientResult result, CodexSettings current)
         {
             var approval = CodexSetting.Approval;
-            var carried = target.GetValueOrDefault(approval.Key)?.Value;
 
             if (request.ToolApproval is ApprovalWords.Approve)
             {
@@ -494,7 +388,7 @@ internal static partial class Engine
                 return null;
             }
 
-            if ((result.Action is Change.None || _inPlace) && current.Error is { } unread)
+            if (result.Before.State is State.Ours or State.OursStale && current.Error is { } unread)
             {
                 var untold = request.ToolApproval is ApprovalWords.Unset
                     ? $"is {ApprovalWords.Approve}, and it took nothing away"
@@ -503,7 +397,7 @@ internal static partial class Engine
                 return new(SettingsNotSet, $"The entry's Codex settings could not be read, so RegisterAI cannot tell whether {approval.Key} {untold}. {unread}", null);
             }
 
-            var word = carried ?? current[approval];
+            var word = current[approval];
 
             if (request.ToolApproval is ApprovalWords.Unset)
             {
@@ -754,7 +648,7 @@ internal static partial class Engine
         /// entry becomes <see cref="Change.Updated"/> only when a setting was written and
         /// reads back.
         /// </summary>
-        private ClientResult Settled(ClientResult result, EntryView after, bool updated, List<Missing> missing, List<AdviceItem> notes)
+        private ClientResult Settled(ClientResult result, EntryView after, bool updated, List<Missing> missing, AdviceItem? untold)
         {
             var action = result.Action is Change.None && updated ? Change.Updated : result.Action;
             var advice = action is Change.Updated && result.Action is Change.None ? ChangeAdvice(action, after) : [.. result.Advice];
@@ -764,7 +658,10 @@ internal static partial class Engine
                 advice.Add(NotSet(missing));
             }
 
-            advice.AddRange(notes);
+            if (untold is not null)
+            {
+                advice.Add(untold);
+            }
 
             return result with { Action = action, After = after, Advice = advice };
         }
@@ -833,21 +730,20 @@ internal static partial class Engine
 
         /// <summary>
         /// Writes settings through one conversation with <c>codex app-server</c>, within what
-        /// is left of the budget: with what a write needs left, or, when it writes settings
-        /// after a rewrite removed the entry, with whatever is left. It runs in the user's
+        /// is left of the budget, and only with what a write needs left. It runs in the user's
         /// Codex home, started in the profile folder as every other Codex call is. With
-        /// <paramref name="entry"/> it writes the entry again in place first.
+        /// <paramref name="entry"/> it writes the entry again in place instead.
         /// </summary>
-        private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, bool whateverIsLeft, CodexAppServer.Entry? entry = null)
+        private async Task<Talked> TalkAsync(List<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
         {
             var talk = new CodexAppServer(edits, entry);
             var remaining = Left;
             var needed = Needed(1);
             RunOutcome outcome;
 
-            if (whateverIsLeft ? remaining <= TimeSpan.Zero : remaining < needed)
+            if (remaining < needed)
             {
-                outcome = RunOutcome.NotStarted(whateverIsLeft ? Spent() : TooLate(entry is null ? "writing the settings" : "writing the entry again", needed, remaining));
+                outcome = RunOutcome.NotStarted(TooLate(entry is null ? "writing the settings" : "writing the entry again", needed, remaining));
             }
             else
             {
@@ -905,36 +801,39 @@ internal static partial class Engine
         private string TooLate(string what, TimeSpan needed, TimeSpan left) =>
             string.Create(CultureInfo.InvariantCulture, $"{what} needs {needed.TotalSeconds:0.#} s, and {Math.Floor(Math.Max(left.TotalSeconds, 0) * 10) / 10:0.#} s of the run's --timeout of {request.Timeout.TotalSeconds} s was left");
 
+        /// <summary>
+        /// A write that was not started because too little of the run's time was left: the
+        /// entry is as it was. Its settings, and with them how its tools are approved, are not
+        /// known, as after a write that was started and failed.
+        /// </summary>
+        private ClientResult NotStarted(EntryView before, IReadOnlyList<string> argv, string manual, string what, TimeSpan needed)
+        {
+            _ran.Add(new Ran(argv, null, false));
+
+            return Result(before, Change.Failed, Holding(before, null)) with
+            {
+                Manual = manual,
+                Error = $"{client.Info().Executable} was not started: {TooLate(what, needed, Left)}. Nothing was changed. Run it again with a larger --timeout.",
+            };
+        }
+
         private async Task<ClientResult> WriteAsync(EntryView before, Change change, string manual)
         {
-            // A rewrite is two commands, and three when the conversation after the add writes
-            // settings, the old entry's or those the call names, of which the add writes none.
-            // It is started only with what one needs left for each. Once the old entry is gone
-            // the new one is written with whatever is left, because without it there is no
-            // entry at all, and so are those settings.
-            var alsoWrites = change is Change.Replaced ? AfterTheRemove(before) : null;
-            var left = Left;
-            var needed = Needed(change is Change.Replaced ? (alsoWrites is null ? 2 : 3) : 1);
+            // A rewrite is two commands, started only with what one needs left for each. Once
+            // the old entry is gone the new one is written with whatever is left, because
+            // without it there is no entry at all.
+            var needed = Needed(change is Change.Replaced ? 2 : 1);
 
-            if (left < needed)
+            if (Left < needed)
             {
                 var what = change switch
                 {
                     Change.Added => "writing the entry",
                     Change.Removed => "removing the entry",
-                    _ when alsoWrites is not null => "removing the entry, writing it again and " + alsoWrites,
                     _ => "removing the entry and writing it again",
                 };
 
-                _ran.Add(new Ran(Argv(change is Change.Added ? ClientRules.AddArguments(client, request) : ClientRules.RemoveArguments(client, request.Name)), null, false));
-
-                // After a write that failed the settings are not known, and with them how the
-                // tools are approved, as after a write that was started and failed.
-                return Result(before, Change.Failed, Holding(before, null)) with
-                {
-                    Manual = manual,
-                    Error = $"{client.Info().Executable} was not started: {TooLate(what, needed, left)}. Nothing was changed. Run it again with a larger --timeout.",
-                };
+                return NotStarted(before, Argv(change is Change.Added ? ClientRules.AddArguments(client, request) : ClientRules.RemoveArguments(client, request.Name)), manual, what, needed);
             }
 
             RunOutcome? last = null;
@@ -1106,7 +1005,8 @@ internal static partial class Engine
         /// <summary>
         /// The entry the caller asked for, as a dry run predicts it. A Codex entry written by
         /// <c>codex mcp add</c> has none of the settings and is switched on; the caller's own,
-        /// which is written again in place, stays switched off where it was.
+        /// which is written again in place, keeps its settings and stays switched off where it
+        /// was.
         /// </summary>
         private EntryView Wanted(EntryView before)
         {
@@ -1125,7 +1025,7 @@ internal static partial class Engine
                     Enabled = client is ClientId.Codex ? !kept || before.Enabled is not false : null,
                     DisabledReason = kept ? before.DisabledReason : null,
                 },
-                client is ClientId.Codex ? CodexSettings.None : null);
+                client is not ClientId.Codex ? null : kept ? before.Codex : CodexSettings.None);
         }
 
         private static EntryView Empty(State state) => new(state, null, [], [], null);
@@ -1205,7 +1105,7 @@ internal static partial class Engine
 
         /// <summary>What a setting has to read.</summary>
         /// <param name="Value">The value, or null for not set.</param>
-        /// <param name="ByDefault">Whether RegisterAI wants it on its own, and neither the call nor the old entry named it.</param>
+        /// <param name="ByDefault">Whether RegisterAI wants it on its own, and the call did not name it.</param>
         private sealed record Wish(string? Value, bool ByDefault = false);
 
         /// <summary>A setting that does not read as it was wanted, and why.</summary>

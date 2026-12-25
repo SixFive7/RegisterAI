@@ -11,7 +11,7 @@ namespace RegisterAI.Tests;
 /// The three Codex settings register writes through <c>codex app-server</c> and reads
 /// back with <c>codex mcp get</c>, against the client model in process: each one set,
 /// changed, cleared and left alone, the approval written by default where an entry has
-/// none, a write only where a value differs, a rewrite that carries them over, and a
+/// none, a write only where a value differs, a rewrite that keeps them, and a
 /// Codex that cannot take one, which keeps its entry and gets the codex-settings-not-set
 /// advice. The converser's budget is held against the fake client's own process.
 /// </summary>
@@ -628,24 +628,23 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// A rewrite of the caller's own entry keeps every setting the old entry had and the
-    /// call did not name: written in place, the entry still has them, and where Codex does
-    /// not take that, the entry is removed and added again by <c>codex mcp add</c>, which
-    /// writes none of them, and they are put back. Either way a setting the call names wins,
-    /// and one it unsets is not kept.
+    /// A rewrite of the caller's own entry, which is written in place, keeps every setting
+    /// the entry had and the call did not name, and a dry run of it says so. A setting the
+    /// call names wins, and one it unsets is not kept.
     /// </summary>
-    /// <param name="mode">How the app-server answers.</param>
-    /// <param name="verbs">The calls of the rewrite.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("", "list get app-server list get")]
-    [Arguments("no-batch-write", "list get app-server remove add list get app-server get")]
-    public async Task ARewriteOfTheCallersOwnEntryKeepsItsSettings(string mode, string verbs)
+    public async Task ARewriteOfTheCallersOwnEntryKeepsItsSettings()
     {
         using var bench = Bench.Create("carry");
 
-        bench.Variables[AppServerModel.ModeVariable] = mode;
         _ = await bench.RunAsync(Register(bench, "--codex-tool-approval", "approve", "--codex-startup-timeout", "60", "--codex-tool-timeout", "700"));
+
+        var predicted = (await bench.RunAsync(Register(bench, "--replace", "--dry-run", "--codex-tool-timeout", "unset"))).Results[0];
+
+        await Assert.That(predicted.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(Values(predicted.After.Codex)).IsEqualTo("approve 60 -");
+
         bench.Runner.Calls.Clear();
 
         var replaced = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
@@ -653,7 +652,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Values(replaced.Before.Codex)).IsEqualTo("approve 60 700");
         await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve 60 700");
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
+        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
         await Assert.That(replaced.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
         var named = (await bench.RunAsync(Register(bench, "--replace", "--codex-tool-approval", "prompt", "--codex-tool-timeout", "unset"))).Results[0];
@@ -693,32 +692,6 @@ internal sealed class CodexSettingsTests
         await Assert.That(Values(taken.After.Codex)).IsEqualTo("approve - -");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
         await Assert.That(taken.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-    }
-
-    /// <summary>
-    /// When the old entry's settings cannot be read before a rewrite drops them, because
-    /// Codex did not take the entry in place and it was removed and added again, the
-    /// advice says they are gone.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task SettingsTheOldEntryHadThatCouldNotBeReadAreReportedLost()
-    {
-        using var bench = Bench.Create("lost");
-
-        _ = await bench.RunAsync(Register(bench, "--codex-tool-timeout", "700"));
-        bench.Runner.Calls.Clear();
-        bench.Variables[AppServerModel.ModeVariable] = "no-batch-write";
-        bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("add")
-            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
-            : null;
-
-        var replaced = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
-
-        await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(replaced.Before.Codex!.Error).IsNotNull();
-        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve - -");
-        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet && item.Text.StartsWith("The old entry's", StringComparison.Ordinal)).Text).Contains("could not be read before it was written again, so any it had that were not named are gone.");
     }
 
     /// <summary>
