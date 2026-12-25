@@ -61,9 +61,30 @@ internal sealed class Scratch : IDisposable
 
             // Git marks its object files read-only.
             entry.Attributes &= ~FileAttributes.ReadOnly;
-            entry.Delete();
+            Delete(entry);
         }
 
-        directory.Delete();
+        Delete(directory);
+    }
+
+    /// <summary>
+    /// Deletes one entry, and tries again for ten seconds: Windows keeps the file of a program
+    /// that has just ended for a moment, longer on a busy machine. One that still runs fails.
+    /// </summary>
+    private static void Delete(FileSystemInfo entry)
+    {
+        for (var left = 100; ; left--)
+        {
+            try
+            {
+                entry.Delete();
+
+                return;
+            }
+            catch (Exception failure) when (left > 0 && failure is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 }

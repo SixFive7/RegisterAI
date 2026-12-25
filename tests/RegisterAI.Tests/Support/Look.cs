@@ -23,8 +23,14 @@ internal sealed record Look(
     /// <summary>The looks in a file, in the order the processes started.</summary>
     /// <param name="file">The file <c>FAKEHARNESS_LOOK</c> named.</param>
     /// <returns>The looks.</returns>
-    public static async Task<List<Look>> ReadAsync(string file) =>
-        [.. (await File.ReadAllLinesAsync(file)).Select(Parse)];
+    public static async Task<List<Look>> ReadAsync(string file)
+    {
+        // Whoever gave the file its name may still have it open for a moment, to rename it.
+        await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+
+        return [.. (await reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Parse)];
+    }
 
     /// <summary>The one look in a file that a process left behind is still to write.</summary>
     /// <param name="file">The file.</param>
