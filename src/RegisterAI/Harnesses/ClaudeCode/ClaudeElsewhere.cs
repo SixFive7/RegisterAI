@@ -43,11 +43,11 @@ internal sealed class ClaudeElsewhere
     /// <summary>A project's settings files, in its <c>.claude</c> folder.</summary>
     private static readonly string[] ProjectFiles = ["settings.json", "settings.local.json"];
 
-    /// <summary>The largest settings file of a project that is read, far above any a person writes.</summary>
-    private const long MaximumBytes = 1 << 20;
-
     /// <summary>A file whose bytes are elsewhere and come when it is read: offline, recalled on open, recalled on read.</summary>
     private const FileAttributes Recalled = FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000;
+
+    /// <summary>The places that are there and were not read, in which a rule could win.</summary>
+    private readonly List<string> _unread = [];
 
     /// <summary>The organisation's rule that wins, or null when it has none for the server.</summary>
     private ClaudeRule? _organisation;
@@ -55,8 +55,8 @@ internal sealed class ClaudeElsewhere
     /// <summary>The place whose settings let only an organisation's rules count, or null.</summary>
     private string? _alone;
 
-    /// <summary>The rule that wins in each project that has one, a deny or an ask.</summary>
-    public IReadOnlyList<ClaudeRule> Projects { get; private init; } = [];
+    /// <summary>The rule that wins in each project that has one, a deny or an ask; none where only an organisation's rules count.</summary>
+    public IReadOnlyList<ClaudeRule> Projects { get; private set; } = [];
 
     /// <summary>Reads the rules for a server.</summary>
     /// <param name="machine">Where an organisation's settings are read.</param>
@@ -70,19 +70,17 @@ internal sealed class ClaudeElsewhere
         ArgumentNullException.ThrowIfNull(machine);
         ArgumentNullException.ThrowIfNull(timeLeft);
 
-        var found = new ClaudeElsewhere
-        {
-            Projects = [.. Folders(config)
-                .TakeWhile(_ => timeLeft())
-                .Select(folder => Strongest(ProjectFiles
-                    .Select(file => Path.Combine(folder, ".claude", file))
-                    .Where(file => !string.Equals(file, Path.GetFullPath(settings), StringComparison.OrdinalIgnoreCase))
-                    .Select(file => Rule(Small(file), file, name))))
-                .OfType<ClaudeRule>()
-                .Where(rule => rule.Word is ClaudeSettings.Deny or ClaudeSettings.Ask)],
-        };
+        var found = new ClaudeElsewhere();
 
         found.ReadOrganisation(machine, name);
+        found.Projects = [.. (found._alone is null ? Folders(config) : [])
+            .TakeWhile(_ => timeLeft())
+            .Select(folder => Strongest(ProjectFiles
+                .Select(file => Path.Combine(folder, ".claude", file))
+                .Where(file => !string.Equals(file, Path.GetFullPath(settings), StringComparison.OrdinalIgnoreCase))
+                .Select(file => Rule(found.Project(file), file, name))))
+            .OfType<ClaudeRule>()
+            .Where(rule => rule.Word is ClaudeSettings.Deny or ClaudeSettings.Ask)];
 
         return found;
     }
@@ -155,7 +153,7 @@ internal sealed class ClaudeElsewhere
             : user.Word;
     }
 
-    /// <summary>What wins over the user's settings, as sentences, or null when nothing does.</summary>
+    /// <summary>What wins over the user's settings, and what was not read and could, as sentences, or null when there is neither.</summary>
     /// <param name="user">What the user's settings.json says.</param>
     /// <returns>The text.</returns>
     public string? Advice(ClaudeApproval user)
@@ -175,7 +173,7 @@ internal sealed class ClaudeElsewhere
         }
 
         // An ask rule changes nothing where Claude Code asks already.
-        var projects = _alone is null ? Projects.Where(rule => Rank(rule.Word) > Rank(word) && (rule.Word is ClaudeSettings.Deny || word is ApprovalWords.Approve)).ToList() : [];
+        var projects = Projects.Where(rule => Rank(rule.Word) > Rank(word) && (rule.Word is ClaudeSettings.Deny || word is ApprovalWords.Approve)).ToList();
 
         if (projects.Count > 0)
         {
@@ -183,7 +181,13 @@ internal sealed class ClaudeElsewhere
                 + "Where an ask rule wins, Claude Code asks before each of the server's tools; where a deny rule wins, it does not offer them.");
         }
 
-        return told.Count is 0 ? null : string.Join(' ', told) + " RegisterAI leaves these rules.";
+        // Nothing wins over a deny.
+        if (_unread.Count > 0 && word is not ClaudeSettings.Deny)
+        {
+            told.Add($"'{string.Join("', '", _unread)}' {(_unread.Count is 1 ? "was" : "were")} not read, so whether a rule there wins over the user's settings is not known.");
+        }
+
+        return told.Count is 0 ? null : string.Join(' ', told) + " RegisterAI changes nothing there.";
     }
 
     private static string Does(string? word) => word is ClaudeSettings.Deny ? "does not offer the server's tools" : "asks before each of the server's tools";
@@ -207,16 +211,12 @@ internal sealed class ClaudeElsewhere
     {
         var first = true;
         var merge = false;
-        var present = false;
         var used = new List<ClaudeRule?>();
 
-        foreach (var parts in new[] { Policy(machine, forMachine: true), Files(Path.Combine(machine.ProgramFiles, "ClaudeCode")) })
-        {
-            present |= parts.Any(part => part.Top is null);
-            take(parts);
-        }
+        take(Policy(machine, forMachine: true));
+        take(Files(Path.Combine(machine.ProgramFiles, "ClaudeCode")));
 
-        if (first && !present)
+        if (first && _unread.Count is 0)
         {
             take(Policy(machine, forMachine: false));
         }
@@ -225,7 +225,14 @@ internal sealed class ClaudeElsewhere
 
         void take(List<Part> parts)
         {
-            if (!parts.Any(part => part.Sets) || !(first || merge))
+            if (!first && !merge)
+            {
+                return;
+            }
+
+            _unread.AddRange(parts.Where(part => part.Top is null).Select(part => part.Where));
+
+            if (!parts.Any(part => part.Sets))
             {
                 return;
             }
@@ -234,7 +241,7 @@ internal sealed class ClaudeElsewhere
 
             if (parts.LastOrDefault(part => part.Key(AloneKey) is not null) is { } last && last.Key(AloneKey)!.Value.ValueKind is JsonValueKind.True)
             {
-                _alone ??= last.Where;
+                _alone = last.Where;
             }
 
             merge |= parts.Any(part => part.Key(MergeKey)?.GetRawText() is "\"merge\"");
@@ -293,25 +300,25 @@ internal sealed class ClaudeElsewhere
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // Parts that cannot be listed are left out, and the file itself still counts.
+            // The folder counts as a place that is not read, as each file in it would.
+            files.Add(parts);
         }
 
-        return [.. files.Where(File.Exists).Select(file => new Part(file, ClaudeSettings.Load(file).Bytes))];
+        return [.. files.Where(Path.Exists).Select(file => new Part(file, ClaudeSettings.Load(file).Bytes))];
     }
 
-    /// <summary>A project's settings file, or null when there is none, it is larger than any a person writes, reading it would fetch it from elsewhere, or it cannot be read.</summary>
-    private static byte[]? Small(string file)
+    /// <summary>A project's settings file, or null when there is none, and when it is not read because it cannot be or because that would fetch it from elsewhere.</summary>
+    private byte[]? Project(string file)
     {
-        try
-        {
-            var info = new FileInfo(file);
+        var fetched = new FileInfo(file) is { Exists: true } info && (info.Attributes & Recalled) is not 0;
+        var loaded = fetched ? null : ClaudeSettings.Load(file);
 
-            return info.Exists && info.Length <= MaximumBytes && (info.Attributes & Recalled) is 0 ? SettingsFile.Read(file) : null;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        if (loaded is not { Problem: null })
         {
-            return null;
+            _unread.Add(file);
         }
+
+        return loaded?.Bytes;
     }
 
     /// <summary>The project folders Claude Code's user file lists that are on a fixed drive of this machine, each once.</summary>

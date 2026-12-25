@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json.Nodes;
 using RegisterAI.Harnesses.ClaudeCode;
 using RegisterAI.Tests.Support;
@@ -49,7 +51,7 @@ internal sealed class ClaudeElsewhereTests
         {
             await Assert.That(result.Advice.Single(item => item.Code is Overridden).Text).IsEqualTo(
                 $"In 2 projects a rule of the project wins over the user's settings: the ask rule mcp__demo__* in '{asks}'; the deny rule mcp__de* in '{denies}'. "
-                + "Where an ask rule wins, Claude Code asks before each of the server's tools; where a deny rule wins, it does not offer them. RegisterAI leaves these rules.");
+                + "Where an ask rule wins, Claude Code asks before each of the server's tools; where a deny rule wins, it does not offer them. RegisterAI changes nothing there.");
         }
     }
 
@@ -109,7 +111,8 @@ internal sealed class ClaudeElsewhereTests
     [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the approval in the user's settings has no effect and Claude Code asks before each of the server's tools.")]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", null)]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__other\"]}}", Approved, "approve", null)]
-    [Arguments("not json", Approved, "approve", null)]
+    [Arguments("not json", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
+    [Arguments("not json", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
     public async Task AnOrganisationsRuleIsTheWord(string managed, string user, string word, string? advice)
     {
         using var bench = Bench.Create("elsewhere-managed");
@@ -128,6 +131,64 @@ internal sealed class ClaudeElsewhereTests
         else
         {
             await Assert.That(status.Advice.Single(item => item.Code is Overridden).Text).StartsWith(advice.Replace("@", file, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// A settings file that is there and cannot be read is named by status and register, an
+    /// organisation's and a project's alike, because a rule in it could win. A project's
+    /// that is not JSON is not, because Claude Code leaves its rules out as well.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ASettingsFileThatCannotBeReadIsNamed()
+    {
+        using var bench = Bench.Create("elsewhere-unread");
+        var managed = Managed(bench, "managed-settings.json", Rules("deny", "mcp__demo"));
+        var project = Project(bench, "held", "settings.json", Rules("deny", "mcp__demo"));
+        _ = Project(bench, "broken", "settings.json", "not json");
+        List(bench, "held", "broken");
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
+
+        foreach (var file in new[] { managed, project })
+        {
+            bench.Held.Add(new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None));
+        }
+
+        var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
+
+        await Assert.That(register.ExitCode).IsEqualTo(0);
+
+        foreach (var result in new[] { register.Results[0], await StatusAsync(bench) })
+        {
+            await Assert.That(result.Advice.Single(item => item.Code is Overridden).Text)
+                .IsEqualTo($"'{managed}', '{project}' were not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.");
+        }
+    }
+
+    /// <summary>A folder of an organisation's parts that cannot be listed is named, because a rule in one of them could win.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AFolderOfPartsThatCannotBeListedIsNamed()
+    {
+        using var bench = Bench.Create("elsewhere-unlisted");
+        var folder = new DirectoryInfo(Path.GetDirectoryName(Managed(bench, Path.Combine("managed-settings.d", "10-rules.json"), Rules("deny", "mcp__demo")))!);
+        var everyone = new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var rules = folder.GetAccessControl();
+        List(bench);
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
+
+        rules.AddAccessRule(everyone);
+        folder.SetAccessControl(rules);
+
+        try
+        {
+            await Assert.That((await StatusAsync(bench)).Advice.Single(item => item.Code is Overridden).Text).StartsWith($"'{folder.FullName}' was not read, ");
+        }
+        finally
+        {
+            _ = rules.RemoveAccessRule(everyone);
+            folder.SetAccessControl(rules);
         }
     }
 
