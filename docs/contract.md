@@ -392,7 +392,9 @@ hold the edit and the write.
 - **One step, under Claude Code's lock.** Claude Code makes a folder `settings.json.lock`
   beside the file while it writes it. RegisterAI takes that folder, waits up to two
   seconds for one somebody holds, takes over one older than ten seconds, and writes without
-  it once the wait is over, as Claude Code itself does. It reads the file again just
+  it once the wait is over, as Claude Code itself does. It makes the folder in the long
+  form of its path, so a folder whose path is longer than 260 characters is locked as any
+  other. It reads the file again just
   before it replaces it and starts over when it moved, at most five times; it writes a
   temporary file beside the file, renames it over the file, through a link when the file is
   one, and reads the result back before it counts. While another program holds the file

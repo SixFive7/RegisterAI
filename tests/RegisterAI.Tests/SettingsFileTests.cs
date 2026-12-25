@@ -68,6 +68,38 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>
+    /// A lock beside a file whose path is longer than Windows' old limit of 260 characters is
+    /// taken and waited for as any other: the lock is made in the long form of the path, and
+    /// one that is held is waited for, written past and left.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ALockOnALongPathIsTakenAndWaitedForAsAnyOther()
+    {
+        using var scratch = Scratch.Create("lock-long");
+        var folder = Directory.CreateDirectory(Path.Combine(scratch.Folder, new string('d', 120), new string('e', 120))).FullName;
+        var file = Path.Combine(folder, "settings.json");
+        await File.WriteAllTextAsync(file, "a");
+
+        await Assert.That((file + ".lock").Length).IsGreaterThan(260);
+
+        var free = await SettingsFile.WriteAsync(file, Plus("b"), Budget);
+
+        await Assert.That(free).IsEqualTo(new Wrote(true, null));
+        await Assert.That(Path.Exists(file + ".lock")).IsFalse();
+
+        _ = Directory.CreateDirectory(file + ".lock");
+        var wait = TimeSpan.FromMilliseconds(400);
+        var clock = Stopwatch.StartNew();
+        var held = await SettingsFile.WriteAsync(file, Plus("c"), Budget, lockWait: wait);
+
+        await Assert.That(held).IsEqualTo(new Wrote(true, null));
+        await Assert.That(clock.Elapsed).IsGreaterThanOrEqualTo(wait);
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("a b c");
+        await Assert.That(Path.Exists(file + ".lock")).IsTrue();
+    }
+
+    /// <summary>
     /// A file Claude Code writes without a lock, as it writes a project's settings.local.json,
     /// is written without one: a lock folder beside it is neither waited for nor touched,
     /// and none is made.

@@ -186,10 +186,11 @@ internal static partial class SettingsFile
     private static async Task<bool> TakeLockAsync(string folder, TimeSpan wait)
     {
         var clock = Stopwatch.StartNew();
+        var whole = Long(folder);
 
         while (true)
         {
-            if (CreateDirectoryW(folder, 0))
+            if (CreateDirectoryW(whole, 0))
             {
                 return true;
             }
@@ -221,6 +222,20 @@ internal static partial class SettingsFile
 
             await Task.Delay(Pause).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// A path in the form Windows takes past its old limit of 260 characters, which the
+    /// operating system's own calls need where .NET's calls do not: <c>\\?\</c> before a full
+    /// path, and <c>\\?\UNC\</c> in place of the two backslashes of a share's.
+    /// </summary>
+    private static string Long(string path)
+    {
+        var full = Path.GetFullPath(path);
+
+        return full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full
+            : full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..]
+            : @"\\?\" + full;
     }
 
     private static void Release(string folder)
