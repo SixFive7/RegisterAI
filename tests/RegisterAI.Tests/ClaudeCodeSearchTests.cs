@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using RegisterAI.Harnesses;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -311,8 +312,8 @@ internal sealed class ClaudeCodeSearchTests
         File.Delete(Extension(bench, ActiveFolder));
 
         await Assert.That(Locate(bench)).IsNull();
-        await Assert.That(NotFound(bench)).Contains($" Passed over as not Claude Code: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'. ");
-        await Assert.That(HarnessRules.Locate(HarnessId.ClaudeCode, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
+        await Assert.That(NotFound(bench)).Contains($" Passed over: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'. ");
+        await Assert.That(Finder.Locate(Bench.Claude, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
     }
 
     /// <summary>
@@ -357,8 +358,8 @@ internal sealed class ClaudeCodeSearchTests
 
     /// <summary>
     /// describe lists Claude Code's places in the order they are searched: PATH, the
-    /// profile's .local\bin, the npm global install, then the VS Code extension, then a word for
-    /// all four: a file there counts only with the product name Claude Code.
+    /// profile's .local\bin, the npm global install, then the VS Code extension, and last what
+    /// holds for all four: a file there counts only with the product name Claude Code.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -369,21 +370,20 @@ internal sealed class ClaudeCodeSearchTests
             .Select(place => (string)place!)
             .ToList();
 
-        await Assert.That(search.Count).IsEqualTo(4);
-        await Assert.That(search[0]).IsEqualTo("PATH, a file whose product name is Claude Code");
-        await Assert.That(search[1]).IsEqualTo(@"%USERPROFILE%\.local\bin, a file whose product name is Claude Code");
+        await Assert.That(search.Count).IsEqualTo(5);
+        await Assert.That(search[0]).IsEqualTo("PATH");
+        await Assert.That(search[1]).IsEqualTo(@"%USERPROFILE%\.local\bin");
         await Assert.That(search[2]).StartsWith(@"an npm global install, <prefix>\node_modules\@anthropic-ai\claude-code ");
         await Assert.That(search[2]).Contains(@"%APPDATA%\npm");
-        await Assert.That(search[2]).EndsWith("a file whose product name is Claude Code");
         await Assert.That(search[3]).StartsWith(@"the VS Code extension, %USERPROFILE%\.vscode\extensions\");
         await Assert.That(search[3]).Contains("extensions.json");
         await Assert.That(search[3]).Contains(".obsolete");
-        await Assert.That(search[3]).EndsWith("a file whose product name is Claude Code");
+        await Assert.That(search[4]).Contains("only a file whose product name is Claude Code");
     }
 
-    private static string? Locate(Bench bench) => HarnessRules.Locate(HarnessId.ClaudeCode, Plain, bench.Machine);
+    private static string? Locate(Bench bench) => Finder.Locate(Bench.Claude, Plain, bench.Machine);
 
-    private static string NotFound(Bench bench) => HarnessRules.NotFound(HarnessId.ClaudeCode, Plain, bench.Machine);
+    private static string NotFound(Bench bench) => Finder.NotFound(Bench.Claude, Plain, bench.Machine);
 
     /// <summary>A copy of the fake harness's executable whose version resource names the product, or that has none.</summary>
     private static string Fake(string file, string? productName = ClaudeCode) => VersionResources.Write(file, productName);

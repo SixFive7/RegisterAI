@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.Text;
 using System.Text.Json.Nodes;
+using RegisterAI.Harnesses;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -78,7 +78,7 @@ internal sealed class EngineTests
         await Assert.That(rewritten.Before.State).IsEqualTo(State.OursStale);
         await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
         await Assert.That(rewritten.After.State).IsEqualTo(State.Ours);
-        await Assert.That(rewritten.After.Command).IsEqualTo(bench.Server);
+        await Assert.That(rewritten.After.Entry!.Command).IsEqualTo(bench.Server);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(RemoveAdd);
 
         // Foreign: refused, the file unchanged, nothing run.
@@ -120,7 +120,7 @@ internal sealed class EngineTests
 
         await Assert.That(kept.Before.State).IsEqualTo(State.Ours);
         await Assert.That(kept.Action).IsEqualTo(Change.None);
-        await Assert.That(kept.Before.Arguments).IsEquivalentTo(["--added-by-a-person"]);
+        await Assert.That(kept.Before.Entry!.Arguments).IsEquivalentTo(["--added-by-a-person"]);
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
         // Another file of the same product, which exists: own, and not the one asked for.
@@ -132,7 +132,7 @@ internal sealed class EngineTests
 
         await Assert.That(repointed.Before.State).IsEqualTo(State.OursStale);
         await Assert.That(repointed.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(repointed.After.Command).IsEqualTo(bench.Server);
+        await Assert.That(repointed.After.Entry!.Command).IsEqualTo(bench.Server);
     }
 
     /// <summary>
@@ -175,51 +175,6 @@ internal sealed class EngineTests
             await Assert.That(refused.Results[0].Error!).Contains("not known");
             await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
         }
-    }
-
-    /// <summary>
-    /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, with a
-    /// byte order mark or without one, and the error says why. A file in UTF-8 with the
-    /// mark is read as before.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task AClaudeFileThatIsNotUtf8IsUnreadableAndSaysSo()
-    {
-        using var bench = Bench.Create("notutf8");
-        const string Command = "C:\\Apps\\D\u00EBmo\\demo-mcp.exe";
-        var json = "{\"mcpServers\": {\"demo\": {\"type\": \"stdio\", \"command\": \"" + Command.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}}}";
-
-        // JSON in Latin-1, where Claude Code writes UTF-8: the letter is one byte and not two.
-        var latin1 = Encoding.Latin1.GetBytes(json);
-        byte[][] contents = [latin1, [0xEF, 0xBB, 0xBF, .. latin1]];
-        var file = bench.ClaudeUserFile;
-
-        foreach (var bytes in contents)
-        {
-            await File.WriteAllBytesAsync(file, bytes);
-
-            var status = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code");
-            var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
-            var unregister = await bench.RunAsync("unregister", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root);
-
-            await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Unreadable);
-            await Assert.That(status.ExitCode).IsEqualTo(4);
-            await Assert.That(status.Results[0].Error).IsEqualTo($"'{file}' is not UTF-8, so what is registered there is not known.");
-            await Assert.That(register.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
-            await Assert.That(register.ExitCode).IsEqualTo(4);
-            await Assert.That(unregister.Results[0].Action).IsEqualTo(Change.RefusedUnreadable);
-        }
-
-        await Assert.That(bench.Runner.Calls).IsEmpty();
-
-        await File.WriteAllBytesAsync(bench.ClaudeUserFile, [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(json)]);
-
-        var marked = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code");
-
-        await Assert.That(marked.Results[0].Before.State).IsEqualTo(State.Foreign);
-        await Assert.That(marked.Results[0].Before.Command).IsEqualTo(Command);
-        await Assert.That(marked.Results[0].Error).IsNull();
     }
 
     /// <summary>
@@ -270,7 +225,7 @@ internal sealed class EngineTests
 
     /// <summary>
     /// The reader tells every state apart: no file, no servers, no entry, own, own and
-    /// gone, own and something else, foreign, and both shapes of Codex's list.
+    /// gone, own and something else, and foreign.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -281,71 +236,22 @@ internal sealed class EngineTests
         var request = Bench.Parse("status", "--name", "demo", "--owned-root", bench.Root, "--", bench.Server);
 
         State stateOf(Reading reading) =>
-            Ownership.Classify(reading.Entry, request, Ownership.Resolve(reading.Entry?.Command, HarnessId.ClaudeCode, bench.Machine));
+            Ownership.Classify(reading.Entry, request, Ownership.Resolve(reading.Entry?.Command, Bench.Claude, bench.Machine));
 
-        await Assert.That(stateOf(Entries.FromClaudeFile(file, "demo"))).IsEqualTo(State.Absent);
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Absent);
 
         await File.WriteAllTextAsync(file, "{\"projects\": {}}");
-        await Assert.That(stateOf(Entries.FromClaudeFile(file, "demo"))).IsEqualTo(State.Absent);
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Absent);
 
         Bench.WriteClaudeEntry(file, bench.Server);
-        await Assert.That(stateOf(Entries.FromClaudeFile(file, "something-else"))).IsEqualTo(State.Absent);
-        await Assert.That(stateOf(Entries.FromClaudeFile(file, "demo"))).IsEqualTo(State.Ours);
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "something-else"))).IsEqualTo(State.Absent);
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Ours);
 
         Bench.WriteClaudeEntry(file, Path.Combine(bench.Root, "gone.exe"));
-        await Assert.That(stateOf(Entries.FromClaudeFile(file, "demo"))).IsEqualTo(State.OursStale);
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.OursStale);
 
         Bench.WriteClaudeEntry(file, @"D:\Other\demo-mcp.exe");
-        await Assert.That(stateOf(Entries.FromClaudeFile(file, "demo"))).IsEqualTo(State.Foreign);
-
-        // Codex: a bare array, the same inside a wrapper, another server's entry, and words.
-        var listed = "[{\"name\":\"demo\",\"enabled\":true,\"transport\":{\"type\":\"stdio\",\"command\":" + System.Text.Json.JsonSerializer.Serialize(bench.Server) + ",\"args\":[\"--stdio\"],\"env\":{\"A\":\"1\"}}}]";
-
-        var bare = Entries.FromCodexList(listed, "demo");
-        var wrapped = Entries.FromCodexList("{\"servers\":" + listed + "}", "demo");
-
-        await Assert.That(bare.Entry!.Command).IsEqualTo(bench.Server);
-        await Assert.That(bare.Entry.Arguments).IsEquivalentTo(["--stdio"]);
-        await Assert.That(bare.Entry.EnvironmentNames).IsEquivalentTo(["A"]);
-        await Assert.That(wrapped.Entry!.Command).IsEqualTo(bench.Server);
-        await Assert.That(Entries.FromCodexList(listed, "other").Entry).IsNull();
-        await Assert.That(Entries.FromCodexList("not json", "demo").Unreadable).IsNotNull();
-        await Assert.That(Entries.FromCodexList("{\"something\": 1}", "demo").Unreadable).IsNotNull();
-    }
-
-    /// <summary>
-    /// Claude Code expands ${NAME} and ${NAME:-default} and leaves an unset name as
-    /// written; Codex expands nothing, so the same spelling is the caller's own in one
-    /// harness and foreign in the other.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task ClaudeCodeExpandsBracedVariablesAndCodexExpandsNothing()
-    {
-        using var bench = Bench.Create("expand");
-        bench.Variables["DEMO_ROOT"] = bench.Root;
-        bench.Variables["EMPTY"] = string.Empty;
-
-        string? variable(string name) => bench.Variables.GetValueOrDefault(name);
-
-        await Assert.That(Ownership.Expand("${DEMO_ROOT}/demo-mcp.exe", variable)).IsEqualTo(bench.Root + "/demo-mcp.exe");
-        await Assert.That(Ownership.Expand("${NO_SUCH_NAME}/x", variable)).IsEqualTo("${NO_SUCH_NAME}/x");
-        await Assert.That(Ownership.Expand("${NO_SUCH_NAME:-fallback}/x", variable)).IsEqualTo("fallback/x");
-        await Assert.That(Ownership.Expand("${EMPTY:-fallback}/x", variable)).IsEqualTo("fallback/x");
-        await Assert.That(Ownership.Expand("no variable", variable)).IsEqualTo("no variable");
-
-        const string Spelled = "${DEMO_ROOT}/demo-mcp.exe";
-        var request = Bench.Parse("status", "--name", "demo", "--owned-root", bench.Root);
-        var entry = new Entry(Spelled, [], [], IsStdio: true);
-
-        await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, HarnessId.ClaudeCode, bench.Machine))).IsEqualTo(State.Ours);
-        await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, HarnessId.Codex, bench.Machine))).IsEqualTo(State.Foreign);
-
-        // Named exactly, the spelling is the caller's own in Codex too, and stale there,
-        // because Codex cannot start it.
-        var named = Bench.Parse("status", "--name", "demo", "--", Spelled);
-
-        await Assert.That(Ownership.Classify(entry, named, Ownership.Resolve(Spelled, HarnessId.Codex, bench.Machine))).IsEqualTo(State.OursStale);
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Foreign);
     }
 
     /// <summary>
@@ -456,92 +362,6 @@ internal sealed class EngineTests
         await Assert.That(thrown.Results[0].Error!).Contains("could not be started");
     }
 
-    /// <summary>Each harness's own commands, with the separator, and no scope flag for Codex.</summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task TheCommandsAreEachHarnessesOwnAndTheSeparatorIsThere()
-    {
-        var request = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--env", "A=1", "--", "-dash.exe", "--stdio");
-
-        await Assert.That(Sequence(HarnessRules.AddArguments(HarnessId.ClaudeCode, request)))
-            .IsEqualTo("mcp add demo --scope user --env A=1 -- -dash.exe --stdio");
-        await Assert.That(Sequence(HarnessRules.AddArguments(HarnessId.Codex, request)))
-            .IsEqualTo("mcp add demo --env A=1 -- -dash.exe --stdio");
-        await Assert.That(Sequence(HarnessRules.RemoveArguments(HarnessId.ClaudeCode, "demo"))).IsEqualTo("mcp remove demo --scope user");
-        await Assert.That(Sequence(HarnessRules.RemoveArguments(HarnessId.Codex, "demo"))).IsEqualTo("mcp remove demo");
-        await Assert.That(Sequence(HarnessRules.ListArguments())).IsEqualTo("mcp list --json");
-    }
-
-    /// <summary>
-    /// The search finds a named executable first, then PATH, then the profile's
-    /// .local\bin, then the Codex desktop app's own package, its manifest and the npm
-    /// layout; the refusal names every place it looked.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task TheSearchOrderHoldsAndTheRefusalNamesEveryPlace()
-    {
-        using var bench = Bench.Create("search");
-        var plain = Bench.Parse("status", "--name", "demo");
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(bench.Harnesses, "codex.exe"));
-
-        var named = Path.Combine(bench.Scratch.In("named"), "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(named)!);
-        await File.WriteAllTextAsync(named, "named");
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, Bench.Parse("status", "--name", "demo", "--harness-exe", "codex=" + named), bench.Machine)).IsEqualTo(named);
-
-        bench.Variables["PATH"] = string.Empty;
-
-        var localBin = Directory.CreateDirectory(Path.Combine(bench.Profile, ".local", "bin")).FullName;
-        await File.WriteAllBytesAsync(Path.Combine(localBin, "claude.exe"), VersionResources.ClaudeCode);
-        await Assert.That(HarnessRules.Locate(HarnessId.ClaudeCode, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "claude.exe"));
-
-        // The desktop app names its CLI in a manifest, and puts it nowhere on PATH.
-        var desktop = Path.Combine(bench.Profile, "desktop", "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
-        await File.WriteAllTextAsync(desktop, "desktop");
-        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
-        await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = desktop } }) }.ToJsonString());
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(desktop);
-
-        // The app's own package holds the command-line tool the app runs, and the manifest
-        // can name an older copy. A package folder without the file is passed by.
-        var newest = Directory.CreateDirectory(Path.Combine(bench.Profile, "package-2")).FullName;
-        var older = Path.Combine(bench.Profile, "package-1", "app", "resources", "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(older)!);
-        await File.WriteAllTextAsync(older, "the app's own");
-        bench.PackageFolders["OpenAI.Codex_2p2nqsd0c76g0"] = [newest, Path.Combine(bench.Profile, "package-1")];
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(older);
-
-        await File.WriteAllTextAsync(Path.Combine(localBin, "codex.exe"), "the person's own");
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "codex.exe"));
-        File.Delete(Path.Combine(localBin, "codex.exe"));
-
-        bench.PackageFolders.Clear();
-        File.Delete(manifest);
-        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
-        await File.WriteAllTextAsync(npm, "npm");
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(npm);
-
-        File.Delete(npm);
-        var refusal = HarnessRules.NotFound(HarnessId.Codex, plain, bench.Machine);
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsNull();
-        await Assert.That(refusal).Contains("codex.exe was not found on PATH");
-        await Assert.That(refusal).Contains(localBin);
-        await Assert.That(refusal).Contains("in the Codex desktop app's package 'OpenAI.Codex_2p2nqsd0c76g0'");
-        await Assert.That(refusal).Contains(manifest);
-        await Assert.That(refusal).Contains(Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex"));
-        await Assert.That(refusal).Contains("--harness-exe codex=<path>");
-    }
-
     /// <summary>
     /// Windows itself is asked where a Store package is: a package every Windows 11 has
     /// gives folders that exist, the newest version first, and a family nobody installed
@@ -565,60 +385,16 @@ internal sealed class EngineTests
         await Assert.That(Machine.Real().PackageFolders("not a family name").Count).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// A package's version is compared as numbers, so 26.1218 is above 26.99, and a name
-    /// without one comes last.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task TheNewestStorePackageComesFirst()
-    {
-        string[] names = ["OpenAI.Codex_26.99.1.0_x64__2p2nqsd0c76g0", "odd", "OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0"];
-
-        await Assert.That(string.Join(' ', StorePackages.NewestFirst(names))).IsEqualTo($"{names[2]} {names[0]} {names[1]}");
-    }
-
-    /// <summary>
-    /// A batch file the Codex desktop manifest names is passed over, as the search passes
-    /// over every batch file, because cmd.exe would read the harness's arguments a second
-    /// time. The search goes on to npm, and the refusal names the file and why.
-    /// </summary>
-    /// <returns>The test.</returns>
-    [Test]
-    public async Task ABatchFileTheDesktopManifestNamesIsPassedOver()
-    {
-        using var bench = Bench.Create("searchbatch");
-        var plain = Bench.Parse("status", "--name", "demo");
-        var shim = Path.Combine(bench.Profile, "desktop", "codex.cmd");
-        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
-        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
-
-        bench.Variables["PATH"] = string.Empty;
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(shim)!);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
-        await File.WriteAllTextAsync(shim, "@\"%~dp0codex.exe\" %*\r\n");
-        await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = shim } }) }.ToJsonString());
-        await File.WriteAllTextAsync(npm, "npm");
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsEqualTo(npm);
-
-        File.Delete(npm);
-
-        await Assert.That(HarnessRules.Locate(HarnessId.Codex, plain, bench.Machine)).IsNull();
-        await Assert.That(HarnessRules.NotFound(HarnessId.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
-    }
-
     /// <summary>Both harnesses, always in the same order, whatever order they were asked in, and <c>all</c> for every harness there is.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task BothHarnessesAreListedInAFixedOrderWithDistinctIds()
     {
-        await Assert.That(Sequence(HarnessList.All.Select(harness => harness.Word))).IsEqualTo("claude-code codex");
-        await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "claude-code").Harnesses.Select(harness => harness.Info().Word)))
+        await Assert.That(Sequence(HarnessList.All.Select(harness => harness.Info.Id))).IsEqualTo("claude-code codex");
+        await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "claude-code").Harnesses.Select(harness => harness.Info.Id)))
             .IsEqualTo("claude-code codex");
-        await Assert.That(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "codex").Harnesses).IsEquivalentTo([HarnessId.Codex]);
-        await Assert.That(Bench.Parse("register", "--name", "demo", "--harness", "all", "--", "x.exe").Harnesses).IsEquivalentTo(HarnessList.All.Select(harness => harness.Id));
+        await Assert.That(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "codex").Harnesses.Single()).IsEqualTo(Bench.Codex);
+        await Assert.That(Bench.Parse("register", "--name", "demo", "--harness", "all", "--", "x.exe").Harnesses).IsEquivalentTo(HarnessList.All);
     }
 
     /// <summary>
@@ -637,9 +413,9 @@ internal sealed class EngineTests
         bench.NewProgramPath.AddRange([first, second]);
         await File.WriteAllTextAsync(Path.Combine(second, "demo-mcp.exe"), "server");
 
-        await Assert.That(Ownership.Resolve("demo-mcp.exe", HarnessId.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
-        await Assert.That(Ownership.Resolve("demo-mcp", HarnessId.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
-        await Assert.That(Ownership.Resolve("no-such-server.exe", HarnessId.Codex, bench.Machine)).IsNull();
+        await Assert.That(Ownership.Resolve("demo-mcp.exe", Bench.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
+        await Assert.That(Ownership.Resolve("demo-mcp", Bench.Codex, bench.Machine)).IsEqualTo(Path.Combine(second, "demo-mcp.exe"));
+        await Assert.That(Ownership.Resolve("no-such-server.exe", Bench.Codex, bench.Machine)).IsNull();
         await Assert.That(Ownership.IsBareName("demo-mcp.exe")).IsTrue();
         await Assert.That(Ownership.IsBareName(@"C:\Apps\demo-mcp.exe")).IsFalse();
 

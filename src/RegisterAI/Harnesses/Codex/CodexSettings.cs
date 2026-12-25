@@ -3,7 +3,7 @@
 
 using System.Globalization;
 
-namespace RegisterAI;
+namespace RegisterAI.Harnesses.Codex;
 
 /// <summary>
 /// One of the settings RegisterAI writes in a Codex entry, beside the command, the
@@ -35,20 +35,16 @@ internal sealed record CodexSetting(string Key, Setting? Limit, IReadOnlyList<st
         new("tool_timeout_sec", Setting.ToolTimeout, []),
     ];
 
-    /// <summary>Whether two values, each as Codex prints it or null when not set, are the same.</summary>
-    /// <param name="first">One value.</param>
-    /// <param name="second">The other.</param>
-    /// <returns>Whether they are the same setting.</returns>
-    public bool Same(string? first, string? second)
+    /// <summary>What an entry has for it, as it is written, or null when it is not set or not known.</summary>
+    /// <param name="held">What goes with the entry.</param>
+    /// <returns>The value.</returns>
+    public string? In(Held held)
     {
-        if (first is null || second is null)
-        {
-            return first is null && second is null;
-        }
+        ArgumentNullException.ThrowIfNull(held);
 
-        return Limit is not null && Seconds(first) is { } one && Seconds(second) is { } other
-            ? one.Equals(other)
-            : string.Equals(first, second, StringComparison.Ordinal);
+        return Limit is { } limit ? held.Settings?[limit]?.ToString(CultureInfo.InvariantCulture)
+            : held.ToolApproval is ApprovalWords.None ? null
+            : held.ToolApproval;
     }
 
     /// <summary>A number of seconds as Codex prints it, or null when it is not one.</summary>
@@ -58,52 +54,41 @@ internal sealed record CodexSetting(string Key, Setting? Limit, IReadOnlyList<st
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
-/// <summary>
-/// The settings Codex holds for one entry, each as <c>codex mcp get</c> prints it, or
-/// why they could not be read.
-/// </summary>
-internal sealed class CodexSettings
+/// <summary>The settings Codex holds for one entry, read with <c>codex mcp get</c>.</summary>
+internal static class CodexSettings
 {
-    private CodexSettings(IReadOnlyDictionary<string, string?> values, string? error)
+    /// <summary>An entry with none of the settings, which is what <c>codex mcp add</c> writes.</summary>
+    public static Held None { get; } = Of(_ => null);
+
+    /// <summary>What goes with an entry whose settings have these values.</summary>
+    /// <param name="value">The value of each, or null when it is not set.</param>
+    /// <returns>What goes with it.</returns>
+    public static Held Of(Func<CodexSetting, string?> value)
     {
-        Values = values;
-        Error = error;
+        ArgumentNullException.ThrowIfNull(value);
+
+        return new(value(CodexSetting.Approval) ?? ApprovalWords.None, new EntrySettings(seconds(Setting.StartupTimeout), seconds(Setting.ToolTimeout)));
+
+        double? seconds(Setting limit) => value(CodexSetting.All.Single(setting => setting.Limit == limit)) is { } text ? CodexSetting.Seconds(text) : null;
     }
 
-    /// <summary>An entry with none of the settings, which is what <c>codex mcp add</c> writes.</summary>
-    public static CodexSettings None { get; } = new(CodexSetting.All.ToDictionary(setting => setting.Key, _ => (string?)null, StringComparer.Ordinal), null);
-
-    /// <summary>Each setting's value by key, or null where the key is not set.</summary>
-    public IReadOnlyDictionary<string, string?> Values { get; }
-
-    /// <summary>Why the settings could not be read, or null when they were.</summary>
-    public string? Error { get; }
-
-    /// <summary>One setting's value, or null when it is not set or not known.</summary>
-    /// <param name="setting">The setting.</param>
-    /// <returns>The value as Codex prints it.</returns>
-    public string? this[CodexSetting setting] => Values.GetValueOrDefault(setting.Key);
-
-    /// <summary>Settings that could not be read.</summary>
-    /// <param name="error">Why.</param>
-    /// <returns>The settings, every value unknown.</returns>
-    public static CodexSettings Unread(string error) => new(None.Values, error);
-
-    /// <summary>These settings with some values replaced, as a write of them would leave them.</summary>
-    /// <param name="changes">The new values by key, null to remove one.</param>
-    /// <returns>The settings.</returns>
-    public CodexSettings With(IReadOnlyDictionary<string, string?> changes)
+    /// <summary>
+    /// Reads an entry's settings: <c>mcp get &lt;name&gt;</c> as text, the only read that
+    /// prints <c>default_tools_approval_mode</c>, with the entry switched on for this one run
+    /// by an override that is not saved, because a disabled entry prints only its name. The
+    /// override fails for a name that has no entry, so it is asked only after the list showed
+    /// one. Measured 2026-12-15 at codex-cli 0.178.0-alpha.5.
+    /// </summary>
+    /// <param name="run">The run. Its name keeps to letters, digits, '-' and '_'.</param>
+    /// <returns>The settings, or why they could not be read.</returns>
+    public static async Task<Held> ReadAsync(HarnessRun run)
     {
-        ArgumentNullException.ThrowIfNull(changes);
+        ArgumentNullException.ThrowIfNull(run);
 
-        var values = new Dictionary<string, string?>(Values, StringComparer.Ordinal);
+        var name = run.Request.Name;
+        var got = await run.RunAsync(["-c", $"mcp_servers.{name}.enabled=true", "mcp", "get", name]).ConfigureAwait(false);
 
-        foreach (var (key, value) in changes)
-        {
-            values[key] = value;
-        }
-
-        return new(values, null);
+        return got.Answered ? FromGet(got.Printed, name) : Unread($"'codex mcp get {name}' {got.Ending}{run.Saying(got)}.");
     }
 
     /// <summary>
@@ -124,7 +109,7 @@ internal sealed class CodexSettings
     /// <c>disabled</c>, which is why the read is asked with <c>enabled</c> forced on.
     /// Measured 2026-12-15 at codex-cli 0.178.0-alpha.5.
     /// </remarks>
-    public static CodexSettings FromGet(string output, string name)
+    public static Held FromGet(string output, string name)
     {
         ArgumentNullException.ThrowIfNull(output);
 
@@ -162,6 +147,9 @@ internal sealed class CodexSettings
             }
         }
 
-        return new(values, null);
+        return Of(setting => values[setting.Key]);
     }
+
+    private static Held Unread(string error) =>
+        new(ToolApproval: null, new EntrySettings(null, null, error)) { Problem = "The entry's Codex settings could not be read. " + error };
 }

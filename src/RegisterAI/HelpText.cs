@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text;
+using RegisterAI.Harnesses;
 
 namespace RegisterAI;
 
@@ -17,7 +18,7 @@ internal static class HelpText
         "Registers a local MCP server with coding harnesses, by running each harness's own command where it has one.",
         "It never prompts, and never reads stdin.",
         "Every entry is the user's own and applies in every project, except one that has an entry of that name itself.",
-        .. HarnessList.All.Select(harness => harness.Writing),
+        .. HarnessList.All.Select(harness => harness.Info.Writing).OfType<string>(),
         "It writes nothing in the registry.",
     ];
 
@@ -151,10 +152,20 @@ internal static class HelpText
     public static string Example(IEnumerable<string> arguments) =>
         "registerai " + string.Join(' ', arguments.Select(Quote));
 
-    private static string Quote(string argument) =>
-        argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "-_.:/=".Contains(character, StringComparison.Ordinal))
+    /// <summary>
+    /// An argument as PowerShell and bash read it unchanged: bare when it is plain,
+    /// otherwise in single quotes, inside which neither shell expands anything.
+    /// </summary>
+    /// <param name="argument">The argument.</param>
+    /// <returns>The quoted argument.</returns>
+    public static string Quote(string argument)
+    {
+        ArgumentNullException.ThrowIfNull(argument);
+
+        return argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "-_.:/=".Contains(character, StringComparison.Ordinal))
             ? argument
             : "'" + argument.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
 
     private static void Options(StringBuilder text, IEnumerable<OptionSpec> options, bool withTail = true)
     {

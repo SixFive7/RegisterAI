@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeHarness;
+using RegisterAI.Harnesses.Codex;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;

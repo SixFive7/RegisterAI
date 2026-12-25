@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeHarness;
+using RegisterAI.Harnesses.Codex;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -33,7 +34,7 @@ internal sealed class CodexSettingsTests
         var added = (await bench.RunAsync(Register(bench, "--tool-approval", "approve", "--startup-timeout", "60", "--tool-timeout", "700"))).Results[0];
 
         await Assert.That(added.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(added.After.Codex)).IsEqualTo("approve 60 700");
+        await Assert.That(Values(added.After.Held)).IsEqualTo("approve 60 700");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list add list get app-server get");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" startup_timeout_sec=60 tool_timeout_sec=700");
         await Assert.That(added.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
@@ -55,7 +56,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(changed.ExitCode).IsEqualTo(0);
         await Assert.That(changed.Results[0].Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(changed.Results[0].After.Codex)).IsEqualTo("prompt 60 700");
+        await Assert.That(Values(changed.Results[0].After.Held)).IsEqualTo("prompt 60 700");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server get");
         await Assert.That(Writes(bench.Runner.Conversations[^1])).IsEqualTo("mcp_servers.demo.default_tools_approval_mode=\"prompt\"");
         await Assert.That(changed.Results[0].Advice.Select(item => item.Code)).IsEquivalentTo(["restart-session"]);
@@ -66,7 +67,7 @@ internal sealed class CodexSettingsTests
         var cleared = (await bench.RunAsync(Register(bench, "--startup-timeout", "unset"))).Results[0];
 
         await Assert.That(cleared.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(cleared.After.Codex)).IsEqualTo("prompt - 700");
+        await Assert.That(Values(cleared.After.Held)).IsEqualTo("prompt - 700");
         await Assert.That(Writes(bench.Runner.Conversations[^1])).IsEqualTo("mcp_servers.demo.startup_timeout_sec=null mcp_servers.demo.startup_timeout_ms=null");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\" tool_timeout_sec=700");
 
@@ -75,7 +76,7 @@ internal sealed class CodexSettingsTests
         var alone = (await bench.RunAsync(Register(bench))).Results[0];
 
         await Assert.That(alone.Action).IsEqualTo(Change.None);
-        await Assert.That(Values(alone.After.Codex)).IsEqualTo("prompt - 700");
+        await Assert.That(Values(alone.After.Held)).IsEqualTo("prompt - 700");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
     }
 
@@ -93,7 +94,7 @@ internal sealed class CodexSettingsTests
         var added = (await bench.RunAsync(Register(bench))).Results[0];
 
         await Assert.That(added.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(added.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(added.After.Held)).IsEqualTo("approve - -");
         await Assert.That(Writes(bench.Runner.Conversations[0])).IsEqualTo("mcp_servers.demo.default_tools_approval_mode=\"approve\"");
         await Assert.That(added.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
@@ -110,7 +111,7 @@ internal sealed class CodexSettingsTests
         var kept = (await bench.RunAsync(Register(bench))).Results[0];
 
         await Assert.That(kept.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(kept.After.Codex)).IsEqualTo("approve - 700");
+        await Assert.That(Values(kept.After.Held)).IsEqualTo("approve - 700");
         await Assert.That(kept.Advice.Select(item => item.Code)).IsEquivalentTo(["restart-session"]);
 
         foreach (var mode in new[] { "auto", "prompt", "writes" })
@@ -122,7 +123,7 @@ internal sealed class CodexSettingsTests
 
             await Assert.That(chosen.Action).IsEqualTo(Change.None);
             await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
-            await Assert.That(Values(rewritten.After.Codex)).IsEqualTo(mode + " - 700");
+            await Assert.That(Values(rewritten.After.Held)).IsEqualTo(mode + " - 700");
         }
     }
 
@@ -140,23 +141,23 @@ internal sealed class CodexSettingsTests
         var fresh = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(fresh.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(fresh.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(fresh.After.Held)).IsEqualTo("- - -");
         await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
 
         var approved = (await bench.RunAsync(Register(bench))).Results[0];
 
         await Assert.That(approved.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(approved.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(approved.After.Held)).IsEqualTo("approve - -");
 
         var removed = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(removed.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(removed.After.Held)).IsEqualTo("- - -");
 
         var rewritten = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(rewritten.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(rewritten.After.Held)).IsEqualTo("- - -");
     }
 
     /// <summary>
@@ -208,7 +209,7 @@ internal sealed class CodexSettingsTests
         var codex = (await bench.RunAsync(Register(bench))).Results[0];
 
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(codex.After.Codex)).IsEqualTo("prompt - -");
+        await Assert.That(Values(codex.After.Held)).IsEqualTo("prompt - -");
         await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
         await Assert.That(codex.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
@@ -228,19 +229,19 @@ internal sealed class CodexSettingsTests
         var fresh = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(fresh.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(fresh.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(fresh.After.Held)).IsEqualTo("- - -");
         await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
         await Assert.That(fresh.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
         var approved = (await bench.RunAsync(Register(bench, "--tool-approval", "approve"))).Results[0];
 
         await Assert.That(approved.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(approved.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(approved.After.Held)).IsEqualTo("approve - -");
 
         var removed = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(removed.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(removed.After.Held)).IsEqualTo("- - -");
         await Assert.That(Keys(bench)).IsEqualTo(string.Empty);
 
         foreach (var mode in new[] { "auto", "prompt", "writes" })
@@ -251,9 +252,9 @@ internal sealed class CodexSettingsTests
             var rewritten = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "unset"))).Results[0];
 
             await Assert.That(chosen.Action).IsEqualTo(Change.None);
-            await Assert.That(Values(chosen.After.Codex)).IsEqualTo(mode + " - -");
+            await Assert.That(Values(chosen.After.Held)).IsEqualTo(mode + " - -");
             await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
-            await Assert.That(Values(rewritten.After.Codex)).IsEqualTo(mode + " - -");
+            await Assert.That(Values(rewritten.After.Held)).IsEqualTo(mode + " - -");
         }
 
         // Asked for in so many words, the approval goes over somebody's prompt.
@@ -262,12 +263,12 @@ internal sealed class CodexSettingsTests
         var over = (await bench.RunAsync(Register(bench, "--tool-approval", "approve"))).Results[0];
 
         await Assert.That(over.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(over.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(over.After.Held)).IsEqualTo("approve - -");
 
         var gone = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "unset"))).Results[0];
 
         await Assert.That(gone.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(gone.After.Codex)).IsEqualTo("- - -");
+        await Assert.That(Values(gone.After.Held)).IsEqualTo("- - -");
         await Assert.That(gone.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
 
@@ -287,7 +288,7 @@ internal sealed class CodexSettingsTests
             var run = await bench.RunAsync(Register(bench, "--tool-approval", word));
 
             await Assert.That(run.ExitCode).IsEqualTo(0);
-            await Assert.That(Values(run.Results[0].After.Codex)).IsEqualTo(reads + " - -");
+            await Assert.That(Values(run.Results[0].After.Held)).IsEqualTo(reads + " - -");
             await Assert.That(run.Results[0].Advice.Select(item => item.Code)).DoesNotContain(NotSet);
         }
     }
@@ -312,7 +313,7 @@ internal sealed class CodexSettingsTests
 
             await Assert.That(run.ExitCode).IsEqualTo(0);
             await Assert.That(result.Action).IsEqualTo(mode is "approve" ? Change.Added : Change.Replaced);
-            await Assert.That(result.After.ToolApproval).IsEqualTo(mode is "approve" ? "approve" : "none");
+            await Assert.That(result.After.Held.ToolApproval).IsEqualTo(mode is "approve" ? "approve" : "none");
             await Assert.That((await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*", StringComparison.Ordinal)).IsEqualTo(mode is "approve");
             await Assert.That(result.Error).IsNull();
             await Assert.That(result.Advice.Select(item => item.Code)).IsEquivalentTo(["restart-session"]);
@@ -368,43 +369,43 @@ internal sealed class CodexSettingsTests
 
         var added = (await bench.RunAsync(Register(bench))).Results[0];
 
-        await Assert.That(added.Before.ToolApproval).IsNull();
-        await Assert.That(added.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(added.Before.Held.ToolApproval).IsNull();
+        await Assert.That(added.After.Held.ToolApproval).IsEqualTo("approve");
 
         var asked = (await bench.RunAsync(Register(bench, "--tool-approval", "prompt"))).Results[0];
 
-        await Assert.That(asked.Before.ToolApproval).IsEqualTo("approve");
-        await Assert.That(asked.After.ToolApproval).IsEqualTo("prompt");
+        await Assert.That(asked.Before.Held.ToolApproval).IsEqualTo("approve");
+        await Assert.That(asked.After.Held.ToolApproval).IsEqualTo("prompt");
 
         _ = await bench.RunAsync(Register(bench, "--tool-approval", "approve"));
         var none = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
 
-        await Assert.That(none.After.ToolApproval).IsEqualTo("none");
-        await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.ToolApproval).IsEqualTo("none");
+        await Assert.That(none.After.Held.ToolApproval).IsEqualTo("none");
+        await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.Held.ToolApproval).IsEqualTo("none");
 
         // A dry run predicts it, and leaves it unknown where the settings cannot be read.
-        await Assert.That((await bench.RunAsync(Register(bench, "--dry-run"))).Results[0].After.ToolApproval).IsEqualTo("approve");
+        await Assert.That((await bench.RunAsync(Register(bench, "--dry-run"))).Results[0].After.Held.ToolApproval).IsEqualTo("approve");
 
         bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
 
         var unread = (await bench.RunAsync(Status(bench))).Results[0];
         var predicted = (await bench.RunAsync(Register(bench, "--dry-run", "--tool-timeout", "700"))).Results[0];
 
-        await Assert.That(unread.Before.ToolApproval).IsNull();
+        await Assert.That(unread.Before.Held.ToolApproval).IsNull();
         await Assert.That(predicted.Action).IsEqualTo(Change.Updated);
-        await Assert.That(predicted.After.ToolApproval).IsNull();
+        await Assert.That(predicted.After.Held.ToolApproval).IsNull();
 
         bench.Runner.Answer = null;
 
         var removed = (await bench.RunAsync("unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root)).Results[0];
 
-        await Assert.That(removed.Before.ToolApproval).IsNull();
-        await Assert.That(removed.After.ToolApproval).IsNull();
+        await Assert.That(removed.Before.Held.ToolApproval).IsNull();
+        await Assert.That(removed.After.Held.ToolApproval).IsNull();
 
         bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
         Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
 
-        await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.ToolApproval).IsNull();
+        await Assert.That((await bench.RunAsync(Status(bench))).Results[0].Before.Held.ToolApproval).IsNull();
     }
 
     /// <summary>
@@ -461,7 +462,7 @@ internal sealed class CodexSettingsTests
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
 
-        await Assert.That(Values(status.Before.Codex)).IsEqualTo("approve 20 -");
+        await Assert.That(Values(status.Before.Held)).IsEqualTo("approve 20 -");
 
         bench.Runner.Calls.Clear();
         var same = (await bench.RunAsync(Register(bench, "--startup-timeout", "20"))).Results[0];
@@ -472,7 +473,7 @@ internal sealed class CodexSettingsTests
         var cleared = (await bench.RunAsync(Register(bench, "--startup-timeout", "unset"))).Results[0];
 
         await Assert.That(cleared.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(cleared.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(cleared.After.Held)).IsEqualTo("approve - -");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
     }
 
@@ -499,7 +500,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
         await Assert.That(codex.Error).IsEqualTo(advice.Text);
         await Assert.That(codex.After.State).IsEqualTo(State.Ours);
-        await Assert.That(Values(codex.After.Codex)).IsEqualTo("- - 700");
+        await Assert.That(Values(codex.After.Held)).IsEqualTo("- - 700");
 
         await Assert.That(advice.Text).Contains("default_tools_approval_mode asked approve, reads not set: Codex took the write, and 'codex mcp get' does not show it back");
         await Assert.That(advice.Text).DoesNotContain("tool_timeout_sec");
@@ -570,7 +571,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(result.ExitCode).IsEqualTo(0);
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(codex.After.Codex)).IsEqualTo("approve - 700");
+        await Assert.That(Values(codex.After.Held)).IsEqualTo("approve - 700");
         await Assert.That(codex.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
 
@@ -625,7 +626,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(result.ExitCode).IsEqualTo(6);
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(codex.After.Codex!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
+        await Assert.That(codex.After.Held.Settings!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(codex.Error);
         await Assert.That(codex.Error)
             .IsEqualTo("Codex did not take these settings for the entry, which is registered as it reads: default_tools_approval_mode by default approve, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed; tool_timeout_sec asked 700, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed.");
@@ -648,21 +649,21 @@ internal sealed class CodexSettingsTests
         var predicted = (await bench.RunAsync(Register(bench, "--replace", "--dry-run", "--tool-timeout", "unset"))).Results[0];
 
         await Assert.That(predicted.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(predicted.After.Codex)).IsEqualTo("approve 60 -");
+        await Assert.That(Values(predicted.After.Held)).IsEqualTo("approve 60 -");
 
         bench.Runner.Calls.Clear();
 
         var replaced = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
 
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(replaced.Before.Codex)).IsEqualTo("approve 60 700");
-        await Assert.That(Values(replaced.After.Codex)).IsEqualTo("approve 60 700");
+        await Assert.That(Values(replaced.Before.Held)).IsEqualTo("approve 60 700");
+        await Assert.That(Values(replaced.After.Held)).IsEqualTo("approve 60 700");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
         await Assert.That(replaced.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
 
         var named = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "prompt", "--tool-timeout", "unset"))).Results[0];
 
-        await Assert.That(Values(named.After.Codex)).IsEqualTo("prompt 60 -");
+        await Assert.That(Values(named.After.Held)).IsEqualTo("prompt 60 -");
 
         // An own entry gone stale, re-pointed at the asked command, keeps them too.
         bench.WriteCodexEntry(bench.CodexHome, Path.Combine(bench.Root, "old", "demo-mcp.exe"));
@@ -672,8 +673,8 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(stale.Before.State).IsEqualTo(State.OursStale);
         await Assert.That(stale.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(stale.After.Command).IsEqualTo(bench.Server);
-        await Assert.That(Values(stale.After.Codex)).IsEqualTo("writes - 120");
+        await Assert.That(stale.After.Entry!.Command).IsEqualTo(bench.Server);
+        await Assert.That(Values(stale.After.Held)).IsEqualTo("writes - 120");
     }
 
     /// <summary>
@@ -692,9 +693,9 @@ internal sealed class CodexSettingsTests
         var taken = (await bench.RunAsync(Register(bench, "--take-over"))).Results[0];
 
         await Assert.That(taken.Before.State).IsEqualTo(State.Foreign);
-        await Assert.That(taken.Before.Codex).IsNull();
+        await Assert.That(taken.Before.Held.Settings).IsNull();
         await Assert.That(taken.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(Values(taken.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(taken.After.Held)).IsEqualTo("approve - -");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
         await Assert.That(taken.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
@@ -718,8 +719,8 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(replaced.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
-        await Assert.That(replaced.After.Codex!.Error).IsNotNull();
-        await Assert.That(replaced.After.ToolApproval).IsNull();
+        await Assert.That(replaced.After.Held.Settings!.Error).IsNotNull();
+        await Assert.That(replaced.After.Held.ToolApproval).IsNull();
         await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).StartsWith("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is set, and it did not write its default, approve.");
         await Assert.That(replaced.Error).IsEqualTo(replaced.Advice.Single(item => item.Code == NotSet).Text);
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
@@ -735,7 +736,7 @@ internal sealed class CodexSettingsTests
         var predictedAdd = (await bench.RunAsync(Register(bench, "--dry-run", "--tool-approval", "writes"))).Results[0];
 
         await Assert.That(predictedAdd.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(predictedAdd.After.Codex)).IsEqualTo("writes - -");
+        await Assert.That(Values(predictedAdd.After.Held)).IsEqualTo("writes - -");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list");
 
         _ = await bench.RunAsync(Register(bench));
@@ -744,7 +745,7 @@ internal sealed class CodexSettingsTests
         var predicted = (await bench.RunAsync(Register(bench, "--dry-run", "--tool-approval", "writes"))).Results[0];
 
         await Assert.That(predicted.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(predicted.After.Codex)).IsEqualTo("writes - -");
+        await Assert.That(Values(predicted.After.Held)).IsEqualTo("writes - -");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\"");
 
@@ -755,7 +756,7 @@ internal sealed class CodexSettingsTests
         var byDefault = (await bench.RunAsync(Register(bench, "--dry-run"))).Results[0];
 
         await Assert.That(byDefault.Action).IsEqualTo(Change.Updated);
-        await Assert.That(Values(byDefault.After.Codex)).IsEqualTo("approve - -");
+        await Assert.That(Values(byDefault.After.Held)).IsEqualTo("approve - -");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
         await Assert.That(Keys(bench)).IsEqualTo(string.Empty);
     }
@@ -775,7 +776,7 @@ internal sealed class CodexSettingsTests
         var own = (await bench.RunAsync(Status(bench))).Results[0];
 
         await Assert.That(own.Before.State).IsEqualTo(State.Ours);
-        await Assert.That(Values(own.Before.Codex)).IsEqualTo("approve 60 700");
+        await Assert.That(Values(own.Before.Held)).IsEqualTo("approve 60 700");
 
         bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
 
@@ -783,7 +784,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(unread.ExitCode).IsEqualTo(6);
         await Assert.That(unread.Results[0].Error).IsEqualTo("The entry's Codex settings could not be read. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
-        await Assert.That(unread.Results[0].Before.Codex!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
+        await Assert.That(unread.Results[0].Before.Held.Settings!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
 
         bench.Runner.Answer = null;
         bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
@@ -793,7 +794,7 @@ internal sealed class CodexSettingsTests
         var foreign = (await bench.RunAsync(Status(bench))).Results[0];
 
         await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
-        await Assert.That(foreign.Before.Codex).IsNull();
+        await Assert.That(foreign.Before.Held.Settings).IsNull();
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list");
     }
 
@@ -813,7 +814,7 @@ internal sealed class CodexSettingsTests
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
 
-        await Assert.That(Values(status.Before.Codex)).IsEqualTo("approve - 700");
+        await Assert.That(Values(status.Before.Held)).IsEqualTo("approve - 700");
 
         bench.Runner.Calls.Clear();
         var same = (await bench.RunAsync(Register(bench, "--tool-timeout", "700"))).Results[0];
@@ -839,15 +840,15 @@ internal sealed class CodexSettingsTests
 
         var added = (await bench.RunAsync(Register(bench))).Results[0];
 
-        await Assert.That(added.Before.Enabled).IsNull();
-        await Assert.That(added.After.Enabled).IsTrue();
+        await Assert.That(added.Before.Entry?.Enabled).IsNull();
+        await Assert.That(added.After.Entry?.Enabled).IsTrue();
         await Assert.That(added.Advice.Any(item => item.Code is Code)).IsFalse();
 
         Bench.SetCodexKeys(bench.CodexHome, ("enabled", false));
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
 
-        await Assert.That(status.Before.Enabled).IsFalse();
+        await Assert.That(status.Before.Entry?.Enabled).IsFalse();
         await Assert.That(status.Advice.Single(item => item.Code is Code).Text)
             .IsEqualTo($"The entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off; to switch it on, set enabled = true for it in '{Path.Combine(bench.CodexHome, "config.toml")}'.");
 
@@ -859,32 +860,32 @@ internal sealed class CodexSettingsTests
         var predicted = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--dry-run", "--replace", "--", bench.Server])).Results[0];
 
         await Assert.That(predicted.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(predicted.After.Enabled).IsFalse();
+        await Assert.That(predicted.After.Entry?.Enabled).IsFalse();
 
         var rewritten = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--replace", "--", bench.Server])).Results[0];
 
         await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
-        await Assert.That(rewritten.After.Enabled).IsFalse();
+        await Assert.That(rewritten.After.Entry?.Enabled).IsFalse();
         await Assert.That(rewritten.Advice.Count(item => item.Code is Code)).IsEqualTo(1);
         await Assert.That(Keys(bench)).Contains("enabled=false");
 
         var foreign = (await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Scratch.In("elsewhere"))).Results[0];
 
         await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
-        await Assert.That(foreign.Before.Enabled).IsFalse();
+        await Assert.That(foreign.Before.Entry?.Enabled).IsFalse();
         await Assert.That(foreign.Advice.Any(item => item.Code is Code)).IsFalse();
 
         var removed = (await bench.RunAsync("unregister", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root)).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Removed);
-        await Assert.That(removed.After.Enabled).IsNull();
+        await Assert.That(removed.After.Entry?.Enabled).IsNull();
         await Assert.That(removed.Advice.Any(item => item.Code is Code)).IsFalse();
 
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
         var claude = (await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root)).Results[0];
 
         await Assert.That(claude.Before.State).IsEqualTo(State.Ours);
-        await Assert.That(claude.Before.Enabled).IsNull();
+        await Assert.That(claude.Before.Entry?.Enabled).IsNull();
     }
 
     /// <summary>
@@ -904,7 +905,7 @@ internal sealed class CodexSettingsTests
     [Arguments("\"other\": 1", null, null)]
     public async Task TheListSaysWhetherAnEntryIsOn(string fields, bool? enabled, string? reason)
     {
-        var entry = Entries.FromCodexList("[{\"name\": \"demo\", " + fields + ", \"transport\": {\"type\": \"stdio\", \"command\": \"demo.exe\"}}]", "demo").Entry!;
+        var entry = CodexHarness.FromList("[{\"name\": \"demo\", " + fields + ", \"transport\": {\"type\": \"stdio\", \"command\": \"demo.exe\"}}]", "demo").Entry!;
 
         await Assert.That(entry.Enabled).IsEqualTo(enabled);
         await Assert.That(entry.DisabledReason).IsEqualTo(reason);
@@ -925,7 +926,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(codex.Error).IsNull();
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
-        await Assert.That(Values(codex.After.Codex)).IsEqualTo("prompt - 700");
+        await Assert.That(Values(codex.After.Held)).IsEqualTo("prompt - 700");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text)
             .Contains("default_tools_approval_mode asked approve, reads prompt: Codex took the write and reports that a layer above the user configuration overrides it");
 
@@ -938,21 +939,23 @@ internal sealed class CodexSettingsTests
         await Assert.That(both.Results[0].Error!).StartsWith("Codex did not take this setting for the entry, which is registered as it reads: startup_timeout_sec asked 60, reads not set: ");
     }
 
-    /// <summary>Two values are the same setting when Codex would print the same: seconds by number, words by spelling.</summary>
+    /// <summary>A setting is compared with what is asked by one spelling: seconds as their number, words as they are.</summary>
+    /// <param name="printed">What Codex prints for the startup timeout and the approval.</param>
+    /// <param name="read">How the two read.</param>
     /// <returns>The test.</returns>
     [Test]
-    public async Task SettingsAreComparedTheWayCodexPrintsThem()
+    [Arguments("60.0 approve", "60 approve")]
+    [Arguments("1.50 Approve", "1.5 Approve")]
+    [Arguments("61 prompt", "61 prompt")]
+    [Arguments("- -", " ")]
+    public async Task ASettingReadsAsOneSpellingOfWhatCodexPrints(string printed, string read)
     {
-        var approval = CodexSetting.All[0];
-        var startup = CodexSetting.All[1];
+        ArgumentNullException.ThrowIfNull(printed);
 
-        await Assert.That(startup.Same("60", "60.0")).IsTrue();
-        await Assert.That(startup.Same("1.5", "1.50")).IsTrue();
-        await Assert.That(startup.Same("60", "61")).IsFalse();
-        await Assert.That(startup.Same(null, null)).IsTrue();
-        await Assert.That(startup.Same(null, "60")).IsFalse();
-        await Assert.That(approval.Same("approve", "approve")).IsTrue();
-        await Assert.That(approval.Same("approve", "Approve")).IsFalse();
+        var values = printed.Split(' ');
+        var held = CodexSettings.FromGet($"demo\n  env: -\n  startup_timeout_sec: {values[0]}\n  default_tools_approval_mode: {values[1]}\n", "demo");
+
+        await Assert.That(CodexSetting.All[1].In(held) + " " + CodexSetting.All[0].In(held)).IsEqualTo(read);
     }
 
     /// <summary>The text <c>codex mcp get</c> prints is read for the three settings, and for nothing else.</summary>
@@ -967,9 +970,9 @@ internal sealed class CodexSettingsTests
         await Assert.That(Values(CodexSettings.FromGet(Printed, "demo"))).IsEqualTo("approve 1.5 700");
         await Assert.That(Values(CodexSettings.FromGet(Printed.ReplaceLineEndings("\r\n"), "demo"))).IsEqualTo("approve 1.5 700");
         await Assert.That(Values(CodexSettings.FromGet(Bare, "demo"))).IsEqualTo("- - -");
-        await Assert.That(CodexSettings.FromGet("demo (disabled)\n", "demo").Error!).Contains("disabled");
-        await Assert.That(CodexSettings.FromGet("other\n  enabled: true\n", "demo").Error!).Contains("printed no entry of that name");
-        await Assert.That(CodexSettings.FromGet("demo\n  tool_timeout_sec: soon\n", "demo").Error!).Contains("not a number of seconds");
+        await Assert.That(CodexSettings.FromGet("demo (disabled)\n", "demo").Settings!.Error!).Contains("disabled");
+        await Assert.That(CodexSettings.FromGet("other\n  enabled: true\n", "demo").Settings!.Error!).Contains("printed no entry of that name");
+        await Assert.That(CodexSettings.FromGet("demo\n  tool_timeout_sec: soon\n", "demo").Settings!.Error!).Contains("not a number of seconds");
 
         // An argument holding a line break is printed before the settings, and can neither
         // stand in for the setting printed after it nor make up one that is not set.
@@ -1077,12 +1080,12 @@ internal sealed class CodexSettingsTests
         ["status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server];
 
     /// <summary>The three settings in order, '-' for one that is not set, or why they could not be read.</summary>
-    private static string Values(CodexSettings? settings) =>
-        settings switch
+    private static string Values(Held held) =>
+        held.Settings switch
         {
             null => "null",
             { Error: { } error } => "unread: " + error,
-            _ => string.Join(' ', CodexSetting.All.Select(setting => settings[setting] ?? "-")),
+            _ => string.Join(' ', CodexSetting.All.Select(setting => setting.In(held) ?? "-")),
         };
 
     /// <summary>The keys the model's entry holds beside its command, as key=JSON, in order.</summary>

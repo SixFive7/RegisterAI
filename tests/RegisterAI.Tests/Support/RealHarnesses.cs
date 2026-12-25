@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using RegisterAI.Harnesses;
 
 namespace RegisterAI.Tests.Support;
 
@@ -36,8 +37,8 @@ internal static class RealHarnesses
     {
         var plain = new Request { Verb = Verb.Status };
         var machine = Machine.Real();
-        var claude = HarnessRules.Locate(HarnessId.ClaudeCode, plain, machine);
-        var codex = HarnessRules.Locate(HarnessId.Codex, plain, machine);
+        var claude = Finder.Locate(Bench.Claude, plain, machine);
+        var codex = Finder.Locate(Bench.Codex, plain, machine);
 
         if (claude is null || codex is null)
         {
@@ -55,7 +56,7 @@ internal static class RealHarnesses
 
         try
         {
-            return new FakeHarnesses(Copy(claude!), Copy(codex!));
+            return new FakeHarnesses(new Dictionary<Harness, string> { [Bench.Claude] = Copy(claude!), [Bench.Codex] = Copy(codex!) });
         }
         finally
         {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using RegisterAI.Harnesses.Codex;
 
 namespace RegisterAI.Tests.Support;
 
@@ -113,7 +114,7 @@ internal static class CodexDialect
     {
         var settings = CodexSettings.FromGet(said[2..], "demo");
 
-        return settings.Error is { } error ? "unread: " + error : string.Join(' ', CodexSetting.All.Select(setting => settings[setting] ?? "-"));
+        return settings.Problem is { } problem ? "unread: " + problem : string.Join(' ', CodexSetting.All.Select(setting => setting.In(settings) ?? "-"));
     }
 
     /// <summary>

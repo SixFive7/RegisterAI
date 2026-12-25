@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using RegisterAI.Harnesses.ClaudeCode;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -36,7 +37,7 @@ internal sealed class ClaudeNameTests
         ArgumentNullException.ThrowIfNull(name);
 
         using var bench = Bench.Create("claude-name");
-        var settings = ClaudeSettings.UserFile(bench.Machine);
+        var settings = bench.ClaudeSettingsFile;
         var why = $"Claude Code reads the rule mcp__{name}__* as one for the tools of the server '{server}' whose names match '{tools}' as well";
 
         var run = await bench.RunAsync(Register(bench, name));
@@ -44,7 +45,7 @@ internal sealed class ClaudeNameTests
 
         await Assert.That(run.ExitCode).IsEqualTo(6);
         await Assert.That(added.Action).IsEqualTo(Change.Added);
-        await Assert.That(added.After.ToolApproval).IsEqualTo("none");
+        await Assert.That(added.After.Held.ToolApproval).IsEqualTo("none");
         await Assert.That(File.Exists(settings)).IsFalse();
         await Assert.That(added.Advice.Single(item => item.Code is NotSet).Text).IsEqualTo(
             $"RegisterAI wrote no approval of this server's tools into '{settings}': {why}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule; with a name without them it gets one.");
@@ -91,9 +92,9 @@ internal sealed class ClaudeNameTests
         var result = (await bench.RunAsync(Register(bench, name))).Results[0];
 
         await Assert.That(ClaudeSettings.ReadAsAnother(name)).IsNull();
-        await Assert.That(result.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(result.After.Held.ToolApproval).IsEqualTo("approve");
         await Assert.That(result.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
-        await Assert.That(await File.ReadAllTextAsync(ClaudeSettings.UserFile(bench.Machine))).Contains($"\"mcp__{name}__*\"");
+        await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains($"\"mcp__{name}__*\"");
     }
 
     /// <summary>
@@ -112,7 +113,7 @@ internal sealed class ClaudeNameTests
     public async Task UnregisterLeavesTheRuleWhileAnotherNameThatMapsToItUsesIt(string where)
     {
         using var bench = Bench.Create("claude-maps");
-        var settings = ClaudeSettings.UserFile(bench.Machine);
+        var settings = bench.ClaudeSettingsFile;
         var server = bench.Server.Replace(@"\", @"\\", StringComparison.Ordinal);
         var other = $"\"demo.x\": {{\"type\": \"stdio\", \"command\": \"{server.Replace("demo-mcp", "other-mcp", StringComparison.Ordinal)}\", \"args\": [], \"env\": {{}}}}";
         var own = $"\"demo_x\": {{\"type\": \"stdio\", \"command\": \"{server}\", \"args\": [], \"env\": {{}}}}";

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using RegisterAI.Harnesses;
 
 namespace RegisterAI;
 
@@ -159,7 +160,7 @@ internal static class Describe
             .Replace("\"@STATES@\"", Array(Vocabulary.States.Select(state => state.Word)), StringComparison.Ordinal)
             .Replace("\"@ACTIONS@\"", Array(Vocabulary.Actions.Select(action => action.Word)), StringComparison.Ordinal)
             .Replace("\"@ADVICE@\"", Array(Vocabulary.Advice.Select(advice => advice.Code)), StringComparison.Ordinal)
-            .Replace("\"@HARNESSES@\"", Array(HarnessList.All.Select(harness => harness.Word)), StringComparison.Ordinal);
+            .Replace("\"@HARNESSES@\"", Array(HarnessList.All.Select(harness => harness.Info.Id)), StringComparison.Ordinal);
 
     /// <summary>The describe document.</summary>
     /// <returns>Its bytes.</returns>
@@ -179,20 +180,20 @@ internal static class Describe
             writer.WriteEndArray();
 
             writer.WriteStartArray("harnesses");
-            foreach (var harness in HarnessList.All)
+            foreach (var harness in HarnessList.All.Select(harness => harness.Info))
             {
                 writer.WriteStartObject();
-                writer.WriteString("id", harness.Word);
+                writer.WriteString("id", harness.Id);
                 writer.WriteString("name", harness.Name);
                 writer.WriteString("executable", harness.Executable);
                 writer.WriteStrings("scopes", ["user"]);
-                writer.WriteString("writes", HarnessList.Writes);
-                writer.WriteString("reads", harness.Reads);
+                writer.WriteString("writes", Way(harness.WritesFile));
+                writer.WriteString("reads", Way(harness.ReadsFile));
                 writer.WriteStrings("expandsVariables", harness.ExpandsVariables);
                 writer.WriteStartObject("config");
-                writer.WriteString("user", harness.UserConfig);
+                writer.WriteString("user", harness.ConfigText);
                 writer.WriteEndObject();
-                writer.WriteStrings("search", harness.Search);
+                writer.WriteStrings("search", ["PATH", @"%USERPROFILE%\.local\bin", .. harness.SearchText]);
                 writer.WriteEndObject();
             }
 
@@ -230,6 +231,9 @@ internal static class Describe
 
             writer.WriteEndObject();
         });
+
+    /// <summary>The published word for how a harness's entry is read or written.</summary>
+    private static string Way(bool file) => file ? "file" : "harness-command";
 
     private static void WriteVerb(Utf8JsonWriter writer, VerbSpec verb)
     {

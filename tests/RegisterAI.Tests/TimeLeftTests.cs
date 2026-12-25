@@ -101,8 +101,8 @@ internal sealed class TimeLeftTests
         await Assert.That(first.TimedOut).IsFalse();
         await Assert.That(kept).IsEqualTo(write is "add" ? string.Empty : "demo");
         await Assert.That(refused.After.State).IsEqualTo(refused.Before.State);
-        await Assert.That(refused.After.Codex).IsNull();
-        await Assert.That(refused.After.ToolApproval).IsNull();
+        await Assert.That(refused.After.Held.Settings).IsNull();
+        await Assert.That(refused.After.Held.ToolApproval).IsNull();
         await Assert.That(refused.Said).IsNull();
         await Assert.That(refused.Advice.Count).IsEqualTo(0);
         await Assert.That(refused.Manual!).Contains(write is "remove" ? "mcp remove demo" : "mcp add demo");
@@ -175,7 +175,7 @@ internal sealed class TimeLeftTests
         var (enough, talked) = await run(3);
 
         await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(enough.Results[0].After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(enough.Results[0].After.Held.ToolApproval).IsEqualTo("approve");
         await Assert.That(talked).IsEqualTo("list add list get app-server get");
 
         var (late, silent) = await run(2.99);
@@ -186,7 +186,7 @@ internal sealed class TimeLeftTests
         await Assert.That(added.Error).IsEqualTo(added.Advice.Single(advice => advice.Code is "settings-not-set").Text);
         await Assert.That(silent).IsEqualTo("list add list get get");
         await Assert.That(added.Ran.Single(ran => ran.Argv[^1] is "app-server").ExitCode).IsNull();
-        await Assert.That(added.After.ToolApproval).IsEqualTo("none");
+        await Assert.That(added.After.Held.ToolApproval).IsEqualTo("none");
         await Assert.That(added.Advice.Single(advice => advice.Code is "settings-not-set").Text).Contains(
             "default_tools_approval_mode by default approve, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
     }
@@ -285,14 +285,14 @@ internal sealed class TimeLeftTests
         var (little, both) = await run(0.01);
 
         await Assert.That(both).IsEqualTo("list get");
-        await Assert.That(little.Before.Codex!.Error).IsNull();
+        await Assert.That(little.Before.Held.Settings!.Error).IsNull();
 
         var (nothing, one) = await run(0);
 
         await Assert.That(one).IsEqualTo("list");
         await Assert.That(nothing.Ran.Count).IsEqualTo(2);
         await Assert.That(nothing.Ran[1].ExitCode).IsNull();
-        await Assert.That(nothing.Before.Codex!.Error!).Contains("could not be started: the run's --timeout of 30 s was spent before it started");
+        await Assert.That(nothing.Before.Held.Settings!.Error!).Contains("could not be started: the run's --timeout of 30 s was spent before it started");
     }
 
     /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>

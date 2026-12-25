@@ -66,7 +66,7 @@ internal sealed class CodexOutputTests
             : null;
 
         var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--scope", "user", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--tool-timeout", "700", "--", bench.Server])).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, result.Before.Codex?.Error, result.After.Codex?.Error, .. result.Advice.Select(item => item.Text)];
+        string?[] texts = [result.Said, result.Error, result.Manual, result.Before.Held.Settings?.Error, result.After.Held.Settings?.Error, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
         await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();

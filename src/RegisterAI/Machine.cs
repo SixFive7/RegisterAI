@@ -23,11 +23,14 @@ internal sealed class Machine
     /// <summary>The roaming application data folder.</summary>
     public required string AppData { get; init; }
 
-    /// <summary>The folder programs are installed in for every user, where an organisation puts its settings for Claude Code.</summary>
+    /// <summary>The folder programs are installed in for every user.</summary>
     public required string ProgramFiles { get; init; }
 
-    /// <summary>What an organisation set for Claude Code in the registry, as JSON text: for the machine with true, for the user with false; null where it set nothing.</summary>
-    public required Func<bool, string?> ClaudePolicy { get; init; }
+    /// <summary>The folder for files that last no longer than the run.</summary>
+    public required string Temporary { get; init; }
+
+    /// <summary>A text in the registry, by its key and its name: of the machine with true, of the user with false; null when there is none or it cannot be read.</summary>
+    public required Func<bool, string, string, string?> RegistryText { get; init; }
 
     /// <summary>
     /// The folders a program started now would search for a bare command: the machine
@@ -41,7 +44,7 @@ internal sealed class Machine
     /// <summary>Runs a harness.</summary>
     public required IRunner Runner { get; init; }
 
-    /// <summary>Starts a harness that is talked to over its standard input and output: <c>codex app-server</c>.</summary>
+    /// <summary>Starts a harness that is talked to over its standard input and output.</summary>
     public required IConverser Converser { get; init; }
 
     /// <summary>Tells how much of the run's budget has gone.</summary>
@@ -56,21 +59,22 @@ internal sealed class Machine
         LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         ProgramFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolderOption.DoNotVerify),
-        ClaudePolicy = RegistryPolicy,
+        Temporary = Path.GetTempPath(),
+        RegistryText = ReadRegistry,
         NewProgramPath = RegistryPath,
         PackageFolders = StorePackages.Folders,
         Runner = new ProcessRunner(),
         Converser = new ProcessConverser(),
     };
 
-    /// <summary>The value <c>Settings</c> of Claude Code's policy key, whose key is opened read-only.</summary>
-    private static string? RegistryPolicy(bool machine)
+    /// <summary>A text value, whose key is opened read-only.</summary>
+    private static string? ReadRegistry(bool machine, string key, string value)
     {
         try
         {
-            using var opened = (machine ? Registry.LocalMachine : Registry.CurrentUser).OpenSubKey(@"SOFTWARE\Policies\ClaudeCode");
+            using var opened = (machine ? Registry.LocalMachine : Registry.CurrentUser).OpenSubKey(key);
 
-            return opened?.GetValue("Settings") as string;
+            return opened?.GetValue(value) as string;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

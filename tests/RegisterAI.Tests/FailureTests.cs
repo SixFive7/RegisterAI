@@ -190,7 +190,7 @@ internal sealed class FailureTests
         yield return new("an entry a person switched off", 0, codex, OwnCodex + (bench => Bench.SetCodexKeys(bench.CodexHome, ("enabled", false))));
         yield return new("a setting an organisation's layer overrides", 0, [.. codex, "--tool-approval", "approve"], bench => bench.Variables[CodexModel.ManagedVariable] = "default_tools_approval_mode=prompt");
         yield return new("an ask rule of a person that wins", 0, [.. claude, "--tool-approval", "approve"], bench => File.WriteAllText(bench.ClaudeSettingsFile, "{\"permissions\": {\"ask\": [\"mcp__*\"]}}"));
-        yield return new("a deny rule of an organisation that wins", 0, claude, bench => bench.MachinePolicy = "{\"permissions\": {\"deny\": [\"mcp__demo__*\"]}}");
+        yield return new("a deny rule of an organisation that wins", 0, claude, bench => bench.Registry["HKLM" + ClaudeElsewhereTests.PolicyValue] = "{\"permissions\": {\"deny\": [\"mcp__demo__*\"]}}");
         yield return new("a first codex mcp get that fails", 0, codex, Answers("get", Faults[0].Outcome, to: 1));
         yield return new("no time is left once Claude Code's entry is removed", 0, withoutClaude, OwnClaude + Spend("remove", 30));
         yield return new("a name that gets no approval, unset", 0, [.. claude, "--name", "demo__x", "--tool-approval", "unset"]);

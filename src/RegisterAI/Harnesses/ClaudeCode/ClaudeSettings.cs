@@ -4,7 +4,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace RegisterAI;
+namespace RegisterAI.Harnesses.ClaudeCode;
 
 /// <summary>How Claude Code's settings say a server's tools are approved.</summary>
 /// <param name="Word">
@@ -61,18 +61,6 @@ internal static class ClaudeSettings
 
     private const string Allow = "allow";
     private const string Permissions = "permissions";
-
-    /// <summary>The user's settings file.</summary>
-    /// <param name="machine">The machine.</param>
-    /// <returns>The path.</returns>
-    public static string UserFile(Machine machine)
-    {
-        ArgumentNullException.ThrowIfNull(machine);
-
-        var folder = machine.Variable(HarnessRules.ClaudeConfigDir) is { Length: > 0 } overridden ? overridden : Path.Combine(machine.Profile, ".claude");
-
-        return Path.Combine(folder, "settings.json");
-    }
 
     /// <summary>
     /// Whether a server's name in Claude Code's files gives the server the same tool names,

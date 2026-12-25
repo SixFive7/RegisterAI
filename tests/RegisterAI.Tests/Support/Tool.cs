@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using RegisterAI.Harnesses;
 
 namespace RegisterAI.Tests.Support;
 
@@ -15,10 +16,9 @@ internal static class Tool
     public static TimeSpan Budget { get; } = TimeSpan.FromSeconds(90);
 
     /// <summary>
-    /// The variables every run gets: the harness configuration folders, the profile
+    /// The variables every run gets: each harness's configuration folder, the profile
     /// variables and the temporary folder point into the scratch folder, so neither the
-    /// tool nor a harness it starts can reach a real configuration through them, and a
-    /// scratch Codex home the tool makes is made there too.
+    /// tool nor a harness it starts can reach a real configuration through them.
     /// </summary>
     /// <param name="scratch">The test's scratch folder.</param>
     /// <returns>The variables.</returns>
@@ -27,20 +27,23 @@ internal static class Tool
         ArgumentNullException.ThrowIfNull(scratch);
 
         var profile = Directory.CreateDirectory(scratch.In("profile")).FullName;
-        var claude = Directory.CreateDirectory(scratch.In("profile", ".claude")).FullName;
-        var codex = Directory.CreateDirectory(scratch.In("profile", ".codex")).FullName;
         var temp = Directory.CreateDirectory(scratch.In("profile", "AppData", "Local", "Temp")).FullName;
 
-        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        var variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            ["CLAUDE_CONFIG_DIR"] = claude,
-            ["CODEX_HOME"] = codex,
             ["USERPROFILE"] = profile,
             ["HOME"] = profile,
             ["TEMP"] = temp,
             ["TMP"] = temp,
             ["DISABLE_AUTOUPDATER"] = "1",
         };
+
+        foreach (var (variable, folder) in HarnessList.All.Select(harness => harness.Info.Home))
+        {
+            variables[variable] = Directory.CreateDirectory(scratch.In("profile", folder)).FullName;
+        }
+
+        return variables;
     }
 
     /// <summary>Runs the published executable.</summary>

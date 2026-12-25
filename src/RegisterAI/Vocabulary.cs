@@ -68,6 +68,9 @@ internal static class Vocabulary
     /// </summary>
     public const int Schema = 2;
 
+    /// <summary>The advice that an approval or a time limit does not read as asked, which more than one harness gives.</summary>
+    public const string SettingsNotSet = "settings-not-set";
+
     /// <summary>The tool's name in every document.</summary>
     public const string Tool = "registerai";
 
@@ -102,7 +105,7 @@ internal static class Vocabulary
         ("restart-session", "What is open in the harness does not see the change yet. The text says what to restart or to start anew."),
         ("restart-for-path", "The harness finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("entry-disabled", "The caller's own entry is switched off in the harness, so the harness does not start the server. RegisterAI leaves it off."),
-        ("settings-not-set", "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6 unless a choice of the person or of their organisation is why."),
+        (SettingsNotSet, "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6 unless a choice of the person or of their organisation is why."),
         ("approval-overridden", "A rule outside the user's own settings wins over the approval of the server's tools: an organisation's, which holds in every project, or a project's, which holds there. RegisterAI leaves it."),
     ];
 

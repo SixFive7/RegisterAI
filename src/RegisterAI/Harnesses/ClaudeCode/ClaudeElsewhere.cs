@@ -3,8 +3,9 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
-namespace RegisterAI;
+namespace RegisterAI.Harnesses.ClaudeCode;
 
 /// <summary>A rule outside the user's settings.json that covers every tool of the server.</summary>
 /// <param name="Word"><see cref="ClaudeSettings.Deny"/>, <see cref="ClaudeSettings.Ask"/> or, of an organisation, <see cref="ApprovalWords.Approve"/>.</param>
@@ -37,6 +38,7 @@ internal sealed class ClaudeElsewhere
 {
     private const string AloneKey = "allowManagedPermissionRulesOnly";
     private const string MergeKey = "managedSourcesBehavior";
+    private const string PolicyKey = @"SOFTWARE\Policies\ClaudeCode";
 
     /// <summary>A project's settings files, in its <c>.claude</c> folder.</summary>
     private static readonly string[] ProjectFiles = ["settings.json", "settings.local.json"];
@@ -83,6 +85,62 @@ internal sealed class ClaudeElsewhere
         found.ReadOrganisation(machine, name);
 
         return found;
+    }
+
+    /// <summary>
+    /// Whether Claude Code's user file still holds an entry whose tools the rule for a name
+    /// covers, anywhere it keeps one: at user scope, or at local scope in any project it
+    /// lists. Claude Code puts every character of a server's name other than an ASCII
+    /// letter, a digit, <c>_</c> and <c>-</c> as <c>_</c> into its tools' names, so the rule
+    /// for <c>demo_x</c> covers <c>demo.x</c> as well; names are compared that way.
+    /// </summary>
+    /// <param name="file">Claude Code's user file.</param>
+    /// <param name="name">The server's name.</param>
+    /// <returns>Whether it does, or null when the file cannot be read, is not UTF-8 or is not JSON.</returns>
+    /// <remarks>Called once the entry of the name is removed, so that entry no longer counts.</remarks>
+    public static bool? HoldsAnywhere(string file, string name)
+    {
+        try
+        {
+            if (SettingsFile.Read(file) is not { } bytes)
+            {
+                return false;
+            }
+
+            var text = SettingsJson.WithoutMark(bytes);
+
+            if (!Utf8.IsValid(text.Span))
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+
+            if (root.ValueKind is not JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            if (holds(root, name))
+            {
+                return true;
+            }
+
+            return root.TryGetProperty("projects", out var projects)
+                && projects.ValueKind is JsonValueKind.Object
+                && projects.EnumerateObject().Any(project => project.Value.ValueKind is JsonValueKind.Object && holds(project.Value, name));
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            // An escaped half of a surrogate pair is JSON, and no name can be made of it.
+            return null;
+        }
+
+        static bool holds(JsonElement owner, string name) =>
+            owner.TryGetProperty("mcpServers", out var servers)
+            && servers.ValueKind is JsonValueKind.Object
+            && servers.EnumerateObject().Any(server => ClaudeSettings.Names(server.Name, name));
     }
 
     /// <summary>How the server's tools are approved in every project: by the user's settings and the organisation's together.</summary>
@@ -220,8 +278,8 @@ internal sealed class ClaudeElsewhere
     }
 
     private static List<Part> Policy(Machine machine, bool forMachine) =>
-        machine.ClaudePolicy(forMachine) is { } text
-            ? [new((forMachine ? "HKLM" : "HKCU") + @"\SOFTWARE\Policies\ClaudeCode", Encoding.UTF8.GetBytes(text))]
+        machine.RegistryText(forMachine, PolicyKey, "Settings") is { } text
+            ? [new((forMachine ? @"HKLM\" : @"HKCU\") + PolicyKey, Encoding.UTF8.GetBytes(text))]
             : [];
 
     /// <summary>The managed file and its parts, those in alphabetical order.</summary>

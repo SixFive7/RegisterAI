@@ -6,7 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
-namespace RegisterAI;
+namespace RegisterAI.Harnesses.Codex;
 
 /// <summary>
 /// One conversation with <c>codex app-server</c>, the JSON-RPC interface Codex's own apps

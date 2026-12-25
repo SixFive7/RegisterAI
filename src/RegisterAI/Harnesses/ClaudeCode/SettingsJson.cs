@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Unicode;
 
-namespace RegisterAI;
+namespace RegisterAI.Harnesses.ClaudeCode;
 
 /// <summary>
 /// The text of Claude Code's settings.json: read as strict JSON, as Claude Code reads it,

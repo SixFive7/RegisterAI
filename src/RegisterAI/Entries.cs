@@ -3,7 +3,6 @@
 
 using System.Text;
 using System.Text.Json;
-using System.Text.Unicode;
 
 namespace RegisterAI;
 
@@ -19,21 +18,65 @@ internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, I
 
     /// <summary>Why the harness has it switched off, in its own words, or null when it gives no reason beyond a person's choice.</summary>
     public string? DisabledReason { get; init; }
+
+    /// <summary>What goes with it, where the read that found it gives that as well.</summary>
+    public Held Held { get; init; } = Held.Nothing;
+
+    /// <summary>Whether it has this command, these arguments in this order and variables of these names.</summary>
+    /// <param name="command">The command.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="names">The variables' names.</param>
+    /// <returns>Whether it has.</returns>
+    public bool Reads(string? command, IEnumerable<string> arguments, IEnumerable<string> names) =>
+        string.Equals(Command, command, StringComparison.Ordinal)
+        && Arguments.SequenceEqual(arguments, StringComparer.Ordinal)
+        && EnvironmentNames.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(names.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>What goes with the caller's own entry beside its command line.</summary>
+/// <param name="ToolApproval">
+/// How its tools are approved, in one word for every harness: <see cref="ApprovalWords.Approve"/>,
+/// another word the harness has for it, <see cref="ApprovalWords.None"/> when nothing is set,
+/// or null when that is not known or the harness has no such thing.
+/// </param>
+/// <param name="Settings">Its time limits, or null when they were not read or the harness has none.</param>
+internal sealed record Held(string? ToolApproval, EntrySettings? Settings = null)
+{
+    /// <summary>Nothing that is known.</summary>
+    public static Held Nothing { get; } = new(ToolApproval: null);
+
+    /// <summary>Why it is not all known, as a sentence, or null. It is a status's error.</summary>
+    public string? Problem { get; init; }
+
+    /// <summary>What a status says of it.</summary>
+    public IReadOnlyList<AdviceItem> Advice { get; init; } = [];
+}
+
+/// <summary>An entry's time limits, in seconds, each null when it is not set.</summary>
+/// <param name="StartupTimeout">How long the harness waits for the server to start.</param>
+/// <param name="ToolTimeout">How long the harness waits for one call of a tool.</param>
+/// <param name="Error">Why they could not be read, or null; both are then null and mean not known.</param>
+internal sealed record EntrySettings(double? StartupTimeout, double? ToolTimeout, string? Error = null)
+{
+    /// <summary>One limit.</summary>
+    /// <param name="limit">Which.</param>
+    public double? this[Setting limit] => limit is Setting.StartupTimeout ? StartupTimeout : ToolTimeout;
 }
 
 /// <summary>What reading a harness's configuration found.</summary>
 /// <param name="Entry">The entry under the name, or null when there is none.</param>
 /// <param name="Unreadable">Why the configuration could not be read, when it could not.</param>
-internal sealed record Reading(Entry? Entry, string? Unreadable)
+/// <param name="IsUnknown">Whether it takes the harness's program, which was not found.</param>
+internal sealed record Reading(Entry? Entry, string? Unreadable, bool IsUnknown = false)
 {
     /// <summary>Nothing under the name.</summary>
     public static Reading Nothing { get; } = new(null, null);
+
+    /// <summary>The program that answers was not found.</summary>
+    public static Reading Unknown { get; } = new(null, null, IsUnknown: true);
 }
 
-/// <summary>
-/// Reads an entry the way each harness keeps it, and never writes. Claude Code's
-/// configuration is a JSON file this tool reads; Codex's is asked of Codex itself.
-/// </summary>
+/// <summary>Reads an entry in the JSON most harnesses keep one in, and never writes.</summary>
 /// <remarks>
 /// A configuration that cannot be read is never reported as holding nothing. The two
 /// are different answers and only one of them permits writing: a reader that turned
@@ -42,19 +85,18 @@ internal sealed record Reading(Entry? Entry, string? Unreadable)
 /// </remarks>
 internal static class Entries
 {
-    private static readonly string[] CodexWrappers = ["servers", "mcp_servers", "mcpServers"];
-
     // Strict, as Terminal.Utf8 is, and with the byte order mark as its preamble. A reader
     // skips a mark its encoding names and keeps that encoding; a mark it finds by itself
     // makes it decode with the lenient Encoding.UTF8, which puts U+FFFD where a byte is
     // not UTF-8.
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
 
-    /// <summary>Reads Claude Code's entry for a name from one of its files.</summary>
-    /// <param name="file">The user configuration.</param>
+    /// <summary>Reads the entry of a name from a harness's JSON file.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="member">The member at its top that holds the entries by name.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>What the file holds.</returns>
-    public static Reading FromClaudeFile(string file, string name)
+    public static Reading FromJsonFile(string file, string member, string name)
     {
         string text;
 
@@ -97,17 +139,17 @@ internal static class Entries
                 return new Reading(null, $"'{file}' does not hold a JSON object, so what is registered there is not known.");
             }
 
-            if (!root.TryGetProperty("mcpServers", out var servers))
+            if (!root.TryGetProperty(member, out var servers))
             {
                 return Reading.Nothing;
             }
 
             if (servers.ValueKind is not JsonValueKind.Object)
             {
-                return new Reading(null, $"'mcpServers' in '{file}' is not an object, so what is registered there is not known.");
+                return new Reading(null, $"'{member}' in '{file}' is not an object, so what is registered there is not known.");
             }
 
-            return servers.TryGetProperty(name, out var entry) ? new Reading(ClaudeEntry(entry), null) : Reading.Nothing;
+            return servers.TryGetProperty(name, out var entry) ? new Reading(FromJson(entry), null) : Reading.Nothing;
         }
         catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
@@ -117,147 +159,39 @@ internal static class Entries
     }
 
     /// <summary>
-    /// Whether Claude Code's user file still holds an entry whose tools the rule for a name
-    /// covers, anywhere it keeps one: at user scope, or at local scope in any project it
-    /// lists. Claude Code puts every character of a server's name other than an ASCII
-    /// letter, a digit, <c>_</c> and <c>-</c> as <c>_</c> into its tools' names, so the rule
-    /// for <c>demo_x</c> covers <c>demo.x</c> as well; names are compared that way.
+    /// An entry with its <c>command</c>, <c>args</c> and <c>env</c>. One with a <c>url</c>, or
+    /// with a <c>type</c> other than stdio, is not a local command, whatever its name.
     /// </summary>
-    /// <param name="file">Claude Code's user file.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>Whether it does, or null when the file cannot be read, is not UTF-8 or is not JSON.</returns>
-    /// <remarks>Called once the entry of the name is removed, so that entry no longer counts.</remarks>
-    public static bool? ClaudeHoldsAnywhere(string file, string name)
-    {
-        try
-        {
-            if (SettingsFile.Read(file) is not { } bytes)
-            {
-                return false;
-            }
-
-            var text = SettingsJson.WithoutMark(bytes);
-
-            if (!Utf8.IsValid(text.Span))
-            {
-                return null;
-            }
-
-            using var document = JsonDocument.Parse(text);
-            var root = document.RootElement;
-
-            if (root.ValueKind is not JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            if (holds(root, name))
-            {
-                return true;
-            }
-
-            return root.TryGetProperty("projects", out var projects)
-                && projects.ValueKind is JsonValueKind.Object
-                && projects.EnumerateObject().Any(project => project.Value.ValueKind is JsonValueKind.Object && holds(project.Value, name));
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
-        {
-            // An escaped half of a surrogate pair is JSON, and no name can be made of it.
-            return null;
-        }
-
-        static bool holds(JsonElement owner, string name) =>
-            owner.TryGetProperty("mcpServers", out var servers)
-            && servers.ValueKind is JsonValueKind.Object
-            && servers.EnumerateObject().Any(server => ClaudeSettings.Names(server.Name, name));
-    }
-
-    /// <summary>Reads Codex's answer to <c>mcp list --json</c>.</summary>
-    /// <param name="json">What Codex printed.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>What Codex holds.</returns>
-    /// <remarks>
-    /// A bare array is the shape measured; an object wrapping the array under
-    /// <c>servers</c>, <c>mcp_servers</c> or <c>mcpServers</c> is accepted as well, so
-    /// that a harness release which adds a wrapper reads as a change of shape and not as
-    /// an empty configuration.
-    /// </remarks>
-    public static Reading FromCodexList(string json, string name)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            JsonElement? servers = root.ValueKind is JsonValueKind.Array ? root : null;
-
-            if (root.ValueKind is JsonValueKind.Object)
-            {
-                foreach (var wrapper in CodexWrappers)
-                {
-                    if (root.TryGetProperty(wrapper, out var wrapped) && wrapped.ValueKind is JsonValueKind.Array)
-                    {
-                        servers = wrapped;
-                        break;
-                    }
-                }
-            }
-
-            if (servers is not { } list)
-            {
-                return new Reading(null, "'codex mcp list --json' printed JSON without a list of servers, so what Codex has registered is not known.");
-            }
-
-            foreach (var server in list.EnumerateArray())
-            {
-                if (server.ValueKind is JsonValueKind.Object
-                    && server.TryGetProperty("name", out var listed)
-                    && listed.ValueKind is JsonValueKind.String
-                    && string.Equals(listed.GetString(), name, StringComparison.Ordinal))
-                {
-                    return new Reading(CodexEntry(server), null);
-                }
-            }
-
-            return Reading.Nothing;
-        }
-        catch (JsonException failure)
-        {
-            return new Reading(null, $"'codex mcp list --json' did not print readable JSON ({failure.Message}), so what Codex has registered is not known.");
-        }
-    }
-
-    private static Entry ClaudeEntry(JsonElement entry)
+    /// <param name="entry">The entry.</param>
+    /// <returns>The entry.</returns>
+    public static Entry FromJson(JsonElement entry)
     {
         if (entry.ValueKind is not JsonValueKind.Object)
         {
             return new Entry(null, [], [], IsStdio: false);
         }
 
-        // An entry with a URL, or with a transport other than stdio, is not a local
-        // command, whatever its name.
         var stdio = (!entry.TryGetProperty("type", out var type) || type.ValueKind is not JsonValueKind.String || type.GetString() is "stdio")
             && !entry.TryGetProperty("url", out _);
 
         return new Entry(Text(entry, "command"), Strings(entry, "args"), Names(entry, "env"), stdio);
     }
 
-    private static Entry CodexEntry(JsonElement server)
+    /// <summary>A JSON file, read while the program it belongs to may hold it open.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The document.</returns>
+    public static JsonDocument Open(string file)
     {
-        var transport = server.TryGetProperty("transport", out var nested) && nested.ValueKind is JsonValueKind.Object
-            ? nested
-            : server;
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
-        var stdio = (!transport.TryGetProperty("type", out var type) || type.ValueKind is not JsonValueKind.String || type.GetString() is "stdio")
-            && !transport.TryGetProperty("url", out _);
-
-        return new Entry(Text(transport, "command"), Strings(transport, "args"), Names(transport, "env"), stdio)
-        {
-            Enabled = server.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False ? enabled.GetBoolean() : null,
-            DisabledReason = Text(server, "disabled_reason") is { } reason and not "unknown" ? reason : null,
-        };
+        return JsonDocument.Parse(stream);
     }
 
-    private static string? Text(JsonElement owner, string property) =>
+    /// <summary>A member's text, or null when it is not there or is no text.</summary>
+    /// <param name="owner">The object.</param>
+    /// <param name="property">The member.</param>
+    /// <returns>The text.</returns>
+    public static string? Text(JsonElement owner, string property) =>
         owner.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
     private static List<string> Strings(JsonElement owner, string property) =>

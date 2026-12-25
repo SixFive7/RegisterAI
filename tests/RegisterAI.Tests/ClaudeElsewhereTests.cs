@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using RegisterAI.Harnesses.ClaudeCode;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -12,6 +13,9 @@ namespace RegisterAI.Tests;
 /// </summary>
 internal sealed class ClaudeElsewhereTests
 {
+    /// <summary>Where an organisation's policy for Claude Code is in either hive.</summary>
+    public const string PolicyValue = @"\SOFTWARE\Policies\ClaudeCode\Settings";
+
     private const string Overridden = "approval-overridden";
     private const string Approved = "{\"permissions\":{\"allow\":[\"mcp__demo__*\"]}}";
 
@@ -34,12 +38,12 @@ internal sealed class ClaudeElsewhereTests
 
         var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
-        await Assert.That(register.After.ToolApproval).IsEqualTo("approve");
+        await Assert.That(register.After.Held.ToolApproval).IsEqualTo("approve");
         await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
 
         var status = await StatusAsync(bench);
 
-        await Assert.That(status.Before.ToolApproval).IsEqualTo("approve");
+        await Assert.That(status.Before.Held.ToolApproval).IsEqualTo("approve");
 
         foreach (var result in new[] { register, status })
         {
@@ -115,7 +119,7 @@ internal sealed class ClaudeElsewhereTests
 
         var status = await StatusAsync(bench);
 
-        await Assert.That(status.Before.ToolApproval).IsEqualTo(word);
+        await Assert.That(status.Before.Held.ToolApproval).IsEqualTo(word);
 
         if (advice is null)
         {
@@ -153,8 +157,14 @@ internal sealed class ClaudeElsewhereTests
     public async Task OfAnOrganisationsPlacesTheHighestCounts(string? machine, string? file, string? part, string? user, string word)
     {
         using var bench = Bench.Create("elsewhere-rank");
-        bench.MachinePolicy = machine;
-        bench.UserPolicy = user;
+
+        foreach (var (hive, policy) in new[] { ("HKLM", machine), ("HKCU", user) })
+        {
+            if (policy is not null)
+            {
+                bench.Registry[hive + PolicyValue] = policy;
+            }
+        }
 
         if (file is not null)
         {
@@ -170,7 +180,7 @@ internal sealed class ClaudeElsewhereTests
         await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
         List(bench);
 
-        await Assert.That((await StatusAsync(bench)).Before.ToolApproval).IsEqualTo(word);
+        await Assert.That((await StatusAsync(bench)).Before.Held.ToolApproval).IsEqualTo(word);
     }
 
     /// <summary>
@@ -188,7 +198,7 @@ internal sealed class ClaudeElsewhereTests
         var register = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--scope", "user", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
 
         await Assert.That(register.Action).IsEqualTo(Change.Added);
-        await Assert.That(register.After.ToolApproval).IsEqualTo("ask");
+        await Assert.That(register.After.Held.ToolApproval).IsEqualTo("ask");
         await Assert.That(register.Advice.Count(item => item.Code is Overridden)).IsEqualTo(1);
         await Assert.That(register.Advice.Any(item => item.Code is "settings-not-set")).IsFalse();
         await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
@@ -196,7 +206,7 @@ internal sealed class ClaudeElsewhereTests
         var foreign = (await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Scratch.In("elsewhere"))).Results[0];
 
         await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
-        await Assert.That(foreign.Before.ToolApproval).IsNull();
+        await Assert.That(foreign.Before.Held.ToolApproval).IsNull();
         await Assert.That(foreign.Advice.Any(item => item.Code is Overridden)).IsFalse();
     }
 

@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.Text;
+using RegisterAI.Harnesses;
 
 namespace RegisterAI;
 
 /// <summary>
-/// Whose an entry is. One rule for both harnesses, because two rules are two answers to
+/// Whose an entry is. One rule for every harness, because two rules are two answers to
 /// "may this be deleted", and the cost of their disagreeing is somebody else's entry.
 /// </summary>
 /// <remarks>
@@ -26,10 +26,8 @@ namespace RegisterAI;
 /// with a variable are compared as written, case aside.
 /// </para>
 /// <para>
-/// How a command becomes a file is each harness's own: Claude Code expands
-/// <c>${NAME}</c> and <c>${NAME:-default}</c>, and Codex expands nothing. A bare file
-/// name is looked up on the PATH a newly started program gets, the way both harnesses
-/// start one.
+/// What a harness expands in a command is its own (<see cref="Harness.Expand"/>). A bare
+/// file name is looked up on the PATH a newly started program gets.
 /// </para>
 /// </remarks>
 internal static class Ownership
@@ -121,11 +119,12 @@ internal static class Ownership
 
     /// <summary>The file a harness would start for a command.</summary>
     /// <param name="command">The command, as the entry spells it.</param>
-    /// <param name="harness">The harness, whose rules turn it into a file.</param>
+    /// <param name="harness">The harness, which may expand something in it.</param>
     /// <param name="machine">Where variables and the PATH are read.</param>
     /// <returns>A full path, or null when the command names no file this tool can find.</returns>
-    public static string? Resolve(string? command, HarnessId harness, Machine machine)
+    public static string? Resolve(string? command, Harness harness, Machine machine)
     {
+        ArgumentNullException.ThrowIfNull(harness);
         ArgumentNullException.ThrowIfNull(machine);
 
         if (command is not { Length: > 0 })
@@ -133,7 +132,7 @@ internal static class Ownership
             return null;
         }
 
-        var text = harness is HarnessId.ClaudeCode ? Expand(command, machine.Variable) : command;
+        var text = harness.Expand(command, machine.Variable);
 
         if (IsBareName(text))
         {
@@ -148,58 +147,6 @@ internal static class Ownership
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// Expands <c>${NAME}</c> and <c>${NAME:-default}</c> the way Claude Code does. A
-    /// variable that is not set, without a default, stays as written.
-    /// </summary>
-    /// <param name="value">The text.</param>
-    /// <param name="variable">Reads a variable.</param>
-    /// <returns>The expanded text.</returns>
-    public static string Expand(string value, Func<string, string?> variable)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(variable);
-
-        if (!value.Contains("${", StringComparison.Ordinal))
-        {
-            return value;
-        }
-
-        var result = new StringBuilder(value.Length);
-        var index = 0;
-
-        while (index < value.Length)
-        {
-            var open = value.IndexOf("${", index, StringComparison.Ordinal);
-            var close = open < 0 ? -1 : value.IndexOf('}', open + 2);
-
-            if (open < 0 || close < 0)
-            {
-                _ = result.Append(value, index, value.Length - index);
-                break;
-            }
-
-            _ = result.Append(value, index, open - index);
-
-            var inner = value[(open + 2)..close];
-            var marker = inner.IndexOf(":-", StringComparison.Ordinal);
-            var name = marker < 0 ? inner : inner[..marker];
-            var found = variable(name);
-
-            _ = result.Append(found switch
-            {
-                { Length: > 0 } => found,
-                _ when marker >= 0 => inner[(marker + 2)..],
-                null => value[open..(close + 1)],
-                _ => found,
-            });
-
-            index = close + 1;
-        }
-
-        return result.ToString();
     }
 
     /// <summary>Whether a command is a file name with no folder, which a harness finds through PATH.</summary>

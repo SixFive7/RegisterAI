@@ -62,7 +62,7 @@ internal static class Report
             foreach (var item in result.Results)
             {
                 writer.WriteStartObject();
-                writer.WriteString("harness", item.Harness.Info().Word);
+                writer.WriteString("harness", item.Harness.Info.Id);
                 writer.WriteString("scope", "user");
                 writer.WriteNullableString("harnessPath", item.HarnessPath);
                 writer.WriteNullableString("config", item.Config);
@@ -149,12 +149,12 @@ internal static class Report
     private static void WriteEntryFields(Utf8JsonWriter writer, EntryView entry)
     {
         writer.WriteString("state", entry.State.Word());
-        writer.WriteNullableString("command", entry.Command);
-        writer.WriteStrings("args", entry.Arguments);
-        writer.WriteStrings("env", entry.EnvironmentNames);
+        writer.WriteNullableString("command", entry.Entry?.Command);
+        writer.WriteStrings("args", entry.Entry?.Arguments ?? []);
+        writer.WriteStrings("env", entry.Entry?.EnvironmentNames ?? []);
         writer.WriteNullableString("resolvesTo", entry.ResolvesTo);
 
-        if (entry.Enabled is { } enabled)
+        if (entry.Entry?.Enabled is { } enabled)
         {
             writer.WriteBoolean("enabled", enabled);
         }
@@ -163,8 +163,8 @@ internal static class Report
             writer.WriteNull("enabled");
         }
 
-        writer.WriteNullableString("toolApproval", entry.ToolApproval);
-        WriteSettings(writer, entry.Codex);
+        writer.WriteNullableString("toolApproval", entry.Held.ToolApproval);
+        WriteSettings(writer, entry.Held.Settings);
     }
 
     /// <summary>
@@ -173,7 +173,7 @@ internal static class Report
     /// were not read: for a harness that has none, a foreign entry, no entry, unregister, and
     /// after a write that failed.
     /// </summary>
-    private static void WriteSettings(Utf8JsonWriter writer, CodexSettings? settings)
+    private static void WriteSettings(Utf8JsonWriter writer, EntrySettings? settings)
     {
         if (settings is null)
         {
@@ -185,9 +185,9 @@ internal static class Report
 
         foreach (var (member, limit) in new[] { ("startupTimeout", Setting.StartupTimeout), ("toolTimeout", Setting.ToolTimeout) })
         {
-            if (settings.Error is null && settings[CodexSetting.All.Single(setting => setting.Limit == limit)] is { } value)
+            if (settings[limit] is { } seconds)
             {
-                writer.WriteNumber(member, CodexSetting.Seconds(value) ?? 0);
+                writer.WriteNumber(member, seconds);
             }
             else
             {

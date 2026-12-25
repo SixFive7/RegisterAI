@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using RegisterAI.FakeHarness;
+using RegisterAI.Harnesses;
 
 namespace RegisterAI.Tests.Support;
 
 /// <summary>The fake harness's build, installed into a scratch folder under the name of every harness it plays.</summary>
-/// <param name="Claude">The fake as <c>claude.exe</c>.</param>
-/// <param name="Codex">The fake as <c>codex.exe</c>.</param>
-internal sealed record FakeHarnesses(string Claude, string Codex)
+/// <param name="Programs">Each harness's program there.</param>
+internal sealed record FakeHarnesses(IReadOnlyDictionary<Harness, string> Programs)
 {
     /// <summary>
     /// The fake's build folder. bin\&lt;configuration&gt;\&lt;framework&gt;\ of the test host
@@ -25,8 +25,18 @@ internal sealed record FakeHarnesses(string Claude, string Codex)
     /// <summary>The fake's executable in its build folder.</summary>
     public static string Executable { get; } = Path.Combine(Build, "FakeHarness.exe");
 
-    /// <summary>The <c>--harness-exe</c> arguments that point the tool at both fakes.</summary>
-    public string[] Arguments => ["--harness-exe", "claude-code=" + Claude, "--harness-exe", "codex=" + Codex];
+    /// <summary>The fake as Claude Code.</summary>
+    public string Claude => Programs[Bench.Claude];
+
+    /// <summary>The fake as Codex.</summary>
+    public string Codex => Programs[Bench.Codex];
+
+    /// <summary>
+    /// The <c>--harness-exe</c> arguments that point the tool at every fake. A run of the
+    /// published executable that names no harness needs them all: it takes the profile
+    /// folder from the account, so its search would find what is installed on this machine.
+    /// </summary>
+    public string[] Arguments => [.. Programs.SelectMany(program => new[] { "--harness-exe", program.Key.Info.Id + "=" + program.Value })];
 
     /// <summary>Copies the fake's build into a scratch folder under every name it plays.</summary>
     /// <param name="scratch">The test's scratch folder.</param>
@@ -47,6 +57,6 @@ internal sealed record FakeHarnesses(string Claude, string Codex)
             File.Copy(Executable, Path.Combine(target, name));
         }
 
-        return new FakeHarnesses(Path.Combine(target, "claude.exe"), Path.Combine(target, "codex.exe"));
+        return new FakeHarnesses(HarnessList.All.ToDictionary(harness => harness, harness => Path.Combine(target, harness.Info.Executable)));
     }
 }

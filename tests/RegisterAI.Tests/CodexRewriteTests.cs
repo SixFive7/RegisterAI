@@ -48,7 +48,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(entry["args"]!.ToJsonString()).IsEqualTo("[\"--stdio\"]");
         await Assert.That(entry["env"]!.ToJsonString()).IsEqualTo("{\"NEW\":\"2\"}");
         await Assert.That(Kept(entry)).IsEqualTo(Kept(Table(PersonsKeys())));
-        await Assert.That(result.After.ToolApproval).IsEqualTo("prompt");
+        await Assert.That(result.After.Held.ToolApproval).IsEqualTo("prompt");
         await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();
     }
 

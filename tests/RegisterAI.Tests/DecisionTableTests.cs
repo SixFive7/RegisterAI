@@ -56,14 +56,14 @@ internal sealed class DecisionTableTests
         {
             Verb = row.Verb,
             Name = "demo",
-            Harnesses = [HarnessId.ClaudeCode],
+            Harnesses = [Bench.Claude],
             Replace = row.Flags is "replace",
             TakeOver = row.Flags is "take-over",
         };
 
         var action = row.Verb is Verb.Status ? Change.None : Engine.Decide(request, row.State, row.NamesCommand);
-        var view = new EntryView(row.State, null, [], [], null);
-        var result = new HarnessResult { Harness = HarnessId.ClaudeCode, Before = view, Action = action, After = view };
+        var view = new EntryView(row.State);
+        var result = new HarnessResult { Harness = Bench.Claude, Before = view, Action = action, After = view };
 
         await Assert.That(action).IsEqualTo(row.Action);
         await Assert.That(Engine.ExitCode(request, [result])).IsEqualTo(row.ExitCode);
@@ -105,9 +105,9 @@ internal sealed class DecisionTableTests
     {
         static HarnessResult of(Change change, string? error = null)
         {
-            var view = new EntryView(State.Absent, null, [], [], null);
+            var view = new EntryView(State.Absent);
 
-            return new HarnessResult { Harness = HarnessId.ClaudeCode, Before = view, Action = change, After = view, Error = error };
+            return new HarnessResult { Harness = Bench.Claude, Before = view, Action = change, After = view, Error = error };
         }
 
         var named = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--scope", "user", "--", "x.exe");

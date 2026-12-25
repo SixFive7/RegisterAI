@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
 using System.Text;
+using RegisterAI.Harnesses.ClaudeCode;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -11,7 +12,7 @@ namespace RegisterAI.Tests;
 /// file itself, with every key and value kept in its place, and no write of a file that
 /// needs none or that would lose something.
 /// </summary>
-internal sealed class SettingsJsonTests
+internal sealed class ClaudeSettingsJsonTests
 {
     private const string Rule = "mcp__demo__*";
     private const string Approved = "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__*\"\n    ]\n  }\n}\n";

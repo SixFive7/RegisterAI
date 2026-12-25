@@ -4,6 +4,9 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeHarness;
+using RegisterAI.Harnesses;
+using RegisterAI.Harnesses.ClaudeCode;
+using RegisterAI.Harnesses.Codex;
 
 namespace RegisterAI.Tests.Support;
 
@@ -209,13 +212,22 @@ internal sealed class Bench : IDisposable
         Variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["USERPROFILE"] = Profile,
-            ["CLAUDE_CONFIG_DIR"] = Directory.CreateDirectory(Path.Combine(Profile, ".claude")).FullName,
-            ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(Profile, ".codex")).FullName,
             ["PATH"] = Harnesses,
         };
 
+        foreach (var (variable, folder) in HarnessList.All.Select(harness => harness.Info.Home))
+        {
+            Variables[variable] = Directory.CreateDirectory(Path.Combine(Profile, folder)).FullName;
+        }
+
         Runner = new ModelRunner(Variables);
     }
+
+    /// <summary>Claude Code, as the list holds it.</summary>
+    public static ClaudeCodeHarness Claude { get; } = HarnessList.All.OfType<ClaudeCodeHarness>().Single();
+
+    /// <summary>Codex, as the list holds it.</summary>
+    public static CodexHarness Codex { get; } = HarnessList.All.OfType<CodexHarness>().Single();
 
     /// <summary>The scratch folder.</summary>
     public Scratch Scratch { get; }
@@ -238,11 +250,8 @@ internal sealed class Bench : IDisposable
     /// <summary>The PATH a new program would get.</summary>
     public List<string> NewProgramPath { get; } = [];
 
-    /// <summary>What an organisation set for Claude Code in the machine's registry: nothing unless a test sets it.</summary>
-    public string? MachinePolicy { get; set; }
-
-    /// <summary>The same in the user's registry.</summary>
-    public string? UserPolicy { get; set; }
+    /// <summary>The texts in the registry, by <c>HKLM</c> or <c>HKCU</c>, key and name: none unless a test adds them.</summary>
+    public Dictionary<string, string> Registry { get; } = [];
 
     /// <summary>The Store app's install folders by package family name: none unless a test adds them.</summary>
     public Dictionary<string, List<string>> PackageFolders { get; } = [];
@@ -266,7 +275,8 @@ internal sealed class Bench : IDisposable
         NewProgramPath = () => NewProgramPath,
         PackageFolders = family => PackageFolders.GetValueOrDefault(family) ?? [],
         ProgramFiles = Scratch.In("programs"),
-        ClaudePolicy = machine => machine ? MachinePolicy : UserPolicy,
+        Temporary = Directory.CreateDirectory(Scratch.In("temporary")).FullName,
+        RegistryText = (machine, key, value) => Registry.GetValueOrDefault($"{(machine ? "HKLM" : "HKCU")}\\{key}\\{value}"),
         Runner = Runner,
         Converser = Runner,
         Clock = Clock,
