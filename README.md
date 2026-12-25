@@ -439,7 +439,7 @@ It never:
 - reads or writes a project's files;
 - changes an entry that is not yours, unless you pass `register --take-over`;
 - writes anything in the registry: it reads the PATH a new program gets, the machine's
-  and yours, to find a client and the file a bare command names, and nothing else;
+  and yours, to find the file a bare command names, and nothing else;
 - prompts or reads stdin (a client it runs gets end of input at once, and
   `codex app-server` gets RegisterAI's requests and then end of input);
 - makes a network call of its own;

@@ -12,7 +12,9 @@ internal sealed class ScopeTests
 {
     /// <summary>
     /// A command line that asks for a project's scope, in any spelling and beside any other
-    /// option, is a usage error that says RegisterAI registers for all projects only.
+    /// option, is a usage error that says RegisterAI registers for all projects only. That
+    /// holds also with an option RegisterAI no longer has after it, <c>--path-folder</c>,
+    /// as an older caller's project line carries it.
     /// </summary>
     /// <param name="line">The command line, its words separated by spaces.</param>
     /// <returns>The test.</returns>
