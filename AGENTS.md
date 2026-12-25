@@ -33,9 +33,11 @@ product project, one test project, one fake client.
   them under `## [x.y.z] - <date>`, dated the day of that commit, and leaves
   `[Unreleased]` empty; `build/New-Release.ps1` refuses a release with entries left
   there.
-- Tests never read or write a real client configuration. Every test that starts
-  `claude` or `codex` sets `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE` and `HOME`
-  to scratch folders first.
+- Tests never write a real client configuration, and one check alone reads it: at its end,
+  a real-client test looks for its own scratch folder's name in the person's files
+  (`RealClients.RealFilesHoldingAsync`), and answers with file names only. Every test that
+  starts `claude` or `codex` sets `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `USERPROFILE` and
+  `HOME` to scratch folders first.
 - Publish before testing: `pwsh build/Publish.ps1`, then `dotnet test`.
 - Release with `pwsh build/New-Release.ps1 -Version x.y.z` from a clean tree whose HEAD
   is pushed. It tags, publishes, runs the suite with `REGISTERAI_RELEASE_RUN=1`, scans the
