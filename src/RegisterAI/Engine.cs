@@ -431,7 +431,7 @@ internal static class Engine
         {
             var remedy = view.Entry.DisabledReason is { } reason
                 ? $"{name} gives as the reason: {reason}."
-                : $"RegisterAI leaves it off; to switch it on, {harness.Info.SwitchOn} in '{run.Config}'.";
+                : $"RegisterAI leaves it off; to switch it on, {harness.Info.SwitchOn} in '{view.Entry.File ?? run.Config}'.";
 
             advice.Add(new("entry-disabled", $"The entry is switched off in {name}, so {name} does not start the server. {remedy}"));
         }

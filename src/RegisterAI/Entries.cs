@@ -19,6 +19,9 @@ internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, I
     /// <summary>Why the harness has it switched off, in its own words, or null when it gives no reason beyond a person's choice.</summary>
     public string? DisabledReason { get; init; }
 
+    /// <summary>The file it is in, where a harness has more than one and the read says which; null for <see cref="Harnesses.HarnessRun.Config"/>.</summary>
+    public string? File { get; init; }
+
     /// <summary>Whether a variable of it is set to a value, where the harness shows values; null where it does not. Nothing gives the value itself.</summary>
     public Func<string, string, bool>? HasValue { get; init; }
 

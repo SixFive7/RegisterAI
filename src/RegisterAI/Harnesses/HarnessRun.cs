@@ -153,7 +153,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     {
         Harness = harness,
         HarnessPath = Program,
-        Config = Config,
+        Config = (after.Entry ?? before.Entry)?.File ?? Config,
         Before = before,
         Action = change,
         After = after,

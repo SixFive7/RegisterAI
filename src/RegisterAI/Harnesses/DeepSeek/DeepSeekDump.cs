@@ -89,6 +89,7 @@ internal sealed partial class DeepSeekDump
             ? new Entry(Text(config, "command"), [.. arguments.Cast<string>()], [.. variables.Keys], stdio)
             {
                 Enabled = on,
+                File = file,
                 Held = Limits(config),
 
                 // A value of a form that is not read is not said to be another one.

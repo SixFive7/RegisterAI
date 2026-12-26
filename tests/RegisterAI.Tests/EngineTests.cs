@@ -375,7 +375,7 @@ internal sealed class EngineTests
         await Assert.That(register.ExitCode).IsEqualTo(5);
         await Assert.That(register.Results[0].Before.State).IsEqualTo(State.Absent);
         await Assert.That(register.Results[1].Before.State).IsEqualTo(State.Unknown);
-        await Assert.That(register.Results[0].Manual!).Contains("claude mcp add demo --scope user --");
+        await Assert.That(register.Results[0].Manual!).Contains("claude mcp add demo --scope user '--'");
         await Assert.That(register.Results[1].Error!).Contains("chrome-native-hosts-v2.json");
         await Assert.That(bench.Runner.Calls).IsEmpty();
 

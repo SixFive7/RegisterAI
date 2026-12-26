@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+using RegisterAI.FakeHarness;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -234,6 +236,94 @@ internal sealed class DeepSeekHarnessTests
 
         await Assert.That((other.Results[0].Action, other.Results[0].Error, other.Results[0].After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, true));
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("work");
+    }
+
+    /// <summary>The harness's own settings editor breaks RegisterAI's line over more than one. The entry still gets a time limit, another version and its removal.</summary>
+    /// <param name="action">What is done.</param>
+    /// <param name="options">The options, with <c>@</c> for the server.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("register", "--tool-timeout 5 -- @")]
+    [Arguments("register", "--replace -- @ --stdio")]
+    [Arguments("unregister", "-- @")]
+    public async Task ALineTheHarnessBrokeUpIsChangedAndTakenOut(string action, string options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        using var bench = Installed("ds-broke");
+        _ = await RunAsync(bench, "register", "--", bench.Server);
+        var line = await File.ReadAllTextAsync(bench.DeepSeekFile);
+        await File.WriteAllTextAsync(bench.DeepSeekFile, "- id: x\n" + line.Replace("- {\"insert\":[{", "- {\n    \"insert\":\n      [\n        {\n            ", StringComparison.Ordinal).Replace(",\"config\":", ",\n            \"config\":\n              ", StringComparison.Ordinal).Replace("}]}", "\n          }\n      ]\n  }", StringComparison.Ordinal));
+
+        var result = await RunAsync(bench, action, [.. options.Split(' ').Select(part => part is "@" ? bench.Server : part)]);
+
+        await Assert.That(result.Error).IsNull();
+        await Assert.That((await File.ReadAllTextAsync(bench.DeepSeekFile)).Split('\n').Length).IsEqualTo(action is "register" ? 3 : 2);
+    }
+
+    /// <summary>
+    /// The caller's own server in the file of the app's profile: the answer names that file, and what
+    /// has to be done by hand there. A new version of it goes in the home file, and a server that is
+    /// switched off stays so there.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCallersServerInTheAppIsNamedThereAndStaysSwitchedOff()
+    {
+        using var bench = Installed("ds-app");
+        var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo\n      disabled: true", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
+        const string Off = "The entry is switched off in DeepSeek Harness, so DeepSeek Harness does not start the server. RegisterAI leaves it off; to switch it on, take \"disabled\": true out of its row in '{0}'.";
+        var byHand = $"'{bench.DeepSeekFile}' was not changed: RegisterAI's own line for this server is not in it, so the entry has to be changed or taken out by hand. It is in '{app}'.";
+
+        var status = await RunAsync(bench, "status");
+        var limited = await RunAsync(bench, "register", "--tool-timeout", "5", "--", bench.Server);
+        var removed = await RunAsync(bench, "unregister");
+
+        await Assert.That((status.Config, status.Advice.Single().Text)).IsEqualTo((app, Off.Replace("{0}", app, StringComparison.Ordinal)));
+        await Assert.That((limited.Config, limited.Error)).IsEqualTo((app, byHand));
+        await Assert.That((removed.Config, removed.Error)).IsEqualTo((app, byHand));
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var replaced = await RunAsync(bench, "register", [.. options, "--replace", "--", bench.Server, "--stdio"]);
+
+            await Assert.That((replaced.Action, replaced.Error, replaced.Config, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, bench.DeepSeekFile, false));
+            await Assert.That(replaced.Advice[^1].Text).IsEqualTo(Off.Replace("{0}", bench.DeepSeekFile, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>The copy the harness tries holds what a variable is set to, and is gone also when RegisterAI is ended during the try.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCopyGoesWithARegisterAIThatIsEnded()
+    {
+        using var scratch = Scratch.Create("ds-ended");
+        var program = FakeHarnesses.Install(scratch).Programs[Bench.DeepSeek];
+        var sandbox = Tool.Sandbox(scratch);
+        var look = scratch.In("look.jsonl");
+        var left = scratch.In("left-behind.json");
+        var script = scratch.In("script.json");
+        await File.WriteAllTextAsync(script, "{\"rules\":[{\"args\":[],\"sleepMs\":" + (int)StandIn.Hold.TotalMilliseconds + "}]}");
+        sandbox[FirstLook.Variable] = look;
+        sandbox[StandIn.Variable] = "--dump-config|" + left;
+        sandbox[HarnessModel.ScriptVariable] = script;
+
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "deepseek-harness", "--harness-exe", "deepseek-harness=" + program, "--timeout", "3600", "--env", "TOKEN=hush-hush", "--", @"C:\Apps\Demo\demo.exe"]);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, Path.Combine(Path.GetDirectoryName(program)!, "node.exe"));
+        var copy = (await Look.ReadAsync(look))[^1].Arguments.Single(argument => argument.EndsWith("registerai-candidate.yml", StringComparison.Ordinal));
+
+        await Assert.That(File.Exists(copy)).IsTrue();
+        await tool.KillAsync();
+
+        // Another program, such as one that looks for viruses, can have it open for a moment more.
+        var ended = Stopwatch.StartNew();
+
+        while (File.Exists(copy) && ended.Elapsed < Tool.Budget)
+        {
+            await Task.Delay(50);
+        }
+
+        await Assert.That(File.Exists(copy)).IsFalse();
     }
 
     /// <summary>A file the harness cannot read is said to be so with the place and without its text, by every verb, and stays as it is.</summary>

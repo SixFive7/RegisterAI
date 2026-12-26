@@ -15,6 +15,11 @@ namespace RegisterAI.Harnesses.DeepSeek;
 /// without a row stops the harness at its start in every profile, so the last row that goes
 /// leaves <c>[]</c> behind, the empty list the harness itself writes.
 /// </summary>
+/// <remarks>
+/// The harness's own settings editor writes the whole file again and breaks a long line over the
+/// lines below it, each indented by more than the list. That is still RegisterAI's line, and a
+/// change of it makes it one line again. Seen at 0.3.0-rc.4 on 2026-12-26.
+/// </remarks>
 internal static partial class DeepSeekFile
 {
     /// <summary>The file's name, in the home folder and in the folder of a profile.</summary>
@@ -64,8 +69,10 @@ internal static partial class DeepSeekFile
             return Planned.Refused("it does not begin with a list of one row below the other, to which RegisterAI can add a line");
         }
 
-        var at = lines.FindIndex(line => Own(line, dash, name) is not null);
-        var row = change(at < 0 ? null : Own(lines[at], dash, name));
+        // Of two with one id the harness takes the last, so that is the one a change is made of.
+        var own = Enumerable.Range(0, lines.Count).Select(start => (Start: start, Found: Own(lines, start, dash, name))).Where(each => each.Found.Row is not null).ToList();
+        var at = own.Count is 0 ? -1 : own[^1].Start - own.SkipLast(1).Sum(each => each.Found.Lines);
+        var row = change(own.LastOrDefault().Found.Row);
 
         if (row is null && at < 0)
         {
@@ -78,7 +85,8 @@ internal static partial class DeepSeekFile
             lines.Add(string.Empty);
         }
 
-        _ = lines.RemoveAll(line => Own(line, dash, name) is not null);
+        own.Reverse();
+        own.ForEach(each => lines.RemoveRange(each.Start, each.Found.Lines));
 
         if (empty)
         {
@@ -129,23 +137,43 @@ internal static partial class DeepSeekFile
         return row;
     }
 
+    /// <summary>A row with its server switched off.</summary>
+    public static JsonObject Off(JsonObject row)
+    {
+        row["insert"]![0]!["disabled"] = true;
+
+        return row;
+    }
+
     private static JsonObject Config(JsonObject row) => row["insert"]![0]!["config"]!.AsObject();
 
-    /// <summary>RegisterAI's row in a line, or null: indented as the list is, JSON to its end, and holding this one server under RegisterAI's id.</summary>
-    private static JsonObject? Own(string line, string dash, string name)
+    /// <summary>RegisterAI's row that begins on a line, and how many lines it is on; or null: indented as the list is, JSON to its end, and holding this one server under RegisterAI's id.</summary>
+    private static (JsonObject? Row, int Lines) Own(List<string> lines, int start, string dash, string name)
     {
-        try
+        var text = lines[start].StartsWith(dash + "- {", StringComparison.Ordinal) ? lines[start][(dash.Length + 2)..].TrimEnd('\r') : string.Empty;
+
+        for (var next = start + 1; text.Length > 0; next++)
         {
-            return line.StartsWith(dash + "- {", StringComparison.Ordinal)
-                && JsonNode.Parse(line[(dash.Length + 2)..]) is JsonObject { Count: 1 } row
-                && row["insert"] is JsonArray { Count: 1 } rows && rows[0] is JsonObject server && server["config"] is JsonObject config
-                && Is(server["id"], Id(name)) && Is(server["name"], Kind) && Is(config["serverName"], name) && row.ToJsonString(Plain) is not null ? row : null;
+            try
+            {
+                return JsonNode.Parse(text) is JsonObject { Count: 1 } row
+                    && row["insert"] is JsonArray { Count: 1 } rows && rows[0] is JsonObject server && server["config"] is JsonObject config
+                    && Is(server["id"], Id(name)) && Is(server["name"], Kind) && Is(config["serverName"], name) && row.ToJsonString(Plain) is not null ? (row, next - start) : default;
+            }
+            catch (Exception failure) when (failure is JsonException or ArgumentException or InvalidOperationException)
+            {
+                // Not JSON, a key that is there twice, or half a character, of which no text can be made.
+                if (next == lines.Count || !lines[next].StartsWith(dash + " ", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                // It may go on below, where an odd number of backslashes at a line's end joins the next to it.
+                text = ((text.Length - text.TrimEnd('\\').Length) % 2 is 1 ? text[..^1] : text + " ") + lines[next].Trim(' ', '\r');
+            }
         }
-        catch (Exception failure) when (failure is JsonException or ArgumentException or InvalidOperationException)
-        {
-            // Not JSON, a key that is there twice, or half a character, of which no text can be made.
-            return null;
-        }
+
+        return default;
     }
 
     private static bool Is(JsonNode? node, string text) => node is JsonValue value && value.TryGetValue(out string? held) && held == text;

@@ -50,11 +50,17 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
 
     /// <summary>
     /// Writes the entry asked for in RegisterAI's line, or gives what went wrong as a sentence. What a
-    /// person added in the caller's own line stays. In one that is taken over it was added to
-    /// another server, and goes.
+    /// person added in the caller's own line stays, and one that is switched off in another line
+    /// stays so. In one that is taken over it was added to another server, and goes.
     /// </summary>
     public Task<string?> WriteAsync() => EditAsync(
-        own => DeepSeekFile.Row(Request, run.View(_found).IsOwn ? own : null),
+        own =>
+        {
+            var isOwn = run.View(_found).IsOwn;
+            var row = DeepSeekFile.Row(Request, isOwn ? own : null);
+
+            return isOwn && _found.Entry is { Enabled: false } ? DeepSeekFile.Off(row) : row;
+        },
         new Entry(Request.Command, Request.Arguments, [.. Request.Environment.Select(pair => pair.Key)], IsStdio: true));
 
     /// <summary>Writes the time limits asked for in RegisterAI's line and leaves the rest of the entry as it was read, or gives what went wrong as a sentence.</summary>
@@ -84,7 +90,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
 
             if ((planned.Problem ?? wrong ?? unknown) is { } problem)
             {
-                return $"{unchanged}{problem}.";
+                return $"{unchanged}{problem}.{(planned.Problem is not null && _found.Entry?.File == _app ? $" It is in '{_app}'." : string.Empty)}";
             }
 
             if (Request.DryRun)
@@ -133,10 +139,9 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         {
             _ = Directory.CreateDirectory(folder);
 
-            if (candidate is not null)
-            {
-                await File.WriteAllBytesAsync(file, candidate).ConfigureAwait(false);
-            }
+            // It holds what variables are set to, so Windows deletes it with the handle, also when RegisterAI is ended.
+            using var copy = candidate is null ? null : new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, 0, FileOptions.DeleteOnClose);
+            copy?.Write(candidate);
 
             string[] files = [.. new[] { _app, file }.Where(Path.Exists)];
             var outcome = await run.RunAsync(["--profile", "web", .. files.SelectMany(each => new[] { "--patch", each }), "--dump-config"], variables: new Dictionary<string, string> { ["DSH_HOME"] = folder }).ConfigureAwait(false);

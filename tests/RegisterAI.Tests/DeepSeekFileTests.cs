@@ -11,6 +11,38 @@ namespace RegisterAI.Tests;
 internal sealed class DeepSeekFileTests
 {
     private const string Line = """- {"insert":[{"id":"mcp-server-demo","name":"@deepseek-ai/dsh-mcp-client","config":{"serverName":"demo","transport":"stdio","command":"C:\\Apps\\Demo\\demo-mcp.exe","args":["--stdio"],"env":{"DEMO_HOME":"C:\\Apps\\Demo"}}}]}""";
+    private const string Long = """--a-long-argument with blanks in it that goes on # for more than eighty columns, so that it is broken C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\\it""";
+
+    /// <summary>What the harness's own library makes of the line with that argument, a time limit and a switch, seen 2026-12-26 at 0.3.0-rc.4.</summary>
+    private const string Broken = """
+        - {
+            "insert":
+              [
+                {
+                    "id": "mcp-server-demo",
+                    "name": "@deepseek-ai/dsh-mcp-client",
+                    "config":
+                      {
+                        "serverName": "demo",
+                        "transport": "stdio",
+                        "command": "C:\\Apps\\Demo\\demo-mcp.exe",
+                        "args":
+                          [
+                            "--stdio",
+                            "--a-long-argument with blanks in it that goes on # for
+                              more than eighty columns, so that it is broken
+                              C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\
+                              \\it"
+                          ],
+                        "env": { "DEMO_HOME": "C:\\Apps\\Demo" },
+                        "toolCallTimeoutMs": 600000
+                      },
+                    "disabled": true
+                  }
+              ]
+          }
+        """;
+
     private static readonly Request Demo = new() { Verb = Verb.Register, Name = "demo", Command = @"C:\Apps\Demo\demo-mcp.exe", Arguments = ["--stdio"], Environment = [KeyValuePair.Create("DEMO_HOME", @"C:\Apps\Demo")] };
 
     /// <summary>The line goes at the end of the list, or in the place of an empty one, and once it is out the file is what it was, or an empty list where nothing else is left, because a file without a row stops the harness.</summary>
@@ -62,17 +94,34 @@ internal sealed class DeepSeekFileTests
         await Assert.That(planned.Problem!).StartsWith(problem);
     }
 
-    /// <summary>A changed entry takes the place of the old line. What a person put in that line stays with it, and a second copy of the line goes.</summary>
+    /// <summary>A changed entry takes the place of the old line. What a person put in that line stays with it. Of two copies the harness takes the last, so that one stays and the other goes.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task AChangedEntryTakesThePlaceOfTheOldLine()
     {
         var old = Line.Replace("\"env\"", "\"cwd\":\"work\",\"startupTimeoutMs\":9000,\"toolCallTimeoutMs\":8000,\"env\"", StringComparison.Ordinal).Replace("}]}", ",\"disabled\":true}]}", StringComparison.Ordinal);
-        var file = Bytes($"# a\n{old}\n# b\n- id: x\n{Line}\n");
+        var file = Bytes($"# a\n{Line}\n# b\n- id: x\n{old}\n- id: y\n");
         var entry = Demo with { Command = "x", Arguments = [], Environment = [], Settings = new Dictionary<Setting, int?> { [Setting.StartupTimeout] = null, [Setting.ToolTimeout] = 600 } };
 
         await Assert.That(Shown(DeepSeekFile.Edit(file, "demo", own => DeepSeekFile.Row(entry, own)))).IsEqualTo(
-            "# a\n- {\"insert\":[{\"id\":\"mcp-server-demo\",\"name\":\"@deepseek-ai/dsh-mcp-client\",\"config\":{\"serverName\":\"demo\",\"transport\":\"stdio\",\"command\":\"x\",\"args\":[],\"cwd\":\"work\",\"toolCallTimeoutMs\":600000,\"env\":{}},\"disabled\":true}]}\n# b\n- id: x\n");
+            "# a\n# b\n- id: x\n- {\"insert\":[{\"id\":\"mcp-server-demo\",\"name\":\"@deepseek-ai/dsh-mcp-client\",\"config\":{\"serverName\":\"demo\",\"transport\":\"stdio\",\"command\":\"x\",\"args\":[],\"cwd\":\"work\",\"toolCallTimeoutMs\":600000,\"env\":{}},\"disabled\":true}]}\n- id: y\n");
+    }
+
+    /// <summary>The settings editor of the harness writes the whole file again and breaks RegisterAI's line over more than one. That is found, taken out and written again like the line itself, with what is in it as it was.</summary>
+    /// <param name="list">What the list is indented by.</param>
+    /// <param name="end">What stands before each line feed, with <c>~</c> for a carriage return.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("", "")]
+    [Arguments("  ", "~")]
+    public async Task ALineTheHarnessBrokeUpIsStillTheOwnOne(string list, string end)
+    {
+        var broken = Bytes($"- id: x\n{Broken}\n- id: y\n".Replace("\n", "\n" + list, StringComparison.Ordinal).Replace("\n", end + "\n", StringComparison.Ordinal).Insert(0, list).TrimEnd(' '));
+        var line = Line.Replace("\"--stdio\"", $"\"--stdio\",\"{Long}\"", StringComparison.Ordinal).Replace("}}]}", ",\"toolCallTimeoutMs\":600000},\"disabled\":true}]}", StringComparison.Ordinal);
+
+        await Assert.That(Shown(DeepSeekFile.Edit(broken, "demo", _ => null))).IsEqualTo($"{list}- id: x{end}\n{list}- id: y{end}\n");
+        await Assert.That(Shown(DeepSeekFile.Edit(broken, "demo", own => own))).IsEqualTo($"{list}- id: x{end}\n{list}{line}{end}\n{list}- id: y{end}\n");
+        await Assert.That(DeepSeekFile.Edit(broken, "other", _ => null).Bytes).IsNull();
     }
 
     /// <summary>Only a whole line of RegisterAI's own for this server is taken out: not a row a person wrote, one of another server or kind, one with something beside it, or one inside a text.</summary>

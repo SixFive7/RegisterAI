@@ -12,9 +12,9 @@ namespace RegisterAI.FakeHarness;
 /// <summary>
 /// A model of DeepSeek Harness's <c>--profile web --patch &lt;file&gt; --dump-config</c>, played as
 /// <c>node.exe</c> with the npm package's script and as the desktop app's program with its script.
-/// It takes the patch files RegisterAI meets: rows written as JSON on one line, and rows a person
-/// wrote as <c>- insert:</c> with the list below it, which it prints as they stand. The rest of
-/// YAML it does not know, and it folds no long line.
+/// It takes the patch files RegisterAI meets: rows written as JSON, on one line or broken over more
+/// as its settings editor does it, and rows a person wrote as <c>- insert:</c> with the list below
+/// it, which it prints as they stand. The rest of YAML it does not know, and it folds no long line.
 /// </summary>
 /// <remarks>What it prints was held against 0.3.0-rc.4 on 2026-12-25, byte for byte below the harness's own rows.</remarks>
 internal static partial class DeepSeekModel
@@ -67,7 +67,10 @@ internal static partial class DeepSeekModel
     {
         try
         {
-            return Compose(File.ReadAllText(file).TrimStart('\uFEFF').Split('\n'), rows);
+            // Opened as Node.js opens a file, which another program may have open for writing.
+            using var text = new StreamReader(File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+
+            return Compose(text.ReadToEnd().Split('\n'), rows);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -87,21 +90,25 @@ internal static partial class DeepSeekModel
 
         var dash = Indent(lines[content[0]]);
         var inserting = false;
+        var next = 0;
 
-        foreach (var index in content.Where(index => lines[index].TrimEnd() is not "[]"))
+        foreach (var index in content.Where(index => index >= next && lines[index].TrimEnd() is not "[]"))
         {
             var line = lines[index].TrimEnd('\r');
             var item = line.Length > dash + 1 && Indent(line) == dash && line[dash..].StartsWith("- ", StringComparison.Ordinal);
 
-            if (Indent(line) < dash || (Indent(line) == dash && !item) || lines[content[0]].TrimEnd() is "[]" || (item && line[(dash + 2)..] is ['{', ..] json && Json(json) is null))
+            next = index + 1;
+            var row = item && line[dash + 2] is '{' ? Json(lines, dash, ref next) : null;
+
+            if (Indent(line) < dash || (Indent(line) == dash && !item) || lines[content[0]].TrimEnd() is "[]" || (item && line[dash + 2] is '{' && row is null))
             {
                 // The real message shows the line before and the line itself, whatever they hold.
                 return string.Create(CultureInfo.InvariantCulture, $"failed to parse overlay {{0}}: YAMLParseError: Unexpected seq-item-ind at node end at line {index + 1}, column {Indent(line) + 1}:\n\n{Escaped(lines[Math.Max(index - 1, 0)])}\n{Escaped(line)}\n^\n");
             }
 
-            if (item && line[(dash + 2)..] is ['{', ..] row)
+            if (row is not null)
             {
-                Print(Json(row)!["insert"], 0, rows);
+                Print(row["insert"], 0, rows);
             }
 
             inserting = item ? line[(dash + 2)..] is "insert:" : inserting;
@@ -115,15 +122,23 @@ internal static partial class DeepSeekModel
 
     private static string Escaped(string line) => line.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
 
-    private static JsonNode? Json(string text)
+    /// <summary>The row that ends before the line <paramref name="next"/>, or, with that moved on, one that goes on over the lines below it.</summary>
+    private static JsonNode? Json(string[] lines, int dash, ref int next)
     {
-        try
+        for (var text = lines[next - 1][(dash + 2)..]; ; next++)
         {
-            return JsonNode.Parse(text);
-        }
-        catch (JsonException)
-        {
-            return null;
+            try
+            {
+                return JsonNode.Parse(text);
+            }
+            catch (JsonException) when (next < lines.Length && lines[next].Length > 0 && Indent(lines[next]) > dash)
+            {
+                text = (text.EndsWith('\\') ? text[..^1] : text + " ") + lines[next].TrimStart(' ');
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
     }
 
