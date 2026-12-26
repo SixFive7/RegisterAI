@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Jori Huisman
+# SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/SixFive7/RegisterAI/blob/master/docs/troubleshooting.md
+    about: What you see, why, and what to do. Most answers are here.

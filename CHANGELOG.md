@@ -31,317 +31,149 @@ lines in this file.
 ### Added
 
 - ✨ **DeepSeek Harness is supported, as a preview.**
-  Its id is `deepseek-harness`, and `--harness all` includes it. RegisterAI finds the desktop
-  app and the npm package. DeepSeek Harness has no command that adds a server, so RegisterAI
-  writes one line of its own in `cordis.patch.yml`, once DeepSeek Harness has read a copy of
-  the changed file and shows the entry as asked; every other line stays. `--dry-run` has it
-  read that copy too, so it gives exit code 1 for a change that would fail.
-  `--startup-timeout` and `--tool-timeout` work for it. It runs a server's tools without
-  asking and has no setting for that: `toolApproval` is always `approve`, and
-  `--tool-approval unset` changes nothing there and says so in the advice
-  `settings-not-set`, with exit code 0. A name of more than 32 characters is refused, and an
-  entry that is in the file in another form has to be taken out by hand.
+  Its id is `deepseek-harness`. It has no command that adds a server, so RegisterAI writes one
+  line in `cordis.patch.yml`, once the harness has read a copy of the changed file and shows the
+  entry as asked. `--dry-run` tries that copy too, and gives exit code 1 when the change would
+  fail. The harness runs tools without asking, and RegisterAI cannot change that. `--harness all`,
+  and `status` without `--harness`, include it, so there is a third result.
 
-- ✨ **`status` and `register` say when Codex has the server switched off.**
-  Every entry carries the new key `enabled`: true or false as Codex lists it, and null for
-  Claude Code, where there is no entry, and where Codex does not say. For the caller's own
-  entry that is switched off there is the new advice `entry-disabled`, which says how to
-  switch it on, or the reason Codex gives when an organisation did it. Before, such an entry
-  read as `ours` and nothing said that Codex does not start its server. RegisterAI never
-  switches an entry on, and neither the state nor the exit code changes.
+- ✨ **`status` and `register` say when the harness has your server switched off.**
+  Every entry has the new key `enabled`. For your own entry that is switched off the new advice
+  `entry-disabled` says how to switch it on, or gives the harness's reason. RegisterAI leaves it
+  off.
 
-- ✨ **A rule elsewhere that wins over Claude Code's approval is named, with its file.**
-  `status` and `register` read an organisation's Claude Code settings on this PC, in the
-  registry and in `managed-settings.json`, and the settings files of each project Claude Code
-  lists. An `ask` or `deny` rule there that covers the server wins over the approval in the
-  user's `settings.json`, and the new advice `approval-overridden` names it. An organisation's
-  rule holds in every project, so `toolApproval` says what it says; a project's holds there
-  alone and leaves the word as it is. RegisterAI writes none of these files, and what
-  `register` writes still follows the user's file alone. Not read are settings an organisation
-  sends from Anthropic's server and folders Claude Code does not list.
+- ✨ **`register` says when it keeps your own entry though you asked for something else.**
+  Your entry that names your command keeps its arguments and variables, as before. When they are
+  not those of the call, the new advice `entry-differs` names what differs, and never a value. The
+  exit code stays 0, and `--replace` writes what you asked for.
+
+- ✨ **A rule elsewhere that wins over the approval in Claude Code is named, with its file.**
+  RegisterAI reads the settings an organisation put on the PC, and those of the projects Claude
+  Code lists. When a rule there makes your server's tools ask, the new advice
+  `approval-overridden` says which. It also names a file there that could not be read. RegisterAI
+  changes none of those files.
 
 ### Changed
 
-- 💥 **Exit code 6 says that the entry is as asked and a setting that goes with it is not.**
-  Exit code 0 now means that everything that was asked is there and was read back. In 0.4.0
-  a Codex setting that did not read back, named or written by default, left the exit code 0
-  and `error` null, and only the advice said so. It is exit code 6 now, and the client's
-  `error` says it too; the `action` is the entry's, as before. The same holds for Claude
-  Code's approval, for an `unregister` that cannot take that approval out, for a `status`
-  that cannot read the settings of the caller's own entry, and for a dry run that meets one
-  of these. A server whose name holds `__` or ends in `_` gets no approval in Claude Code,
-  so its `register` gives 6 unless `--tool-approval unset` is passed. With several clients 6
-  comes last before 0. What a person or an organisation chose stays exit code 0 with its
-  advice: an entry that is switched off, a rule that wins over the approval, and a Codex key
-  that a layer above the user configuration overrides. A caller that takes every exit code
-  but 0 for a registration that failed has to read 6 as one that is there.
+- 💥 **Options, keys and words say "harness", and no longer name one product.**
+  `--client` is `--harness`, `--client-exe` is `--harness-exe`, and the options that began with
+  `--codex-` begin with `--`. In the document `client` is `harness`, `clientPath` is
+  `harnessPath`, and `codex` is `settings`, which no longer repeats `toolApproval`. The action
+  `client-not-found` and the name of exit code 5 are `harness-not-found`. The advice
+  `claude-restart-session` and `codex-new-thread` are both `restart-session`,
+  `codex-restart-for-path` is `restart-for-path`, and `codex-settings-not-set` is
+  `settings-not-set`. In `describe`, `clients` is `harnesses`, `client-command` is
+  `harness-command`, `config` is a text, and `scopes`, `requiredWhen` and a command's `argument`
+  are gone. An old option is a usage error, and `schema` is still 1.
 
-- 💥 **A `claude.exe` counts only when its file says it is Claude Code, on PATH as well.**
-  The Claude desktop app has a `claude.exe` of its own, which opens a window. On PATH and in
-  `%USERPROFILE%\.local\bin` RegisterAI took the first `claude.exe` by its name; now its
-  version resource has to name the product Claude Code there too, as in the npm install and
-  the VS Code extension. A file that does not is passed over, the search goes on, and the
-  error names it when nothing else is found. Whoever replaced `claude.exe` with a program of
-  their own names it with `--client-exe`, which takes the file as it is.
+- 💥 **Exit code 6 says that the entry is right, and its approval or a time limit is not.**
+  Such a run gave 0 before, with advice. The result's `error` now says which setting it is and
+  why, or that it could not be confirmed.
 
-- 🔧 **Codex is taken from the Codex desktop app's own package before the app's list.**
-  The list the app keeps can name an older copy: measured on 2026-12-25 it named codex-cli
-  0.166 and two files that were gone, while the app itself ran 0.180. RegisterAI now asks
-  Windows where the app's package is and takes the `codex.exe` in it, after PATH and
-  `%USERPROFILE%\.local\bin` and before the list and the npm install.
+- 💥 **An option that one of the harnesses you name lacks is a usage error.**
+  The message names that harness, and nothing runs. Before, `--client all` with a time limit or a
+  word such as `prompt` set it in Codex and passed over Claude Code. Make two calls now.
 
-- 🔒 **In Claude Code, `register` approves every tool of the server with one rule in `settings.json`.**
-  Claude Code has no command for it, so RegisterAI adds `mcp__<name>__*` to
-  `permissions.allow` of the user's own `settings.json`. Every other key, value and number
-  stays, in its order, and the file gets the format Claude Code gives it itself: two
-  spaces, line feeds and no byte order mark. A file in which nothing has to change is not
-  written. The file is written in one step under Claude Code's own lock folder,
-  `settings.json.lock`, read again just before it is replaced and before each try of the
-  rename while another program holds it, and read back. A temporary file a run ended
-  before its rename left beside it is removed by the next write once that run is over.
-  A rule the file has for the server stays: an `ask` or a `deny` rule, or `mcp__<name>`.
-  `--tool-approval approve` takes out the server's own `ask` rules, and `unset` takes out
-  every rule that approves the whole server. `unregister` takes the rule out unless Claude
-  Code still holds an entry the rule covers, such as `demo.x` for `demo_x`, at user scope
-  or in a project's local scope. A Claude Code entry's `toolApproval` is read from
-  that file: `approve`, `ask`, `deny` or `none`. A kept entry whose rule was written is `updated`, without the advice to restart
-  a session, because a running session picks the rule up on its next turn; it is
-  `updated` also where an `ask` or `deny` rule wins over the rule written, and the advice
-  says the rule was written and which rule wins. A server whose name holds `__` or ends
-  in `_` gets no rule, and none is taken out for it, because Claude Code reads such a rule
-  as one for tools of a shorter server's name as well; the advice says so. A file Claude
-  Code would not read, one that is not UTF-8, names a key twice or holds an escaped half of
-  a surrogate pair, and a rule that wins over the approval, get the new advice
-  `claude-settings-not-set`; nothing is written into such a file, and the entry stays
-  registered. The file is written only while the time a write needs is left,
-  as a client command is; too late, it is not written, the advice says so and the exit
-  code is 6. Once `unregister` has removed the entry, the rule is taken out with
-  whatever is left.
+- 💥 **`--tool-approval unset` takes away `approve` alone.**
+  In 0.4.0 it took away every word, such as `prompt`. A choice that asks stays now.
 
-- 🔧 **A rewrite of the caller's own Codex entry writes it in place, so every other key of its table stays.**
-  Codex's app-server writes the entry's `command`, `args` and `env` in one
-  `config/batchWrite`, which leaves every other key of the table and the file's comments
-  as they were: the settings, a rule for one tool, `disabled_tools` and `enabled = false`.
-  Before, `register --replace` and a rewrite for a new command removed the entry and added
-  it again, which writes a fresh table, and wrote back only the three settings RegisterAI
-  reads. The write counts once `codex mcp list` reads the entry back as asked. Where the
-  app-server does not take it, because it lacks `config/batchWrite`, refuses it, does not
-  start or stops before it answers, the run fails with exit code 1 and the entry is as it
-  was: the error says why in Codex's own words, how the entry reads, and what a person can
-  do. A Codex without that interface can therefore no longer have an entry rewritten by
-  `register`; `unregister` and then `register` still write it afresh. A rewrite in place
-  needs the time one write needs. A refusal that repeats the value of a variable has it taken out, also where
-  it is quoted with escapes, before the refusal is cut short. Held against the real Codex
-  at codex-cli 0.179.0-alpha.5.1.
+- 🔒 **`register` approves the server's tools in Claude Code too.**
+  Claude Code runs them without asking, as Codex did since 0.4.0. RegisterAI adds one rule to your
+  `settings.json`, and `unregister` takes it out. Everything else in that file stays.
+  `--tool-approval unset`, passed on every call, writes no approval and takes one away. When
+  RegisterAI cannot write the rule, the exit code is 6: for a name that holds `__` or ends in `_`,
+  and for a `settings.json` that Claude Code cannot read, such as one with a comment.
 
-- 🔧 **Ending RegisterAI from outside now ends the client it is starting or running.**
-  RegisterAI puts itself in a Windows job that ends everything in it when RegisterAI is
-  ended, and whatever it starts is in that job from its creation. What a client started
-  itself goes with it. After a normal end RegisterAI lets go of the job first, so what a
-  client left running lives on as before. Before, a client stayed suspended for good when
-  RegisterAI was ended inside its start, and ran on unsupervised when it was ended later.
-  Measured on 2026-12-25 with the published executable ended inside its start of a client:
-  the client was gone in 25 of 25 tries, at most 2 ms later.
+- 🔧 **Your own Codex entry is changed in place, so what you added to it stays.**
+  A rule for one tool, `disabled_tools` and `enabled = false` were lost before, because the entry
+  was removed and added again. When Codex does not take the change, the run fails and the entry is
+  as it was.
 
-- 🔧 **A client command that writes is started only while 3 seconds of `--timeout` are left.**
-  Or half of `--timeout` when that is less, and a rewrite that removes an entry and adds
-  it again needs that for each of its two commands before the first: 6 seconds, or all of
-  a `--timeout` of 6 or less, which the reads before it leave short. Codex's rewrite of the
-  caller's own entry in place is one write. A write cut off by the budget can leave the client's lock behind: a Claude
-  Code add ended in the middle left `.claude.json.lock` in 3 of 13 tries, and the next add
-  took 10 to 13 seconds. A write that is not started fails with exit code 1 and changes
-  nothing, it stands in `ran` without an exit code, and its error says how much was left
-  and how much is needed. The conversation that writes Codex settings follows the same
-  rule and says so in `codex-settings-not-set`, also for the approval a new Codex entry
-  gets by default: the entry is added all the same with exit code 6, and its
-  `toolApproval` reads `none`. A read still starts while anything is left, and once a
-  rewrite has removed the old entry, the new one is written with whatever is left.
+- 💥 **A `claude.exe` counts only when its file says that it is Claude Code.**
+  The Claude desktop app has a `claude.exe` too, which opens a window. Another program of that
+  name on the PATH is passed over. If you use one on purpose, name it with `--harness-exe`.
 
-- 💥 **A batch file named with `--client-exe` is a usage error now, and nothing runs.**
-  cmd.exe reads a batch file's arguments a second time. Measured once per case on
-  2026-12-21, it expanded `%OS%`, dropped the `^` of `a^b`, did not start the program for
-  `^&|<>()!`, and for `a"&echo injected>injected.txt&"b` ran a command of its own that
-  wrote a file, so a server path such as `C:\Apps\R&D\demo.exe` would not arrive as asked.
-  `--client-exe` naming a `.cmd` or `.bat` file, in capitals or not, exits with code 2 and
-  an error that names the file and asks for the program it runs. The search passes over a
-  batch file, also one the Codex desktop app's manifest names, and names it when it finds
-  no client, and the start refuses one from any source.
+- 🔧 **The Codex inside its desktop app is used before the copies that app lists.**
+  A copy in that list can be older.
 
-- 📝 **The contract and the client notes say how a client is started, and why.**
-  `docs/contract.md` gives the job, why a batch file is refused, output that is not UTF-8
-  and the time rule. `docs/clients.md` gives what became of the client when the published
-  executable was ended inside its start, what a
-  write ended in the middle leaves, measured for Claude Code and read in Codex's source,
-  and how long each client's commands took on 2026-12-21 with Claude Code 2.1.353 and
-  codex-cli 0.179.0-alpha.5.1. The README gives the time rule under `--timeout`, the
-  refusal of a batch file and what happens to a client.
+- 💥 **A batch file named with `--harness-exe` is a usage error.**
+  cmd.exe reads a batch file's arguments a second time, which changes a path such as `C:\Apps\R&D`
+  and can run a command inside it. Name the program the batch file runs. Only DeepSeek Harness
+  takes its own `dsh.cmd`.
 
-- 📝 **The documents say what RegisterAI writes into the clients' settings files, and how.**
-  They said that RegisterAI never edits a client's configuration file; Claude Code has no
-  command that writes a permission rule, so that line is the exception, and the documents
-  say how it is written.
-  `docs/clients.md` records what was measured on 2026-12-21 at Claude Code 2.1.353 with
-  `claude -p` against a stand-in for the API: the rule for each kind of name, the `ask`
-  and `deny` rules that win, a session that picks the change up, and how Claude Code
-  writes the file itself, its lock included. `SECURITY.md` says that the rule names the
-  server and not its program. `docs/clients.md` records what was measured for the
-  app-server at codex-cli 0.179.0-alpha.5.1: the files it leaves in a fresh home, the time
-  a conversation there takes, and that it starts none of the programs its configuration
-  names. They say how a rewrite of the caller's own Codex entry is written in place, and
-  `docs/clients.md` records what the app-server's `config/batchWrite` did with an entry's
-  table.
+- 🔧 **A change is started only while 3 seconds of `--timeout` are left.**
+  Or half of `--timeout`, when that is less. A change that is cut off can leave a lock file of the
+  harness behind, and the next one then waits for it. `error` says how much time was needed.
 
-- ✅ **The tests read each client's job, arguments and environment from inside it.**
-  The fake client writes down what it finds before it does anything else, and
-  `ClientStartTests` holds RegisterAI's start against it through the published executable:
-  the job's two limits, 33 awkward arguments, the environment, the refusal of a batch
-  file, the failures in Windows' own words, output that is not UTF-8, and who lives on
-  when RegisterAI is ended or done. `TimeLeftTests` holds the time rule on both sides of
-  each limit with a clock that stands still.
+- 🔧 **Ending RegisterAI from outside also ends the harness it started.**
+  What that harness started ends with it. Before, it ran on, or stayed behind for good when it was
+  only just being started.
 
-- 💥 **Every JSON document carries `"schema": 2`, because keys and words were removed.**
-  The `project` and `path` keys, the advice codes `claude-approve-project`,
-  `codex-trust-project` and `path-missing`, and the verbs `path add` and `path remove`
-  are gone, as the entries under Removed say, and the README's rule for a removed key or
-  word is a new schema number. Every other key and word reads as it did under schema 1.
-  A caller that refuses a schema other than the one it knows refuses every document of
-  1.0.0 until it reads schema 2.
+- ⬆️ **RegisterAI is built with .NET 11.**
+  It still needs no runtime on your PC.
+
+- 📝 **The documentation is new.**
+  It has a guide, a page for installers, one for problems, a reference, and a page for each
+  harness. [The index](docs/README.md) shows them all.
 
 ### Removed
 
-- 💥 **`--scope project` and `--project` are gone: RegisterAI registers for all projects only.**
-  RegisterAI 0.4.0 wrote an entry into one project with `--scope project --project <dir>`:
-  Claude Code's into `<project>\.mcp.json`, through `claude mcp add --scope project` run
-  in the project folder, and Codex's into `<project>\.codex\config.toml`, through
-  `codex mcp add` with `CODEX_HOME` set to that folder, which RegisterAI made where it was
-  missing. Both options are a usage error with exit code 2 now, and nothing runs.
-  `--scope user` is still taken, and `--scope` may be left out. RegisterAI neither reads
-  nor removes such an entry any more. A person takes one out with the client's own
-  command, in PowerShell, here for `demo` in `C:\src\repo`:
-  `Push-Location -LiteralPath 'C:\src\repo'; claude mcp remove demo --scope project; Pop-Location`
-  for Claude Code, and
-  `$before = $env:CODEX_HOME; $env:CODEX_HOME = 'C:\src\repo\.codex'; codex mcp remove demo; $env:CODEX_HOME = $before`
-  for Codex. Until then Claude Code uses the project's entry in that folder, ahead of the
-  one for all projects, as its documentation says. The README says what to look at first
-  and what stays in the folder.
+- 💥 **`--scope` and `--project` are gone: an entry is always the user's, for all projects.**
+  `--scope user` is a usage error too, and 0.4.0 asked for it, so every `register` and
+  `unregister` has to lose it. An entry that 0.4.0 wrote for a project stays in that project's
+  file, where RegisterAI no longer sees it: take it out with the harness's own command. The keys
+  `scope` and `project` and the advice `claude-approve-project` and `codex-trust-project` went
+  with them.
 
-- 💥 **The advice codes for a project entry and the result key `project` are gone.**
-  `claude-approve-project` and `codex-trust-project` were written only after a project
-  entry, and `project` was null in every result at user scope. `scope` stays, and is
-  always `user`. In `describe`, each client's `scopes` holds `user` alone, its `config`
-  has no `project`, and an option has no `requiredWhen`.
-
-- 💥 **`path add`, `path remove` and `--path-folder` are gone: RegisterAI writes nothing in the registry.**
-  RegisterAI 0.2.0 to 0.4.0 put a folder on the user PATH,
-  `HKEY_CURRENT_USER\Environment\Path`, with `path add <folder>`, took it off with
-  `path remove <folder>`, and took `--path-folder <dir>` for the `path-missing` advice.
-  `path` is not a verb now and `--path-folder` is not an option: each is a usage error
-  with exit code 2, and nothing runs. A folder an older version put on the PATH stays
-  there; a person takes it off in the Windows dialog for the account's environment
-  variables, which `rundll32.exe sysdm.cpl,EditEnvironmentVariables` opens. RegisterAI
-  still reads the PATH a new program gets, to find the file a bare command names, and
-  `codex-restart-for-path` stays. The product's ban list refuses every managed member
-  that writes the registry, and a house rule reads the product for a native registry
-  writer.
-
-- 💥 **The `path` key, the list of dead PATH entries and the `path-missing` advice are gone.**
-  Every document had a `path` key: the user PATH block for `status` and the path verbs,
-  and null in the others. `status` no longer reads the user PATH for entries that name a
-  folder that is gone. An entry whose bare command is found in no folder of the PATH a new
-  program gets has a null `resolvesTo` and no advice. In `describe`, the output schema has
-  no `path`, `userPath` or `deadEntry`, and a verb has no `argument`.
+- 💥 **`path add`, `path remove` and `--path-folder` are gone: RegisterAI changes no PATH.**
+  The key `path`, the list of folders on the PATH that no longer exist and the advice
+  `path-missing` went with them, and so did the key `command` of an advice, which only that one
+  used. A folder that 0.4.0 put on the PATH stays there until you take it out in Windows.
 
 ### Fixed
 
 - 🐛 **A document that cannot be written no longer ends in exit code 0 with nothing said.**
-  With a standard output nobody reads, one that cannot be written, or none at all,
-  RegisterAI lost its document and ended with exit code 0 and an empty standard error,
-  measured on 2026-12-25 for `status`, `describe`, `help` and `--version`. It ends with exit
-  code 1 now, or with the run's own when that is not 0, and standard error says why and what
-  the run's own was. The error of a defect in RegisterAI says to run `status`, because what
-  was done before it is not in that document.
+  With nobody reading standard output, or none at all, RegisterAI lost its answer without a word.
+  Now the exit code is 1, or the run's own when that is not 0, and standard error says why.
 
-- 🐛 **A `.claude.json` that is there and cannot be opened no longer reads as no entry.**
-  With a folder in its place `status` said `absent` and `unregister` said that nothing needed
-  doing, both with exit code 0. It reads `unreadable` now, with exit code 4, as a file that
-  is held open or cut short does.
+- 🐛 **When a harness removed the old entry and could not add the new one, `error` says so.**
+  The line in `manual` then adds the new one.
 
-- 🐛 **When a rewrite removed the old entry and could not add the new one, the error says so.**
-  The error named only the client command that failed, and the entry's absence stood in
-  `after` alone. It says now that the old entry is gone and that the line in `manual` adds
-  the new one.
+- 🐛 **A write that leaves the old value of a variable is a failure.**
+  Only the names of the variables were compared after a write. Now their values are too, where
+  the harness shows them, as Codex does. `error` names the variable and neither value.
 
-- 🐛 **An `ask` or `deny` rule with `*` anywhere in it is seen, such as `mcp__de*` for `demo`.**
-  RegisterAI knew `*`, `mcp__*` and `mcp__<name>__*` and took any other rule with a `*` for one
-  that leaves the server alone, so it reported tools as approved that Claude Code asks about.
-  Measured at Claude Code 2.1.358 with 12 rules, each as an ask and as a deny.
+- 🐛 **The line in `manual` works in PowerShell when npm installed the harness.**
+  npm puts a script on the PATH, and PowerShell keeps a bare `--` from a script. The line now has
+  it in quotes.
 
-- 🐛 **Output from a client that is not UTF-8 no longer stops RegisterAI.**
-  RegisterAI read both of a client's streams as strict UTF-8, so one byte that was not
-  ended the reading, left the client writing into a full pipe until the budget ended it,
-  and then stopped RegisterAI with exit code 1,
-  `RegisterAI stopped on an unexpected error` and no result: 30.5 s on 2026-12-21 for
-  150 KB of Latin-1 from `codex mcp list`. Both streams are read to their end now, with
-  U+FFFD for each byte that is not UTF-8. Standard output that is not UTF-8 fails the
-  command whatever its exit code, reported where the contract reports such a failure: the
-  entries' read is `unreadable` with exit code 4, a write is `failed` with exit code 1, a
-  `codex mcp get` leaves the settings unread, and the conversation with
-  `codex app-server` stops at the first such line and says so in
-  `codex-settings-not-set`, both with exit code 6. Each error names the client and says
-  its output was not UTF-8. Standard error fails nothing and is reported as it is. A
-  byte order mark no longer switches the reading to another encoding: a UTF-8 mark at
-  the very start is skipped, and a UTF-16 mark counts as bytes that are not UTF-8.
+- 🐛 **What a harness prints or leaves running no longer spoils or holds up the answer.**
+  One byte that is not UTF-8 stopped RegisterAI without a result. A warning from Codex made its
+  list unreadable. And a program that a harness left running held RegisterAI's own output open, so
+  whoever read that to its end waited for it.
 
-- 🐛 **A Codex list or get that also writes to its standard error is read from its standard output.**
-  RegisterAI read the answer of `codex mcp list --json` and of `codex mcp get` from both
-  streams together, so a warning on standard error made the list `unreadable`, with exit
-  code 4, and a line there that looked like a setting was read as that setting. Only
-  standard output is read for an answer now.
+- 🐛 **A file of a harness that cannot be read no longer ends the run without a result.**
+  A Claude Code configuration that is not UTF-8 did, and a list of Codex, of its app or of VS Code
+  in another form. A configuration is `unreadable` now, with exit code 4, and a list of programs
+  is passed over. With a folder in the file's place `status` said `absent`.
 
-- 🐛 **A process a client leaves behind no longer holds RegisterAI's own output open.**
-  A client was given every handle RegisterAI could pass on, its own standard output
-  among them, so a process the client started and left running kept that output open
-  after RegisterAI had exited, and a program that read RegisterAI's output to its end
-  waited for that process. A client gets its three standard handles now and nothing
-  else.
+- 🐛 **A file that is not a Windows program is refused before Windows tries to start it.**
+  Windows can put up a dialog for such a file and wait until somebody closes it. npm leaves one in
+  Claude Code's place when its install script did not run.
 
-- 🐛 **A Claude Code file that is not UTF-8 reads as `unreadable` and no longer stops RegisterAI.**
-  RegisterAI read `.claude.json` and `.config.json` as strict UTF-8, so one byte that was
-  not UTF-8 stopped it with exit code 1, `RegisterAI stopped on an unexpected error` and
-  no result, measured for `status` on 2026-12-21. A file that began with the UTF-8 byte order mark was read
-  instead, with U+FFFD in place of that byte. Such a file is `unreadable` now, as a file
-  that is not JSON is: `status` exits 4, `register` and `unregister` are
-  `refused-unreadable` with exit code 4 and run nothing, and the error says that the
-  file is not UTF-8. A file in UTF-8 with the mark is read as before, and so is one that
-  begins with a UTF-16 or UTF-32 mark, in that encoding: a file in UTF-16 with its mark
-  read as an entry on 2026-12-21.
+- 🐛 **A `--name` or an `--env` key that ends in a line break is a usage error.**
+  The check let one through at the end.
 
-- 🐛 **A file that is not a Windows program is refused before Windows is asked to start it.**
-  For such a file Windows may put up its dialog for a 16-bit application and wait for a
-  person to close it: seen on 2026-12-21 for a text file named with `.exe`, which held
-  the call for 4 minutes. npm keeps a shell script where Claude Code's program goes until
-  the package's install script has run, so `--client-exe` or a broken install could hand
-  RegisterAI one. RegisterAI reads the file's first bytes now, `MZ` and then `PE\0\0`
-  where the header points, and a file that is anything else fails its client command
-  with an error that says it is not a Windows program.
+### Security
 
-- 🐛 **A `--name`, or an `--env` key, that ends in a line feed is a usage error now.**
-  Both checks let one line feed through at the end, because the end of their pattern also
-  matched before a final line feed. Such a name now exits with code 2 and the check's
-  usual error, and nothing runs. Before, `unregister --name` with such a name ran with it.
+- 🔒 **An error about a damaged JSON file no longer repeats what the file holds.**
+  With `true`, `false` or `null` mistyped in it, the error held the rest of the file, and so every
+  secret there. Now it gives the line and the byte where reading stops.
 
-- 🔒 **What Codex printed when a call failed no longer shows the value of a variable.**
-  When `codex mcp list`, `codex mcp get` or the conversation that writes an entry's
-  settings failed, RegisterAI quoted what Codex printed as it was: in the run's error, in
-  the entry's `codex.error` and in the advice `codex-settings-not-set`. An error that
-  quoted a line of `config.toml`, as a TOML parse error does, then showed the value of a
-  variable the entry was given, its old value when the run gave it a new one, or the value
-  of another server's variable. Each value given with `--env` is taken out now, and so is
-  what Codex repeats of a file it cannot read, whoever's it is: the text of the line it
-  stopped at, and a value of a wrong kind, as in ``invalid type: integer `4` ``. The number
-  of the line, the kind and the key stay. Both happen before the output is cut to 300
-  characters, so a cut leaves no part of a value. Held against what codex-cli
-  0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed on 2026-12-25 for 11 kinds of damage.
+- 🔒 **More ways in which a secret could reach the output are closed.**
+  A message from Codex about a damaged `config.toml` quoted the line it stopped at, which can hold
+  a secret of any server. And a value given with `--env` showed when it held a tab or a line feed,
+  when it began with another value of the call, or when Codex repeated it in a refusal.
 
 ## [0.4.0] - 2026-12-21
 

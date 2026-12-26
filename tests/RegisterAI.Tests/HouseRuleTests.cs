@@ -347,13 +347,9 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(string.Join(' ', folders.Distinct())).IsEqualTo(string.Join(' ', HarnessList.All.Select(FolderOf).Order(StringComparer.Ordinal)));
 
-        // docs/clients.md is the one page of before; the pages of each harness take its place.
-        if (!files.Contains("docs/clients.md"))
-        {
-            var titles = await Task.WhenAll(files.Where(file => file.StartsWith(Pages, StringComparison.Ordinal)).Select(async file => (await RepositoryTree.ReadTextAsync(file))?.Split('\n')[0].TrimEnd()));
+        var titles = await Task.WhenAll(files.Where(file => file.StartsWith(Pages, StringComparison.Ordinal)).Select(async file => (await RepositoryTree.ReadTextAsync(file))?.Split('\n')[0].TrimEnd()));
 
-            await Assert.That(string.Join(Environment.NewLine, HarnessList.All.Select(harness => "# " + harness.Info.Name).Except(titles))).IsEmpty();
-        }
+        await Assert.That(string.Join(Environment.NewLine, HarnessList.All.Select(harness => "# " + harness.Info.Name).Except(titles))).IsEmpty();
     }
 
     /// <summary>The folder a harness's class is in, which the build holds its namespace to.</summary>

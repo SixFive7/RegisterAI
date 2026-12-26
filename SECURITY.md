@@ -1,52 +1,50 @@
 # Security
 
-## Reporting a vulnerability
+## Report a vulnerability
 
-Use GitHub's private vulnerability reporting: on this repository's **Security** tab,
-choose **Report a vulnerability**. Do not open a public issue for it.
+Please report it privately and not in a public issue: on this repository's **Security** tab,
+choose
+[**Report a vulnerability**](https://github.com/SixFive7/RegisterAI/security/advisories/new).
 
-Say which release you ran (`registerai --version`), the command line, and what
-happened. The JSON document a run writes helps; it names the `--env` variables and
-leaves their values out.
+Say which version you ran (`registerai --version`), the command line and what happened. The
+JSON document of the run helps. It leaves out the values of the `--env` variables.
 
-## Supported versions
+A fix comes in a new release. Only the newest release gets fixes.
 
-Fixes ship in a new release. Only the newest release receives them.
+## Check your download
+
+The program is not signed. Compare it with the release's `SHA256SUMS` before you run it, as the
+[quick start](README.md#quick-start) shows.
 
 ## What RegisterAI can change
 
-- A client's MCP entries, only through that client's own `mcp add` and `mcp remove`,
-  and the caller's own Codex entry when it is written again, through `codex app-server`,
-  which writes its `command`, `args` and `env` in place in one `config/batchWrite` and
-  leaves every other key of it as it was. The values of its variables reach the
-  app-server through its standard input, where `codex mcp add` takes them on its command
-  line.
-- Three settings of a Codex entry, `default_tools_approval_mode`,
-  `startup_timeout_sec` and `tool_timeout_sec`, only through `codex app-server`, and
-  only those asked for and the approval.
-  A register that does not say otherwise writes `default_tools_approval_mode = "approve"`
-  where the entry has no approval mode, which lets Codex run the server's tools without
-  asking; a mode the entry has stays, and `--tool-approval unset` writes none. A foreign
-  entry taken over passes none of its settings on.
-- In the user's own Claude Code `settings.json`, the rule `mcp__<name>__*` in
-  `permissions.allow`, which lets Claude Code run every tool of a server of that name
-  without asking. `register` adds it where the file says nothing about the server,
-  `--tool-approval approve` adds it over the server's own `ask` rules, and
-  `--tool-approval unset` and `unregister` take it out. A `deny` rule, a rule for one tool
-  and a rule that covers other servers as well stay. Every other key and value stays too, in
-  the format Claude Code gives the file itself.
-  The rule names the server, not its program: it holds for a server of that name in every
-  project of that person, one a project's `.mcp.json` defines included.
-  In an interactive session Claude Code asks each person once whether to use a project's
-  server; a `claude -p` run starts a project's servers without that question, as Claude
-  Code's documentation says and as measured on 2026-12-21 at Claude Code 2.1.353, so
-  there the rule alone decides whether a tool asks.
+- **One entry in each harness you name**, the one of the server's name, and only when it is
+  yours or you pass `--take-over`.
+- **The approval and the time limits of that entry.**
 
-For rules that win over that approval it reads, and never writes, an organisation's Claude
-Code settings on this PC and the two Claude Code settings files of each project Claude Code
-lists. A result names the project folders where such a rule covers the server.
+It does that through the harness's own interface. Where a harness lacks a part of that,
+RegisterAI writes one line, or adds or takes out the rules for this server, in a file of the
+harness, and keeps everything else that file says. It writes nothing in the registry, makes no
+network call of its own and needs no administrator rights. The
+[rules](docs/reference/rules.md#what-it-changes-and-what-it-never-touches) have the full list.
 
-It writes nothing in the registry; it reads the PATH a new program gets and an
-organisation's Claude Code settings, and nothing else there. It makes no network call of its own and needs no administrator rights. The
-executable is not signed, so check it against the release's `SHA256SUMS` before running
-it, as the [README](README.md#install) shows.
+## What to know about the approval
+
+A `register` that does not say otherwise lets the harness run every tool of that server without
+asking. Whoever calls RegisterAI for somebody else should tell them. `--tool-approval unset`
+takes an approval away and writes none. A setting that asks or refuses stays, but
+`--tool-approval approve` writes over one that asks.
+
+- **An approval can be wider than the entry.** Where it is a rule beside the entry, it names the
+  server and not its program, so it also holds for a server of that name that a project defines.
+- **A harness that never asks cannot be made to ask.** The
+  [list of harnesses](README.md#supported-harnesses) says which harness that is.
+
+The page of each [harness](docs/harnesses/README.md) has the details, under "Tool approval".
+
+## Where secrets go
+
+RegisterAI leaves the value of an `--env` variable
+[out of its output](docs/reference/output.md#values-that-are-kept-out). The value does reach
+the harness, which stores it in its own configuration as plain text, and it can be on a command
+line on the way there.

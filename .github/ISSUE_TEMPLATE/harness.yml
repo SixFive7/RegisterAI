@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Jori Huisman
+# SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+name: Support another harness
+description: Ask for a harness that is not on the list, or give the facts about one.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        What you know is enough to start with. [Adding a harness](https://github.com/SixFive7/RegisterAI/blob/master/docs/adding-a-harness.md) says what has to be found out.
+  - type: input
+    id: name
+    attributes:
+      label: Harness
+      description: Its name, and where it comes from.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version you looked at
+  - type: textarea
+    id: commands
+    attributes:
+      label: How it adds, shows and removes an MCP server
+      description: The commands, or the file it keeps them in. A link to its documentation is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: approval
+    attributes:
+      label: How it decides whether to ask before it runs a tool
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can measure how it behaves
+        - label: I can write the code

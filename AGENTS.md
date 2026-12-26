@@ -31,8 +31,8 @@ Keep it small: one product project, one test project, one fake harness.
   it, and no new commit message does either; examples use the fictional `demo` server
   in `C:\Apps\Demo`.
 - General pages, general code and general comments say "harness". A product's name is only on that
-  harness's own page, in its own folder, in the lists of harnesses, in `docs/upgrading.md` and the
-  changelog, and where a value holds it.
+  harness's own page, in its own folder, in the lists of harnesses and the changelog, and where a
+  value holds it.
 - Every page in `docs/harnesses` has the ten headings of `docs/harnesses/README.md`, in that order.
   A fact about a harness goes in its table "What RegisterAI relies on", with the version and the day.
 - `docs/reference` is the contract. A change to an option, a key, a word or an exit code changes it in

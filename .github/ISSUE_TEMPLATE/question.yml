@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Jori Huisman
+# SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+name: A question or an idea
+description: Something the documentation does not answer, or something you would like it to do.
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question or idea
+      description: Say what you want to reach, not only how. That often shows a shorter way.
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Where you looked
+      description: The page that should have answered it, if there is one.

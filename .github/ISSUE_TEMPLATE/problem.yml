@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 Jori Huisman
+# SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
+name: Something does not work
+description: A server that is not registered, a wrong answer, or a failure.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. A security problem does not belong here: please report it [privately](https://github.com/SixFive7/RegisterAI/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version of RegisterAI
+      description: What `registerai --version` prints.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - DeepSeek Harness (preview)
+        - Not about one harness
+    validations:
+      required: true
+  - type: input
+    id: harness-version
+    attributes:
+      label: Version of the harness
+      description: What its own program prints for `--version`.
+  - type: textarea
+    id: command
+    attributes:
+      label: The command line
+      description: As you ran it, with secrets taken out.
+      render: powershell
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: document
+    attributes:
+      label: The JSON document it printed
+      description: It leaves out the values of `--env`, but shows the server's arguments as they are, and its paths can hold your Windows user name. Look before you post it.
+      render: json

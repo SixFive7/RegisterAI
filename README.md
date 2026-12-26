@@ -1,552 +1,115 @@
-# RegisterAI
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
+    <img alt="RegisterAI: one command adds your MCP server to your harnesses" src="docs/images/banner-light.svg" width="580">
+  </picture>
+</h1>
 
-RegisterAI adds a local MCP server to Claude Code and Codex from the command line, and
-takes it out again. It is one small executable for Windows x64.
+<p align="center">
+  <a href="#quick-start">Quick start</a> |
+  <a href="#supported-harnesses">Harnesses</a> |
+  <a href="docs/README.md">Documentation</a> |
+  <a href="https://github.com/SixFive7/RegisterAI/releases/latest">Download</a> |
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-It writes each entry through the client's own interface: `mcp add` and `mcp remove`, and
-three settings of a Codex entry through Codex's own app-server. Every entry is yours, the
-Windows user's, and holds in every project. Claude Code has no command that approves a
-server or its tools, so for that RegisterAI adds one line to your Claude Code
-`settings.json` itself, and keeps every other key and value in it. After each
-change it reads the entry back, and it answers with one JSON document: what it found,
-what it did, and what a person still has to do. It never prompts and never reads from
-stdin, so an installer or an agent can run it unattended.
+RegisterAI is a small Windows program that adds your MCP server to the AI coding programs on
+your PC, and takes it out again. These pages call such a program a **harness**.
 
-- [Install](#install)
-- [Quick start](#quick-start)
-- [Commands](#commands)
-- [Options](#options)
-- [Clients](#clients)
-- [Whose entry it is](#whose-entry-it-is)
-- [Output](#output)
-- [Exit codes](#exit-codes)
-- [What it changes, and what it never touches](#what-it-changes-and-what-it-never-touches)
-- [Use from an installer or an agent](#use-from-an-installer-or-an-agent)
-- [Building from source](#building-from-source)
-- [Compatibility](#compatibility), [Security](#security), [License](#license)
+An **MCP server** gives the AI model in a harness extra tools. Every harness keeps its own
+list of servers, with one entry for each, and has its own way to change it. RegisterAI does
+that work for you:
 
-## Install
+- **One command for every harness.** You name the harnesses and get one result for each.
+- **Only your own entries.** One that somebody else wrote is left alone, unless you say
+  otherwise.
+- **Every change is checked.** RegisterAI reads it back before it counts.
+- **Made for installers.** It asks nothing and answers in JSON.
 
-1. Download `RegisterAI.exe` and `SHA256SUMS` from the
-   [latest release](https://github.com/SixFive7/RegisterAI/releases/latest).
-2. Check the download. In PowerShell, in the folder that holds both files:
+It is one file of less than 4 MB for Windows x64. It needs no runtime and no administrator
+rights.
 
-   ```powershell
-   (Get-FileHash RegisterAI.exe -Algorithm SHA256).Hash.ToLowerInvariant() -eq (Get-Content SHA256SUMS).Split(' ')[0]
-   ```
+## Supported harnesses
 
-   It prints `True` when the file is the one the release lists.
-3. Put `RegisterAI.exe` wherever suits you. There is nothing else to install: it needs
-   no runtime, no support files and no administrator rights.
+| Harness | Its id | Asks before it runs the server's tools |
+|---|---|---|
+| [**Claude Code**](docs/harnesses/claude-code.md) | `claude-code` | Only if you want it to |
+| [**Codex**](docs/harnesses/codex.md) | `codex` | Only if you want it to |
+| [**DeepSeek Harness**](docs/harnesses/deepseek.md) (preview) | `deepseek-harness` | Never: it has no such question |
 
-The examples below assume the folder that holds `RegisterAI.exe` is on your PATH. If it
-is not, give the file's full path instead of `registerai`.
+Do you use DeepSeek's models in another harness of this list? Then register with that harness: by
+DeepSeek's own guides its list of servers stays the same.
+
+Is yours not here? [Ask for it, or add it](docs/adding-a-harness.md).
 
 ## Quick start
 
-Say your MCP server is `C:\Apps\Demo\demo-mcp.exe` and you want the clients to call it
-`demo`. Register it with both clients, for every project of your Windows user:
+**1. Download it.** Paste this in PowerShell. It puts two files in the folder you are in, and
+prints `True` when the program is the one the release lists.
 
 ```powershell
-registerai register --name demo --client all --scope user --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
+$release = 'https://github.com/SixFive7/RegisterAI/releases/latest/download'
+Invoke-WebRequest "$release/RegisterAI.exe" -OutFile RegisterAI.exe
+Invoke-WebRequest "$release/SHA256SUMS" -OutFile SHA256SUMS
+(Get-FileHash RegisterAI.exe).Hash -eq (Get-Content SHA256SUMS).Split(' ')[0]
 ```
 
-Codex then runs the server's tools without asking. Add `--tool-approval unset` if you want
-it to ask; see [register](#register).
+**2. Register your server.** Put your own name, folder and program in place of `demo`,
+`C:\Apps\Demo` and `demo-mcp.exe`. `--owned-root` names the folder whose programs are yours.
+What follows the `--` that stands alone is the command that starts your server.
 
-See what each client now holds under that name:
+> [!IMPORTANT]
+> After this your harnesses run the server's tools without asking you. If you do not want
+> that, add `--tool-approval unset` before the `--` that stands alone, every time you run
+> `register`. The harness then goes by its own settings; one that never asks stays that way.
 
 ```powershell
-registerai status --name demo --owned-root 'C:\Apps\Demo'
+.\RegisterAI.exe register --name demo --harness all --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-Take it out again:
+It answers with a JSON document. Add `--dry-run` before the `--` that stands alone to see what
+would happen, without a change.
+
+**3. Look at the result**, as a table. To use the server, start a new session in your harness.
 
 ```powershell
-registerai unregister --name demo --client all --scope user --owned-root 'C:\Apps\Demo'
+(.\RegisterAI.exe status --name demo --owned-root 'C:\Apps\Demo' | ConvertFrom-Json).results |
+    Format-Table harness, state, command, toolApproval
 ```
-
-`--owned-root` tells RegisterAI which entries are yours: an entry whose command resolves
-to a file under that folder. It changes no other entry. Add `--dry-run` to `register` or
-`unregister` to see what would happen without changing anything. Running `register` a
-second time changes nothing, because the entry is already right.
-
-## Commands
-
-| Command | What it does | What it writes |
-|---|---|---|
-| `status` | Reports, per client, whether the server is registered and whose entry it is. | Nothing. |
-| `register` | Makes the entry exist and name your command. In Codex, the server's tools then run without asking, unless you say otherwise. | The client's MCP entry, and the settings of a Codex entry. |
-| `unregister` | Removes the entry, but only if it is yours. | The client's MCP entry. |
-| `describe` | Prints the whole contract as JSON. | Nothing. |
-| `help` | Prints the contract as text, or one command's part of it. | Nothing. |
-| `license` | Prints the licence terms. | Nothing. |
-| `--version` | Prints the version and nothing else. | Nothing. |
-
-Everything after `--` is the server's own command line. It reaches the client argument
-by argument and unchanged, so your shell must not change it first: in PowerShell and
-bash, put it in single quotes. cmd.exe expands `%NAME%` even inside double quotes; it
-leaves `${NAME}` alone.
-
-### status
 
 ```text
-registerai status --name <server> [options] [-- <command> [args...]]
+harness          state  command                   toolApproval
+-------          -----  -------                   ------------
+claude-code      ours   C:\Apps\Demo\demo-mcp.exe approve
+codex            ours   C:\Apps\Demo\demo-mcp.exe approve
+deepseek-harness absent
 ```
 
-Reads each client's entry under that name and reports its state, the command it names
-and the file that command resolves to. It only reads, and changes no entry. Without
-`--owned-root` or a command after `--`, RegisterAI cannot tell which entries are yours,
-so any entry it finds is reported as `foreign`.
+`ours` means that the entry is yours and right, and `absent` that there is none. A harness that
+is not on this PC says `absent` too, or `unknown`. `approve` means that the harness runs the
+server's tools without asking.
+
+**4. Take it out again**, whenever you want:
 
 ```powershell
-registerai status --name demo
-registerai status --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
+.\RegisterAI.exe unregister --name demo --harness all --owned-root 'C:\Apps\Demo'
 ```
 
-### register
+## Where to go next
 
-```text
-registerai register --name <server> --client <id> [options] -- <command> [args...]
-```
-
-Makes the entry exist and name `<command>` and its arguments. What it does depends on
-what is there:
-
-- nothing under that name: the entry is added;
-- your own entry naming your command: it is left as it is, with any arguments a person
-  added, unless you pass `--replace`;
-- your own entry naming a different file, such as an older install's: it is replaced;
-- someone else's entry: it is refused with exit code 3, unless you pass `--take-over`;
-- a configuration RegisterAI cannot read: it is refused with exit code 4.
-
-```powershell
-registerai register --name demo --client all --scope user --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
-registerai register --name demo --client claude-code -- '${LOCALAPPDATA}/Demo/demo-mcp.exe'
-registerai register --name demo --client codex --scope user --env 'DEMO_HOME=C:\Apps\Demo' --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe' --stdio
-```
-
-For a Codex entry, `register` also sets three of the entry's settings:
-`--codex-tool-approval` sets `default_tools_approval_mode`, and `--codex-startup-timeout`
-and `--codex-tool-timeout` set `startup_timeout_sec` and `tool_timeout_sec`. `unset`
-removes a setting, and a timeout you leave out stays as it is.
-
-Where an entry has no `default_tools_approval_mode`, Codex decides for itself whether to
-ask before it runs one of the server's tools. `register` then writes `approve`, so the
-tools run without asking. A mode the entry already has, such as a `prompt` a person chose,
-stays. Taking the line out does not keep Codex asking, because the next `register` writes
-it again: to be asked, set `prompt`, with `--codex-tool-approval prompt` or in
-`config.toml`. `--tool-approval` says the same for every client: `approve` approves, also
-over another mode, and `unset` takes an approval away and writes none in that run, so a
-caller that wants Codex to ask passes it on every call. Every `register` takes it, for
-every client. Given both, `--codex-tool-approval` decides for Codex.
-
-In Claude Code, `register` approves the server's tools with one rule,
-`mcp__<name>__*`, in the `permissions.allow` list of your own `settings.json`:
-`%USERPROFILE%\.claude\settings.json`, or `settings.json` in the folder `CLAUDE_CONFIG_DIR`
-names. The rule covers a server of that name in every project of yours, and stays out of
-the files a repository shares. Claude Code has no command that writes
-it, so RegisterAI adds that one element to the file. Every other key, value and number
-stays, in its order, and the file gets the format Claude Code gives it itself: two spaces,
-line feeds and no byte order mark. A file in which nothing has to change is not written.
-RegisterAI writes the file in one step, under the lock Claude Code takes for its own writes,
-and reads it back; a Claude Code session that is running picks the rule up on its next
-turn. A rule the file already has for the server is a person's choice, and stays: an
-`ask` or `deny` rule for it, or `mcp__<name>` written by hand. `--tool-approval approve`
-writes the rule over an `ask` rule of the server's own, and `unset` takes out every rule
-that approves the whole server. A `deny` rule, a rule for one tool, and a rule that covers
-other servers as well, such as `mcp__*`, stay whatever the option says; when one of them
-wins over the approval, the advice `claude-settings-not-set` says so. `unregister` takes
-out the rule `register` writes, unless Claude Code's user file still holds an entry the
-rule covers, at user scope or at a project's local scope, which uses it; an entry in a
-project's `.mcp.json` cannot be seen from there. A `settings.json` Claude Code
-would not read, such as one with a comment, is left as it is, and so is one that is not
-UTF-8, names a key twice or holds half a character (an escape such as `\ud800` alone); the
-advice says so, and the exit code is 6.
-
-A rule elsewhere can win over that approval, and `status` and `register` name it with its
-file in the advice `approval-overridden`: an organisation's, in Claude Code's managed
-settings on this PC, and an `ask` or `deny` rule of a project Claude Code has listed. RegisterAI
-only reads those files. Settings an organisation sends from Anthropic's server are not read,
-nor are the rules of a folder Claude Code does not list.
-
-With neither timeout set, Codex gives a server 30 seconds to start and a tool 300 seconds
-to answer. When a tool's time is up, Codex cancels the call at the server and hands the
-model an error. Progress messages from the server do not extend the time, so set
-`--codex-tool-timeout` above the longest call your server makes.
-
-```powershell
-registerai register --name demo --client codex --scope user --owned-root 'C:\Apps\Demo' --codex-tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
-registerai register --name demo --client all --scope user --owned-root 'C:\Apps\Demo' --tool-approval unset -- 'C:\Apps\Demo\demo-mcp.exe'
-```
-
-RegisterAI reads the settings first and writes only those that differ, in one
-conversation with `codex app-server`, the interface Codex's own apps change its
-configuration through. A setting counts only once `codex mcp get` prints it back, and an
-entry that was kept but had a setting written is reported as `updated`. When `register`
-writes your own entry again, with `--replace` or for a new command, the app-server writes
-its command, arguments and variables in place, so every other key of its table stays:
-the settings, a rule for one tool, the list of disabled tools and `enabled = false`. The
-variables are replaced as a whole, so one the call does not name is gone. When the
-app-server does not take that write, the run fails with exit code 1 and the entry stays
-as it was; the error says why in Codex's own words, and what you can do. An entry taken
-over with `--take-over` is removed and added again, passes none of its settings on, and
-gets the approval a new entry gets. A setting Codex does not take leaves the entry registered
-with exit code 6, and `error` and the advice `codex-settings-not-set` name the setting,
-what it reads and why. When the settings of an entry that was kept or written in place
-cannot be read, `register` writes no approval over them, and says so the same way.
-
-A `register` writes the entry again only when its command changed or `--replace` is
-given.
-
-The full table of states and what each verb does about them is in
-[docs/contract.md](docs/contract.md#the-state-by-verb-table), and the rules for the Codex
-settings are in [docs/contract.md](docs/contract.md#codex-settings).
-
-### unregister
-
-```text
-registerai unregister --name <server> --client <id> [options] [-- <command> [args...]]
-```
-
-Removes the entry, but only when it is yours: name your folder with `--owned-root`, or
-give your command after `--`. Someone else's entry is refused with exit code 3, and an
-entry that is not there is not an error.
-
-```powershell
-registerai unregister --name demo --client all --scope user --owned-root 'C:\Apps\Demo'
-```
-
-### describe, help, license and --version
-
-```powershell
-registerai describe            # the verbs, options, clients, words, exit codes and document schema, as JSON
-registerai help                # the same contract as text
-registerai help register       # one command's part of it
-registerai license             # the licence terms, compiled into the executable
-registerai --version           # the version alone, for example 1.0.0
-```
-
-Run with no arguments at all, RegisterAI prints the help text and exits with code 2.
-
-## Options
-
-| Option | Taken by | Meaning |
-|---|---|---|
-| `--name <server>` | status, register, unregister | The server's name in the client: letters, digits, `-` and `_`. Required. |
-| `--client <id>` | status, register, unregister | `claude-code`, `codex` or `all`. Repeatable. Required for register and unregister; status asks all by default. |
-| `--scope user` | status, register, unregister | Every project of this Windows user, the one scope there is. It may be left out. `--scope project` and `--project` are refused with exit code 2 since 1.0.0; see [an entry an older version wrote into a project](#an-entry-an-older-version-wrote-into-a-project). |
-| `--owned-root <dir>` | status, register, unregister | An entry whose command resolves to a file under this folder is yours. Repeatable. |
-| `--env KEY=VALUE` | register | An environment variable for the server. Repeatable. Its value is kept out of the output; see [Output](#output). |
-| `--tool-approval <word>` | register | `approve`: the client runs the server's tools without asking, whatever the entry said. `unset`: an approval is taken away, any other mode stays, and none is written in that run. Left out, `approve` is written where the entry has no mode. Taken for every client: for Codex as the entry's `default_tools_approval_mode`, and for Claude Code as the rule `mcp__<name>__*` in your `settings.json`. |
-| `--codex-tool-approval <mode>` | register | Codex only: exactly what the entry's `default_tools_approval_mode` has to be, one of `auto`, `prompt`, `writes` and `approve`, or `unset` to remove it. For Codex it goes before `--tool-approval`. |
-| `--codex-startup-timeout <seconds\|unset>` | register | Codex only: the entry's `startup_timeout_sec`, a whole number from 1 to 86400, or `unset` to remove it. Left out, the setting stays as it is. |
-| `--codex-tool-timeout <seconds\|unset>` | register | The same for the entry's `tool_timeout_sec`. |
-| `--replace` | register | Rewrite your own entry even when it already matches. |
-| `--take-over` | register | Replace someone else's entry. Pass it only when a person has just asked for exactly that. |
-| `--dry-run` | register, unregister | Decide and report, and change nothing. |
-| `--timeout <seconds>` | status, register, unregister | The budget for the whole run, from 1 to 3600 seconds. The default is 30. A client command that writes starts only while 3 seconds are left, or half the budget when that is less, and a rewrite that removes an entry and adds it again only while twice that is left. Codex's write of your own entry in place is one write. |
-| `--client-exe <id>=<path>` | status, register, unregister | Use this executable for a client, in place of the search below. A batch file is refused: name the program it runs. A file that is not a Windows program is not started, and the client's commands fail with that reason. Repeatable. |
-
-`help` lists the same options, and `registerai help <command>` shows the ones a command
-takes.
-
-## Clients
-
-| Client | How RegisterAI writes | Where it reads the entry |
-|---|---|---|
-| Claude Code | `claude mcp add <name> --scope user` | `%CLAUDE_CONFIG_DIR%\.claude.json` when that variable is set, else `%USERPROFILE%\.claude.json` |
-| Codex | `codex mcp add <name>` | `codex mcp list --json` |
-
-The settings of a Codex entry are written with `codex -c features.plugins=false
-app-server` and read with `codex -c mcp_servers.<name>.enabled=true mcp get <name>`. Every
-command runs in your profile folder, with the environment RegisterAI was given.
-
-Claude Code keeps its user entries in `.config.json` in its configuration folder
-(`%CLAUDE_CONFIG_DIR%`, else `%USERPROFILE%\.claude`) when that file exists, and
-RegisterAI reads them there.
-
-RegisterAI finds `claude.exe` and `codex.exe` on PATH, then in
-`%USERPROFILE%\.local\bin`. For Codex it also looks in the Codex desktop app's own package,
-where the app records its command-line tool, and in a global npm install. For Claude Code
-it also looks in a global npm install and in the VS Code extension. A `claude.exe` counts
-only when its version resource names the product Claude Code, wherever it is found.
-`--client-exe` overrides the search and takes the file as it is.
-`describe` lists every place, and [the contract](docs/contract.md#finding-a-client) says
-why the search is what it is.
-
-[docs/clients.md](docs/clients.md) lists what RegisterAI relies on in each client, with
-the version it was last measured at.
-
-### An entry an older version wrote into a project
-
-RegisterAI 0.4.0 and older also wrote an entry into one project, with `--scope project`.
-RegisterAI 1.0.0 neither reads nor removes such an entry. Until it is taken out, Claude
-Code uses it in that project, ahead of the entry RegisterAI writes for all projects, as
-Claude Code's documentation says. `status` does not show that.
-
-Look in the project's `.mcp.json` and `.codex\config.toml` first: the commands below remove
-whatever entry has that name, and a project's `.mcp.json` is often shared with other people
-through its repository. Then take the entry out with the client's own command, here for the
-server `demo` in the project `C:\src\repo`:
-
-```powershell
-# Claude Code: the entry in the project's .mcp.json
-Push-Location -LiteralPath 'C:\src\repo'; claude mcp remove demo --scope project; Pop-Location
-
-# Codex: the entry in the project's .codex\config.toml
-$before = $env:CODEX_HOME; $env:CODEX_HOME = 'C:\src\repo\.codex'; codex mcp remove demo; $env:CODEX_HOME = $before
-```
-
-Codex leaves `config.toml` in the project's `.codex` folder, and a `tmp` folder of its own
-beside it. The older version made that folder where it was missing, so delete it when
-`config.toml` holds nothing you want to keep.
-
-### A folder an older version put on the PATH
-
-RegisterAI 0.2.0 to 0.4.0 had `path add` and `path remove`, which changed your user PATH,
-and `--path-folder`. Since 1.0.0 they are refused with exit code 2, and RegisterAI writes
-nothing in the registry. A folder `path add` put on your PATH stays there. Take it off in
-the Windows dialog for your account's environment variables, which
-`rundll32.exe sysdm.cpl,EditEnvironmentVariables` opens.
-
-## Whose entry it is
-
-RegisterAI changes an entry only when it is yours, unless `register` is given
-`--take-over`. An entry is yours when it names your command, or when its command
-resolves to a file under one of your `--owned-root` folders. Every other entry is
-someone else's. An entry names your command when it is the same text, case aside, or
-the same full path spelled another way: with forward slashes, a doubled separator, `.`
-or `..`, or an 8.3 short name. A link or a junction that reaches the same file does not
-count, because it can be pointed elsewhere later.
-
-To resolve a command, RegisterAI follows each client's own rules. Claude Code expands
-`${NAME}` and `${NAME:-default}`, so RegisterAI does the same for its entries; Codex
-expands nothing. A bare file name is looked up on the PATH a newly started program would
-get, and the file it finds is reported as `resolvesTo`.
-
-| State | Meaning |
+| You want to | Read |
 |---|---|
-| `absent` | No entry of that name. |
-| `ours` | Your own entry, naming a file that exists, and your command when you gave one. |
-| `ours-stale` | Your own entry, naming a file that is gone or something other than your command. |
-| `foreign` | An entry you did not write. RegisterAI leaves it alone. |
-| `unreadable` | The configuration could not be read. RegisterAI assumes nothing and writes nothing. |
-| `unknown` | The client was not found, so nothing is known. |
+| Do more by hand | [Guide](docs/guide.md) |
+| Let your installer register your server | [For installers](docs/installers.md) |
+| Find out why something did not work | [Troubleshooting](docs/troubleshooting.md) |
+| Know exactly what it changes on your PC | [Rules](docs/reference/rules.md#what-it-changes-and-what-it-never-touches) |
+| Look up something else | [All pages](docs/README.md) |
+| Help, or change the code | [Contributing](CONTRIBUTING.md) |
 
-## Output
+## Licence
 
-`status`, `register`, `unregister`, `describe` and every usage error write exactly one
-JSON document to stdout: UTF-8 without a byte order mark, LF line ends, and
-`"schema": 2`. `help`, `license` and `--version` write plain text.
-Diagnostics go to stderr. Values given with `--env` are kept out: the document names each
-variable without its value, the commands it lists show `<redacted>` in the value's
-place, and in what a client printed, every value of three characters or more is replaced
-with `<redacted>`. So is what Codex repeats of a `config.toml` it cannot read, the text of
-the line it stopped at or a value of a wrong kind, because that can be a value RegisterAI
-was not given.
-
-This is `status` for one client, with an entry that is yours:
-
-```json
-{
-  "tool": "registerai",
-  "version": "1.0.0",
-  "schema": 2,
-  "verb": "status",
-  "dryRun": false,
-  "exitCode": 0,
-  "error": null,
-  "server": {
-    "name": "demo",
-    "command": null,
-    "args": [],
-    "env": []
-  },
-  "results": [
-    {
-      "client": "claude-code",
-      "scope": "user",
-      "clientPath": "C:\\Users\\<you>\\.local\\bin\\claude.exe",
-      "config": "C:\\Users\\<you>\\.claude.json",
-      "state": "ours",
-      "command": "C:\\Apps\\Demo\\demo-mcp.exe",
-      "args": [],
-      "env": [],
-      "resolvesTo": "C:\\Apps\\Demo\\demo-mcp.exe",
-      "enabled": null,
-      "toolApproval": "approve",
-      "codex": null,
-      "advice": [],
-      "error": null
-    }
-  ]
-}
-```
-
-For `register` and `unregister`, each result carries the entry `before` and `after`, the
-`action` taken, every client command that `ran` with its exit code, what the client
-`said`, and the `manual` PowerShell line that makes the same change by hand. `describe`
-prints the schema of every document.
-
-A `status` result, and the entry `before` and `after` in every other result, also carry
-`enabled`: whether Codex has the entry switched on. It is null for Claude Code, where there
-is no entry, and where Codex does not say. They carry
-`toolApproval`: how the server's tools are approved, in one word for every client.
-`approve` means they run without asking, `none` that the entry says nothing, and another
-word is the client's own: Codex's `prompt`, `writes` or `auto`, or Claude Code's `ask` or
-`deny` when a rule of that kind in your `settings.json` or in an organisation's settings
-covers the server. It is null for an
-entry that is not yours, where there is no entry, for `unregister`, after a write that
-failed, and where it could not be read. They carry `codex` as well: the three settings of your own Codex entry as `codex mcp get` printed them, as
-`toolApproval`, `startupTimeout` and `toolTimeout`, each null when it is not set, and
-`error`, which says why they could not be read. `codex` is null for Claude Code, for an
-entry that is not yours, where there is no entry, for `unregister`, and after a write
-that failed.
-
-Each result's `advice` lists what a person still has to do:
-
-| Code | When |
-|---|---|
-| `approval-overridden` | A rule outside your `settings.json` wins over the approval in Claude Code: an organisation's, or one of a project. It names each rule and its file. RegisterAI leaves them. |
-| `claude-restart-session` | After any change to a Claude Code entry: open sessions do not see it until restarted. |
-| `claude-settings-not-set` | Claude Code's approval asked for or written by default does not read back as asked, your `settings.json` could not be read or written, or a rule a person wrote there wins over it. It says which. The entry is as you asked, and the exit code is 6 unless such a rule is why. |
-| `codex-new-thread` | After any change to a Codex entry: an open thread does not see it. |
-| `codex-restart-for-path` | A Codex entry names a bare command found on the PATH: a Codex started before that folder was on the PATH needs a restart. |
-| `entry-disabled` | Your own entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off and says how to switch it on, or the reason Codex gives. |
-| `codex-settings-not-set` | A Codex setting asked for or written by default does not read back as asked, or the settings of an entry that was kept or written in place could not be read, so no approval was written. It names each setting, what it reads and why. The entry stays registered, and the exit code is 6 unless a layer of Codex's configuration above yours is why. |
-
-## Exit codes
-
-| Code | Meaning |
-|---|---|
-| 0 | Done, or nothing needed doing. |
-| 1 | A client command failed or timed out, a change is not confirmed, or the output was not written. |
-| 2 | The command line was not understood. Nothing was run. |
-| 3 | Refused: the entry belongs to someone else. |
-| 4 | Refused: a client's configuration could not be read. |
-| 5 | The client was not found. With `--client all`, only when neither client was found. |
-| 6 | The entry is as asked, but a setting that goes with it is not. |
-
-Exit code 0 means that everything you asked for is there and was read back. With any other,
-`error` says what is not, for the whole run or in a client's result; a client that
-`--client all` did not find has one as well. Exit code 6 is for the approval of the server's
-tools and for Codex's two time limits. What a person or an organisation chose, such as an
-entry that is switched off or a rule that wins over the approval, is advice and exit code 0.
-An entry of yours that names your command already is kept with the arguments and variables
-it has, also with exit code 0: `after` shows them, and `--replace` writes yours.
-
-With more than one client, the exit code is the first of 1, 4, 3, 5, 6 and 0 that applies.
-A dry run of `register` or `unregister` returns 1 when it finds that the change would fail.
-When the document cannot be written, because nobody reads the standard output or it takes no
-more, exit code 0 becomes 1 and standard error says why.
-
-## What it changes, and what it never touches
-
-RegisterAI changes these, and nothing else:
-
-- **A client's MCP entries**, only through that client's own `mcp add` and `mcp remove`,
-  and your own Codex entry, when it is written again, through `codex app-server`.
-- **Claude Code's `settings.json`**, your own, and in it only the rule `mcp__<name>__*` in
-  `permissions.allow`: `register` adds it, `unregister` takes it out,
-  `--tool-approval unset` takes it out together with `mcp__<name>`, and
-  `--tool-approval approve` also takes out the server's own `ask` rules. Every other key
-  and value stays, and the file gets Claude Code's own format. While it replaces the file,
-  RegisterAI holds Claude Code's own lock folder, `settings.json.lock`, and renames a
-  temporary file beside it over it.
-- **The settings of a Codex entry**, only through `codex app-server`, and only those you
-  ask for and the approval of its tools where the entry has none. Every other byte the app-server leaves as it was.
-
-It never:
-
-- edits a client's configuration file itself, apart from that rule in Claude Code's
-  `settings.json`, which no Claude Code command writes;
-- writes a project's files; of a project it reads the two Claude Code settings files, for
-  rules that win over the approval;
-- changes an entry that is not yours, unless you pass `register --take-over`;
-- writes anything in the registry: it reads the PATH a new program gets, the machine's
-  and yours, to find the file a bare command names, an organisation's settings for Claude
-  Code, and nothing else;
-- prompts or reads stdin (a client it runs gets end of input at once, and
-  `codex app-server` gets RegisterAI's requests and then end of input);
-- makes a network call of its own;
-- needs administrator rights;
-- keeps files or settings of its own.
-
-A client it runs gets no window. A client that is still starting or running when
-RegisterAI is ended, from outside or by the budget, ends with it. What the client started
-itself goes too when RegisterAI is ended from outside, and keeps running after a normal
-end.
-
-The clients it runs may write files of their own while they run, as they would if you
-ran them yourself.
-
-## Use from an installer or an agent
-
-- Pass absolute paths, and name your install folder with `--owned-root`.
-- Exit code 0 means that everything is done, and exit code 6 that your entry is there and
-  a setting that goes with it is not. With any exit code but 0, show `error`, of the
-  document or of a client's result.
-- Read the JSON document, not the text. Each result says what the entry was before and
-  after, which commands ran with their exit codes, and the advice codes for what the person
-  has to do next.
-- Show the `manual` line when a change fails: it is the PowerShell line that makes the
-  same change by hand.
-- `--timeout` bounds the whole run; the default is 30 seconds. A write that would start
-  with less than 3 seconds left, or a rewrite that removes the entry and adds it again
-  with less than 6, is not started, fails with exit code 1, and says how much was left.
-- In Claude Code and in Codex, `register` approves the server's tools unless told
-  otherwise. When your user wants to be asked, pass `--tool-approval unset` on every call;
-  every client takes it.
-- Use `--take-over` only when a person has just asked to replace an entry that is not
-  yours.
-
-## Building from source
-
-You need Windows x64, the .NET 11 SDK (11.0.101 or later), the Visual Studio C++ build
-tools that NativeAOT links with, PowerShell 7 and Git.
-
-```powershell
-git clone https://github.com/SixFive7/RegisterAI.git
-cd RegisterAI
-pwsh build/Publish.ps1    # writes artifacts\publish\RegisterAI.exe
-dotnet test               # the contract tests run the published executable
-```
-
-Publish before testing: the contract tests run the published executable and refuse one
-older than the source.
-
-The tests drive the executable against a fake client that plays `claude.exe` and
-`codex.exe`. Where Claude Code and Codex are installed, `RealClientTests` also runs
-copies of them, with their configuration folders and profile pointed into scratch, and
-skips when either is missing. No test reads or writes a real client configuration.
-
-To refuse commits that carry details of your machine, turn on the hook once per clone:
-
-```powershell
-git config core.hooksPath build/hooks
-```
-
-`pwsh build/New-Release.ps1 -Version <x.y.z>` cuts a release from a clean, pushed tree.
-It tags the commit, publishes, runs the whole suite with the real clients required,
-scans the executable for machine details, writes `RegisterAI.exe` and `SHA256SUMS`, and
-creates the GitHub release with notes built from [CHANGELOG.md](CHANGELOG.md).
-
-## Compatibility
-
-Every JSON document carries a schema number. A change that renames or removes a key or
-a published word comes with a new schema number. New keys and words can arrive within a
-schema number, so read the documents tolerantly. The number is 2 since 1.0.0, which
-removed the `project` and `path` keys and the words for project entries and the PATH
-commands; it was 1 before.
-
-## Security
-
-Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes, and not in a
-public issue.
-
-## License
-
-RegisterAI is licensed under the RegisterAI License, a variant of the Functional Source
-License 1.1 (MIT Future License) whose change date is the fifth anniversary of each
-release instead of the second. See [LICENSE](LICENSE), or run `registerai license`.
+You may use, change and share RegisterAI for any purpose except a competing commercial
+product or service. Five years after a version came out it is also under the MIT licence.
+The [LICENSE](LICENSE) file is what counts: it is the Functional Source License 1.1 with
+five years in place of two.
