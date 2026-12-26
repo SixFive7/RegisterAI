@@ -6,6 +6,7 @@ New here? The [quick start](../README.md#quick-start) takes a few minutes. After
 |---|---|
 | Register, change and remove servers by hand | [Guide](guide.md) |
 | Ship a server with an installer | [For installers](installers.md) |
+| Come from version 0.4.0 | [Upgrading](upgrading.md) |
 | Find out why something did not work | [Troubleshooting](troubleshooting.md) |
 
 **Look something up**

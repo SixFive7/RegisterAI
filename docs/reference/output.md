@@ -117,7 +117,7 @@ does not change the exit code.
 | 3 | Refused: the entry belongs to somebody else. | Ask the person before you pass `--take-over`. |
 | 4 | A harness's configuration could not be read, so nothing was written there. | Show `error`. |
 | 5 | The harness's program was needed and not found. With `--harness all`, or `status` without `--harness`, only when that is so for all of them. `status` and `unregister` over all harnesses give 0 even then, because some are read from a file. | Say so, or name its program with `--harness-exe`. |
-| 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins is an advice, and gives no 6. | The entry itself is done. Show `error`. |
+| 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins gives no 6: `toolApproval` or an advice shows it. | The entry itself is done. Show `error`. |
 
 With more than one harness there is still one code: the first of 1, 4, 3, 5, 6 and 0 that
 applies. One harness can fail while another is done, so look at each result. With `--harness

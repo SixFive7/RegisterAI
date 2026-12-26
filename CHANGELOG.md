@@ -117,8 +117,8 @@ lines in this file.
   It still needs no runtime on your PC.
 
 - 📝 **The documentation is new.**
-  It has a guide, a page for installers, one for problems, a reference, and a page for each
-  harness. [The index](docs/README.md) shows them all.
+  It has a guide, a page for installers, one for [upgrading](docs/upgrading.md), one for problems, a
+  reference, and a page for each harness. [The index](docs/README.md) shows them all.
 
 ### Removed
 
