@@ -656,31 +656,36 @@ internal sealed class EngineTests
     {
         using var bench = Bench.Create("turn");
         bench.InstallDeepSeek();
+        var before = harness switch { "claude-code" => "", "codex" => verb is "register" ? "claude" : "", _ => "claude codex" };
         Task<EngineResult> run;
-        IEnumerable<string> begun() => bench.Runner.Calls.Select(call => Path.GetFileNameWithoutExtension(call.Executable)).Distinct();
+        string begun() => string.Join(' ', bench.Runner.Calls.ToList().Select(call => Path.GetFileNameWithoutExtension(call.Executable)).Distinct());
 
         await using (Hold(bench, harness))
         {
             run = bench.RunAsync([verb, "--name", "demo", "--owned-root", bench.Root, "--timeout", "60", .. verb is "register" ? ["--", bench.Server] : Array.Empty<string>()]);
 
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            for (var tries = 0; begun() != before && tries < 100; tries++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+            }
 
-            await Assert.That((run.IsCompleted, string.Join(' ', begun()))).IsEqualTo((false, harness switch { "claude-code" => "", "codex" => verb is "register" ? "claude" : "", _ => "claude codex" }));
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+            await Assert.That((run.IsCompleted, begun())).IsEqualTo((false, before));
         }
 
         await Assert.That((await run).ExitCode).IsEqualTo(0);
         await Assert.That(Directory.EnumerateFileSystemEntries(bench.Machine.Temporary)).IsEmpty();
     }
 
-    /// <summary>A call that writes nothing waits for none, and one that writes goes on after a third of its time, so that a harness that hangs in another call does not take this one along.</summary>
+    /// <summary>A call that writes nothing waits for none.</summary>
     /// <param name="verb">Which verb.</param>
     /// <param name="options">Its options beside the name.</param>
     /// <returns>The test.</returns>
     [Test]
     [Arguments("status", "--timeout 3600")]
     [Arguments("register", "--timeout 3600 --dry-run")]
-    [Arguments("register", "--timeout 6")]
-    public async Task ACallDoesNotWaitWithoutNeedOrWithoutEnd(string verb, string options)
+    public async Task ACallThatWritesNothingWaitsForNone(string verb, string options)
     {
         using var bench = Bench.Create("turn-none");
         await using var claude = Hold(bench, "claude-code");
@@ -689,6 +694,33 @@ internal sealed class EngineTests
         var result = await bench.RunAsync([verb, "--name", "demo", "--owned-root", bench.Root, .. options.Split(' '), "--", bench.Server]).WaitAsync(TimeSpan.FromSeconds(60));
 
         await Assert.That(result.ExitCode).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// A call waits until a third of its time is over and not longer, for all harnesses together,
+    /// so that one that hangs in another call does not take this one along. The clock stands still
+    /// but where the test lets time pass, so both sides of that limit are met exactly.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ACallWaitsForAThirdOfItsTimeAtMost()
+    {
+        using var bench = Bench.Create("turn-third");
+        var clock = new StoppedClock();
+        bench.Clock = clock;
+        await using var claude = Hold(bench, "claude-code");
+        await using var codex = Hold(bench, "codex");
+
+        var run = bench.RunAsync("register", "--name", "demo", "--owned-root", bench.Root, "--timeout", "30", "--", bench.Server);
+
+        clock.Pass(9.9);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+        await Assert.That((run.IsCompleted, bench.Runner.Calls.Count)).IsEqualTo((false, 0));
+
+        clock.Pass(0.1);
+
+        await Assert.That((await run.WaitAsync(TimeSpan.FromSeconds(60))).ExitCode).IsEqualTo(0);
     }
 
     /// <summary>Holds the file another call that writes to a harness would have open.</summary>
