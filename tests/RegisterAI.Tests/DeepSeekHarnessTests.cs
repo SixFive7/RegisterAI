@@ -363,7 +363,7 @@ internal sealed class DeepSeekHarnessTests
 
         foreach (var options in new string[][] { ["--dry-run"], [] })
         {
-            var run = await bench.RunAsync(["register", "--name", name, "--harness", "all", .. options, "--", bench.Server]);
+            var run = await bench.RunAsync(["register", "--name", name, "--harness", "claude-code", "--harness", "codex", "--harness", "deepseek-harness", .. options, "--", bench.Server]);
 
             await Assert.That(run.ExitCode).IsEqualTo(1);
             await Assert.That(string.Join(' ', run.Results.Select(result => result.Action))).IsEqualTo("Added Added Failed");

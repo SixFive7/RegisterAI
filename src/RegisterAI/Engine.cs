@@ -391,10 +391,14 @@ internal static class Engine
             ? $"The entry names '{command}', which is not under an owned root and is not the command given. Nothing was changed."
             : $"The entry named '{request.Name}' is not a local command (it has a URL, another transport or no command), so it is not the caller's. Nothing was changed.";
 
-    /// <summary>The PowerShell line that makes the same change by hand, with variables' values as <c>&lt;value&gt;</c>; null where no command does.</summary>
+    /// <summary>
+    /// The PowerShell line that makes the same change by hand, with variables' values as
+    /// <c>&lt;value&gt;</c>; null where no command does. The <c>--</c> is quoted: npm puts a
+    /// harness on the PATH as a script, and PowerShell keeps a bare one from a script.
+    /// </summary>
     private static string? Manual(Harness harness, Request request) => harness.Info.WritesFile
         ? null
-        : Path.GetFileNameWithoutExtension(harness.Info.Executable) + " " + string.Join(' ', (request.Verb is Verb.Register ? harness.AddArguments(request.Masked("<value>")) : harness.RemoveArguments(request.Name)).Select(HelpText.Quote));
+        : Path.GetFileNameWithoutExtension(harness.Info.Executable) + " " + string.Join(' ', (request.Verb is Verb.Register ? harness.AddArguments(request.Masked("<value>")) : harness.RemoveArguments(request.Name)).Select(argument => argument is "--" ? "'--'" : HelpText.Quote(argument)));
 
     private static bool Writes(Change change) => change is Change.Added or Change.Replaced or Change.Removed;
 

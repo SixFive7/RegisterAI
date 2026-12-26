@@ -33,7 +33,7 @@ internal sealed class HarnessTests
         await Assert.That(added.Results[0].Action).IsEqualTo(Change.Added);
         await Assert.That(string.Join(' ', bench.Runner.Calls.Single().Arguments)).IsEqualTo($"mcp add -e TOKEN=s3cret-value demo -- {bench.Server} --stdio");
         await Assert.That(string.Join(' ', ran.Skip(1))).IsEqualTo($"mcp add -e TOKEN=<redacted> demo -- {bench.Server} --stdio");
-        await Assert.That(added.Results[0].Manual).StartsWith("sample mcp add -e 'TOKEN=<value>' demo -- ");
+        await Assert.That(added.Results[0].Manual).StartsWith("sample mcp add -e 'TOKEN=<value>' demo '--' ");
         await Assert.That(added.Results[0].Said).IsEqualTo("added with <redacted>");
         await Assert.That(added.Results[0].Advice.Single()).IsEqualTo(new AdviceItem("restart-session", sample.Info.AfterChange));
         await Assert.That(added.Results[0].After.State).IsEqualTo(State.Ours);
