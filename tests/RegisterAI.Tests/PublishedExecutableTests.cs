@@ -16,7 +16,6 @@ internal sealed class PublishedExecutableTests
     /// Every library the executable imports, directly or delay-loaded, is an API set or a
     /// file in the Windows system folder: no .NET runtime and no C++ redistributable.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ItImportsOnlyLibrariesWindowsProvides()
     {
@@ -33,7 +32,6 @@ internal sealed class PublishedExecutableTests
     }
 
     /// <summary>The published folder holds the executable and the debug files nothing ships, and no other file.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedFolderHoldsOneExecutableAndNothingItNeeds()
     {

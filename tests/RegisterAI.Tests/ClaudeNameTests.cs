@@ -27,7 +27,6 @@ internal sealed class ClaudeNameTests
     /// <param name="name">The server's name.</param>
     /// <param name="server">The server Claude Code reads the rule as one for.</param>
     /// <param name="tools">The tools of that server the rule matches.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("demo__x", "demo", "x__*")]
     [Arguments("demo_", "demo", "_*")]
@@ -76,7 +75,6 @@ internal sealed class ClaudeNameTests
 
     /// <summary>A name without <c>__</c> that does not end in <c>_</c> is read as its own server's, and gets the rule.</summary>
     /// <param name="name">The server's name.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("demo")]
     [Arguments("demo_x")]
@@ -103,7 +101,6 @@ internal sealed class ClaudeNameTests
     /// the rule of <c>demo.x</c> as well. With no such entry the rule goes.
     /// </summary>
     /// <param name="where">Where the other entry is: user, local or none.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("user")]
     [Arguments("local")]

@@ -289,7 +289,6 @@ internal sealed class FailureTests
     /// Each row ends with its exit code, and an error is in the document, for the whole run
     /// or for a harness, where the row says so: with every exit code but 0.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task NoFailureIsSilent()
     {
@@ -309,7 +308,6 @@ internal sealed class FailureTests
     /// A defect ends in a document with exit code 1 that names it, with the exception on
     /// standard error, and says where a person finds what the harnesses hold now.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ADefectIsSaidInTheDocumentAndOnStandardError()
     {
@@ -332,7 +330,6 @@ internal sealed class FailureTests
     /// <param name="command">The command line, before the fake harnesses.</param>
     /// <param name="exitCode">How it ends.</param>
     /// <param name="own">The exit code the document would have held.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("--version", 1, 0)]
     [Arguments("describe", 1, 0)]
@@ -367,7 +364,6 @@ internal sealed class FailureTests
     /// </summary>
     /// <param name="there">Whether there is a handle, which is then one that only reads.</param>
     /// <param name="why">What Windows says of it.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(true, 5)]
     [Arguments(false, 6)]

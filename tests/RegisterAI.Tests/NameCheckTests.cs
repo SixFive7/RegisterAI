@@ -12,7 +12,6 @@ internal sealed class NameCheckTests
     /// <summary>A name that ends in a line feed is a usage error, and the same name without it is taken.</summary>
     /// <param name="name">The name.</param>
     /// <param name="taken">Whether it is taken.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("demo", true)]
     [Arguments("demo\n", false)]
@@ -33,7 +32,6 @@ internal sealed class NameCheckTests
     /// <summary>A variable's name that ends in a line feed is a usage error, and the same name without it is taken.</summary>
     /// <param name="pair">The variable as given to <c>--env</c>.</param>
     /// <param name="taken">Whether it is taken.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("DEMO_TOKEN=value", true)]
     [Arguments("DEMO_TOKEN\n=value", false)]

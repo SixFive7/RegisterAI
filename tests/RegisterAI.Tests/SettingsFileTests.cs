@@ -19,7 +19,6 @@ internal sealed class SettingsFileTests
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
     /// <summary>A lock somebody holds is waited for, and the write follows its release and leaves no lock of its own.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ALockSomebodyHoldsIsWaitedForAndTheWriteFollowsItsRelease()
     {
@@ -43,7 +42,6 @@ internal sealed class SettingsFileTests
 
     /// <summary>A lock still held after the wait is written past, as Claude Code itself does, and left in place.</summary>
     /// <param name="kind">A folder, as the harness's lock is, or a file in its place.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("folder")]
     [Arguments("file")]
@@ -73,7 +71,6 @@ internal sealed class SettingsFileTests
     /// taken and waited for as any other: the lock is made in the long form of the path, and
     /// one that is held is waited for, written past and left.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ALockOnALongPathIsTakenAndWaitedForAsAnyOther()
     {
@@ -101,7 +98,6 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>A lock older than the harness's stale time is taken over at once, and the write removes the lock it took.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnOldLockIsTakenOver()
     {
@@ -121,7 +117,6 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>A file that another program changes between the plan and the rename is planned again from what it then holds, so neither change is lost.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileThatMovesWhileItIsWrittenIsPlannedAgain()
     {
@@ -156,7 +151,6 @@ internal sealed class SettingsFileTests
     /// and is let go between one read and the rename after it is not seen, so the holder here
     /// lets go once the plan was made from its save.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ASaveThatLandsWhileTheRenameWaitsIsPlannedAgain()
     {
@@ -205,7 +199,6 @@ internal sealed class SettingsFileTests
     /// reason is a clause without a full stop of its own, which the sentence it goes into
     /// ends: Windows' own message ends in one.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileThatCannotBeReplacedGivesAReasonWithoutAFullStopOfItsOwn()
     {
@@ -230,7 +223,6 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>A file that keeps moving is given up after a bounded number of plans, and nothing is written over it.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileThatKeepsMovingIsGivenUp()
     {
@@ -255,7 +247,6 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>A file that does not exist is written with its folder, and a plan that changes nothing writes nothing.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ANewFileIsWrittenWithItsFolderAndNothingIsWrittenWhenNothingChanges()
     {
@@ -274,7 +265,6 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>A plan's refusal is passed on, and the file is not touched.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task APlansRefusalIsPassedOn()
     {
@@ -294,7 +284,6 @@ internal sealed class SettingsFileTests
     /// was made, which therefore did not make it. One named for a process that runs and is
     /// older than the file stays, and so does one of another file, or of another form.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ATemporaryFileARunLeftIsRemovedByTheNextWriteOnceItsRunHasEnded()
     {

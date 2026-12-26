@@ -23,7 +23,6 @@ internal sealed class EngineTests
     /// Register is safe to repeat: the first adds, the next leave the entry alone, and
     /// only --replace rewrites it. One entry at the end, for each harness.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task RepeatedRegistersLeaveExactlyOneEntryAndOnlyReplaceRewritesIt()
     {
@@ -63,7 +62,6 @@ internal sealed class EngineTests
     /// An own entry gone stale is rewritten; a foreign one is refused with nothing run,
     /// unless --take-over says a person asked for exactly that.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnOwnStaleEntryIsRewrittenAndAForeignOneIsRefused()
     {
@@ -104,7 +102,6 @@ internal sealed class EngineTests
     /// An own entry that already names the command is left as it is, arguments a person
     /// added included. One naming another file under the root is rewritten.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnOwnMatchingEntryIsLeftAloneArgumentsAndAll()
     {
@@ -141,7 +138,6 @@ internal sealed class EngineTests
     /// exit code stays 0. An entry that is as asked, or is written again, says nothing of it.
     /// </summary>
     /// <param name="harness">The harness.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("claude-code")]
     [Arguments("codex")]
@@ -190,7 +186,6 @@ internal sealed class EngineTests
     }
 
     /// <summary>A harness that shows a variable's name and not its value has the name compared, and nothing said of the value.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AValueAHarnessDoesNotShowIsNotCompared()
     {
@@ -204,7 +199,6 @@ internal sealed class EngineTests
     /// A configuration that cannot be read is never taken to hold nothing: every verb
     /// refuses with exit code 4 and runs nothing.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnUnreadableConfigurationIsNeverReadAsNothingRegistered()
     {
@@ -247,7 +241,6 @@ internal sealed class EngineTests
     /// either harness, and an entry with a URL, another transport or no command is never the
     /// caller's.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task NeitherVerbTouchesAForeignEntry()
     {
@@ -299,7 +292,6 @@ internal sealed class EngineTests
     /// and whatever else the call asks, and that is no failure. It is read last, so that it takes no
     /// time from the others, and its result stands where it always does.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHarnessTheCallLeavesOutIsReadAndNotWritten()
     {
@@ -356,7 +348,6 @@ internal sealed class EngineTests
     /// <param name="installed">The harnesses on the PC.</param>
     /// <param name="excepted">Those the call leaves out.</param>
     /// <param name="exitCode">The exit code.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("claude-code codex", "codex", 0)]
     [Arguments("claude-code", "codex", 0)]
@@ -401,7 +392,6 @@ internal sealed class EngineTests
     /// The reader tells every state apart: no file, no servers, no entry, own, own and
     /// gone, own and something else, and foreign.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheReaderTellsEveryStateApart()
     {
@@ -440,7 +430,6 @@ internal sealed class EngineTests
     /// Unregister removes an own entry; over nothing it runs nothing and reports none,
     /// for both harnesses, even though Codex exits 0 when asked to remove nothing.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task UnregisterRemovesAnOwnEntryAndAnAbsentOneRunsNothing()
     {
@@ -471,7 +460,6 @@ internal sealed class EngineTests
     /// With no harness anywhere the tool says where it looked and what to run, and runs
     /// nothing. Claude Code's state is still read from its file; Codex's is unknown.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AMachineWithNoHarnessIsReportedAndNothingRuns()
     {
@@ -507,7 +495,6 @@ internal sealed class EngineTests
     /// A harness that refuses, hangs, cannot be started or throws is a failure in its own
     /// words with the line to run by hand, and so is a success that does not read back.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHarnessThatFailsIsReportedInItsOwnWordsWithTheManualLine()
     {
@@ -565,7 +552,6 @@ internal sealed class EngineTests
     /// gives folders that exist, the newest version first, and a family nobody installed
     /// gives none and no failure.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task WindowsTellsWhereAStorePackageIs()
     {
@@ -584,7 +570,6 @@ internal sealed class EngineTests
     }
 
     /// <summary>The harnesses, always in the same order, whatever order they were asked in, and every harness there is for <c>all</c> and for a call that names none.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheHarnessesAreListedInAFixedOrderWithDistinctIds()
     {
@@ -610,7 +595,6 @@ internal sealed class EngineTests
     /// with where, and Codex is advised to restart; found nowhere, it resolves to nothing
     /// and no advice names a PATH command, because RegisterAI has none.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ABareCommandIsFoundOnTheNewProgramPathOrResolvesToNothing()
     {
@@ -645,7 +629,6 @@ internal sealed class EngineTests
     }
 
     /// <summary>A dry run decides and predicts, and runs no write.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ADryRunDecidesAndRunsNoWrite()
     {
@@ -665,7 +648,6 @@ internal sealed class EngineTests
     /// rewritten, for both harnesses. A hard link reaches the same file today and is another
     /// path, which an update can point at another file, so that entry is rewritten.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnOwnEntrySpellingTheCommandAnotherWayIsCurrent()
     {
@@ -722,7 +704,6 @@ internal sealed class EngineTests
     }
 
     /// <summary>An own entry that names the asked command by its 8.3 short name is current and is not rewritten.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnOwnEntryNamingTheCommandByItsShortNameIsCurrent()
     {
@@ -749,7 +730,6 @@ internal sealed class EngineTests
     /// </summary>
     /// <param name="verb">Which verb.</param>
     /// <param name="harness">Which harness another call is busy with.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("register", "claude-code")]
     [Arguments("register", "codex")]
@@ -785,7 +765,6 @@ internal sealed class EngineTests
     /// <summary>A call that writes nothing waits for none.</summary>
     /// <param name="verb">Which verb.</param>
     /// <param name="options">Its options beside the name.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("status", "--timeout 3600")]
     [Arguments("register", "--timeout 3600 --dry-run")]
@@ -806,7 +785,6 @@ internal sealed class EngineTests
     /// so that one that hangs in another call does not take this one along. The clock stands still
     /// but where the test lets time pass, so both sides of that limit are met exactly.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ACallWaitsForAThirdOfItsTimeAtMost()
     {

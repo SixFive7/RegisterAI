@@ -25,7 +25,6 @@ internal sealed class CodexSettingsTests
     /// Each setting is set, changed, cleared and left alone, and only the settings that
     /// differ are written, in one conversation that initializes first.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EachSettingIsSetChangedClearedAndLeftAlone()
     {
@@ -85,7 +84,6 @@ internal sealed class CodexSettingsTests
     /// where the entry has no approval mode: a new entry, and one kept from before. An
     /// entry that has one keeps it, whichever word it is, also across a rewrite.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EveryToolIsApprovedByDefaultWhereTheEntryHasNoApprovalMode()
     {
@@ -132,7 +130,6 @@ internal sealed class CodexSettingsTests
     /// says so for its own run alone: an entry without the line looks the same as one that
     /// never had it, so the next register that leaves the option out approves again.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task UnsetWritesNoDefaultInItsOwnRun()
     {
@@ -165,7 +162,6 @@ internal sealed class CodexSettingsTests
     /// known, so the default is not written over what may be a person's own choice, and
     /// the advice says so. A setting the call names is still written.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheDefaultIsNotWrittenOverAKeptEntryWhoseSettingsCannotBeRead()
     {
@@ -198,7 +194,6 @@ internal sealed class CodexSettingsTests
     /// An approval mode a layer above the user configuration gives the entry is one it
     /// has: the default is not written under it, and there is nothing to report.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheDefaultIsNotWrittenUnderAModeAManagedLayerGives()
     {
@@ -220,7 +215,6 @@ internal sealed class CodexSettingsTests
     /// default in its own run, and leaves every other word, which is somebody's choice to
     /// be asked, across a rewrite as well.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheGeneralOptionApprovesAndTakesOnlyAnApprovalAway()
     {
@@ -277,7 +271,6 @@ internal sealed class CodexSettingsTests
     /// words, an approval or none. It takes an <c>approve</c> after it, and then an
     /// <c>unset</c>, to leave the entry without a word.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AWordOfCodexsOwnIsWrittenOverWhateverTheEntryHas()
     {
@@ -298,7 +291,6 @@ internal sealed class CodexSettingsTests
     /// in the user's settings.json: approve writes the rule and unset takes it out, with no
     /// error, no app-server, and no advice beyond the usual.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ForClaudeCodeTheGeneralOptionSetsTheApproval()
     {
@@ -326,7 +318,6 @@ internal sealed class CodexSettingsTests
     /// entry's settings cannot be read it writes nothing and says so. <c>approve</c> says
     /// what the entry has to hold, and is written.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task WhereTheSettingsCannotBeReadTheGeneralUnsetWritesNothingAndApproveIsWritten()
     {
@@ -361,7 +352,6 @@ internal sealed class CodexSettingsTests
     /// is no entry, it is somebody else's, its settings could not be read, or this version
     /// does not set the approval of that harness.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EachEntrySaysInOneWordHowItsToolsAreApproved()
     {
@@ -413,7 +403,6 @@ internal sealed class CodexSettingsTests
     /// would start, and the git that sync would leave holding RegisterAI's output, never
     /// start: the sync's folder never appears in the home.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheAppServerIsStartedWithPluginsSwitchedOffSoItsPluginSyncNeverStarts()
     {
@@ -428,7 +417,6 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>A register whose settings already read as asked starts no app-server.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task NothingIsWrittenWhenEverySettingAlreadyReadsAsAsked()
     {
@@ -451,7 +439,6 @@ internal sealed class CodexSettingsTests
     /// Codex reads <c>startup_timeout_ms</c> when <c>startup_timeout_sec</c> is not set, so
     /// the older key is read as the setting, and every write of the setting removes it.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheOlderStartupKeyIsReadAndRemovedWithTheNewerOne()
     {
@@ -482,7 +469,6 @@ internal sealed class CodexSettingsTests
     /// <c>default_tools_approval_mode</c>, takes the write and never shows it: the entry
     /// is registered, and exit code 6, the error and the advice say which setting did not take.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ACodexThatDoesNotKnowAKeyKeepsItsEntryAndGetsTheAdvice()
     {
@@ -519,7 +505,6 @@ internal sealed class CodexSettingsTests
     /// </summary>
     /// <param name="mode">How the model's app-server misbehaves.</param>
     /// <param name="why">What the advice says about it.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("absent", "tool_timeout_sec should be 700 and is not set: 'codex app-server' exited 1, saying: Error: stdin is not a terminal")]
     [Arguments("no-value-write", "tool_timeout_sec should be 700 and is not set: Codex refused the write: Invalid request: unknown variant `config/value/write`")]
@@ -559,7 +544,6 @@ internal sealed class CodexSettingsTests
     /// A line on the app-server's output that is not JSON, the way a warning written there
     /// would arrive, is passed over, and the setting is written and reads back.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ALineThatIsNotJsonOnTheAppServersOutputIsPassedOver()
     {
@@ -585,7 +569,6 @@ internal sealed class CodexSettingsTests
     /// The talk lasts a minute, longer than the 5 s the converser gives the harness's streams
     /// to end.
     /// </remarks>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheConverserStopsATalkThatIgnoresItsTokenAtTheBudget()
     {
@@ -612,7 +595,6 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>A write whose read back fails is reported, and the entry stays registered. Codex's own full stop does not make two of them.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AReadBackThatFailsIsReportedAndTheEntryStaysRegistered()
     {
@@ -639,7 +621,6 @@ internal sealed class CodexSettingsTests
     /// the entry had and the call did not name, and a dry run of it says so. A setting the
     /// call names wins, and one it unsets is not kept.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ARewriteOfTheCallersOwnEntryKeepsItsSettings()
     {
@@ -682,7 +663,6 @@ internal sealed class CodexSettingsTests
     /// A foreign entry taken over passes none of its settings on, because they were chosen
     /// for somebody else's server: it gets the default approval, as a new entry does.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AForeignEntryTakenOverPassesNoSettingsOnAndGetsTheDefault()
     {
@@ -706,7 +686,6 @@ internal sealed class CodexSettingsTests
     /// before the rewrite or after it, are not reported gone, and the approval is not
     /// written over them by default: the advice and the error say that it cannot be told.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task SettingsOfAnEntryWrittenInPlaceThatCannotBeReadAreNeitherLostNorWrittenOver()
     {
@@ -728,7 +707,6 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>A dry run predicts the settings and the action, and starts no app-server.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ADryRunPredictsTheSettingsAndStartsNoAppServer()
     {
@@ -766,7 +744,6 @@ internal sealed class CodexSettingsTests
     /// Status reports every setting of the caller's own entry, says why with exit code 6
     /// when they could not be read, and reads nothing of a foreign entry.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task StatusReportsTheSettingsOfTheCallersOwnEntry()
     {
@@ -804,7 +781,6 @@ internal sealed class CodexSettingsTests
     /// that one run with an override Codex does not save: its settings are read, and it
     /// stays disabled.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheSettingsOfADisabledEntryAreReadAndItStaysDisabled()
     {
@@ -831,7 +807,6 @@ internal sealed class CodexSettingsTests
     /// RegisterAI never switches it on. Another's entry reads as switched off without the
     /// advice, and one that is on, and Claude Code's, get none.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ASwitchedOffEntryIsShownAsSwitchedOffAndStaysSo()
     {
@@ -896,7 +871,6 @@ internal sealed class CodexSettingsTests
     /// <param name="fields">The fields beside the name.</param>
     /// <param name="enabled">Whether it is on.</param>
     /// <param name="reason">The reason.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("\"enabled\": true, \"disabled_reason\": null", true, null)]
     [Arguments("\"enabled\": false, \"disabled_reason\": null", false, null)]
@@ -913,7 +887,6 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>A setting that a layer above the user configuration overrides is reported as such, with exit code 0: an organisation chose it.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ASettingAManagedLayerOverridesIsReportedAsOverridden()
     {
@@ -943,7 +916,6 @@ internal sealed class CodexSettingsTests
     /// <summary>A setting is compared with what is asked by one spelling: seconds as their number, words as they are.</summary>
     /// <param name="printed">What Codex prints for the startup timeout and the approval.</param>
     /// <param name="read">How the two read.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("60.0 approve", "60 approve")]
     [Arguments("1.50 Approve", "1.5 Approve")]
@@ -958,7 +930,6 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>The text <c>codex mcp get</c> prints is read for the three settings, and for nothing else.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheTextOfCodexMcpGetIsReadForTheThreeSettings()
     {
@@ -991,7 +962,6 @@ internal sealed class CodexSettingsTests
     /// <summary>
     /// The two time limits take a whole number of seconds, or unset, and nothing else.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheTimeLimitsTakeWholeSecondsOrUnset()
     {
@@ -1017,7 +987,6 @@ internal sealed class CodexSettingsTests
     /// call names does not have: nothing runs. A call for all takes the limit, and each harness
     /// that has it gets it.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task WhatOneOfTheHarnessesDoesNotHaveIsAUsageErrorThatNamesIt()
     {
@@ -1048,7 +1017,6 @@ internal sealed class CodexSettingsTests
     /// <c>--tool-approval</c> takes <c>approve</c> or <c>unset</c>, by register, for any
     /// harness, so a caller can hand the same option to every call. No harness takes a word none of them has.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheGeneralOptionTakesApproveOrUnsetForEveryHarness()
     {

@@ -13,7 +13,6 @@ namespace RegisterAI.Tests;
 internal sealed class CodexHarnessTests
 {
     /// <summary>Codex's list is read as a bare array and inside a wrapper; another server's entry is none, and what is no list is not taken for an empty one.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheListIsReadInBothItsShapes()
     {
@@ -35,7 +34,6 @@ internal sealed class CodexHarnessTests
     }
 
     /// <summary>Codex's own commands: no scope, and the separator.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCommandsNameNoScopeAndEndTheOptions()
     {
@@ -50,7 +48,6 @@ internal sealed class CodexHarnessTests
     /// .local\bin, then the Codex desktop app's own package, its manifest and the npm
     /// layout; the refusal names every place it looked.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheSearchOrderHoldsAndTheRefusalNamesEveryPlace()
     {
@@ -118,7 +115,6 @@ internal sealed class CodexHarnessTests
     /// over every batch file, because cmd.exe would read the harness's arguments a second
     /// time. The search goes on to npm, and the refusal names the file and why.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ABatchFileTheDesktopManifestNamesIsPassedOver()
     {
@@ -146,7 +142,6 @@ internal sealed class CodexHarnessTests
 
     /// <summary>A desktop manifest of another shape than the app writes holds nothing, and the search goes on to npm.</summary>
     /// <param name="text">The manifest.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{}")]
     [Arguments("[]")]
@@ -172,7 +167,6 @@ internal sealed class CodexHarnessTests
     /// A package's version is compared as numbers, so 26.1218 is above 26.99, and a name
     /// without one comes last.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheNewestStorePackageComesFirst()
     {

@@ -61,7 +61,6 @@ internal sealed class DeepSeekFileTests
     /// <param name="before">The file, null for none, with <c>~</c> for a carriage return.</param>
     /// <param name="with">The file with the line, for which <c>@</c> stands.</param>
     /// <param name="without">The file without it again.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null, "@\n", "[]\n")]
     [Arguments("", "@\n", "[]\n")]
@@ -88,7 +87,6 @@ internal sealed class DeepSeekFileTests
     /// <summary>A file of a kind that a line cannot be added to is refused, with the reason.</summary>
     /// <param name="before">The file.</param>
     /// <param name="problem">The reason.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("a: 1\n", "it does not begin with a list")]
     [Arguments("[{id: a}]\n", "it does not begin with a list")]
@@ -104,7 +102,6 @@ internal sealed class DeepSeekFileTests
     }
 
     /// <summary>A changed entry takes the place of the old line. What a person put in that line stays with it. Of two copies the harness takes the last, so that one stays and the other goes.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AChangedEntryTakesThePlaceOfTheOldLine()
     {
@@ -119,7 +116,6 @@ internal sealed class DeepSeekFileTests
     /// <summary>The settings editor of the harness writes the whole file again and breaks RegisterAI's line over more than one. That is found, taken out and written again like the line itself, with what is in it as it was, a line feed and a blank beside one as well.</summary>
     /// <param name="list">What the list is indented by.</param>
     /// <param name="end">What stands before each line feed, with <c>~</c> for a carriage return.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("", "")]
     [Arguments("  ", "~")]
@@ -135,7 +131,6 @@ internal sealed class DeepSeekFileTests
 
     /// <summary>Only a whole line of RegisterAI's own for this server is taken out: not a row a person wrote, one of another server or kind, one with something beside it, or one inside a text.</summary>
     /// <param name="line">What the file holds beside another row.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("- insert:\n    - id: mcp-server-demo\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: demo")]
     [Arguments("@ # why")]
@@ -162,7 +157,6 @@ internal sealed class DeepSeekFileTests
     /// <summary>The home folder is found as the harness finds it: <c>DSH_HOME</c> unless it is blank, with a tilde for the profile.</summary>
     /// <param name="moved">What the variable holds.</param>
     /// <param name="home">The folder.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null, @"X:\me\.dsh")]
     [Arguments("  ", @"X:\me\.dsh")]

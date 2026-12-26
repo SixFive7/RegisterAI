@@ -19,7 +19,6 @@ internal sealed class HarnessTests
     /// kept, rewritten and unregistered. The variable's value is in what runs, and in nothing
     /// that is shown, though its option is not --env.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHarnessThatGivesOnlyWhatItMustIsRegisteredAndUnregistered()
     {
@@ -56,7 +55,6 @@ internal sealed class HarnessTests
     /// </summary>
     /// <param name="option">The word asked for, or null.</param>
     /// <param name="exitCode">The exit code.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null, 0)]
     [Arguments("unset", 0)]
@@ -80,7 +78,6 @@ internal sealed class HarnessTests
     /// that asks for one, and the entry without it is a success, because the caller cannot know
     /// which harness that is.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ATimeLimitAHarnessDoesNotHaveIsSaidInACallForAll()
     {
@@ -102,7 +99,6 @@ internal sealed class HarnessTests
     /// Without a program the file is still read, and a write is refused with every place that
     /// was looked in. A batch file of the harness's name is passed over there.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHarnessThatIsNotFoundIsReadAndNotWritten()
     {

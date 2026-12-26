@@ -47,7 +47,6 @@ internal sealed class DecisionTableTests
 
     /// <summary>The state-by-verb table.</summary>
     /// <param name="row">One state, one verb, its flags, and what must follow.</param>
-    /// <returns>The test.</returns>
     [Test]
     [MethodDataSource(nameof(Table))]
     public async Task TheStateByVerbTable((Verb Verb, State State, string Flags, bool NamesCommand, Change Action, int ExitCode) row)
@@ -73,7 +72,6 @@ internal sealed class DecisionTableTests
     /// The published words, exactly. A caller matches on them, so changing one is a
     /// schema change and has to show up as a red test first.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedWordsAreFixed()
     {
@@ -99,7 +97,6 @@ internal sealed class DecisionTableTests
     /// With several harnesses the code is the first of 1, 4, 3, 5, 6 and 0 that applies, and
     /// when every harness was asked for a missing one counts only when all are missing.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task SeveralHarnessesTakeTheFirstCodeThatAppliesAndAllForgivesOneMissingHarness()
     {

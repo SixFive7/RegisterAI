@@ -16,7 +16,6 @@ namespace RegisterAI.Tests;
 internal sealed class FakeHarnessTests
 {
     /// <summary>Claude Code's add, duplicate add, remove and remove of nothing, at user scope.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheClaudeDialectRefusesADuplicateAndAMissingNameWithExit1()
     {
@@ -50,7 +49,6 @@ internal sealed class FakeHarnessTests
     }
 
     /// <summary>Codex's add, list, remove and refusal of a home that does not exist.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCodexDialectIsIdempotentAndListsJson()
     {
@@ -93,7 +91,6 @@ internal sealed class FakeHarnessTests
     /// override refused for a name that has no entry; and dropped by an add of the same
     /// name. The real-harness tests hold the real Codex to the same line.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCodexDialectTakesSettingsThroughAppServerAndPrintsThemInGet()
     {

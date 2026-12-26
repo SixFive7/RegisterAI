@@ -20,7 +20,6 @@ internal sealed class ClaudeApprovalTests
     /// A register approves the server's tools with one rule in the user's settings.json,
     /// which status then reads.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ARegisterApprovesTheServersToolsInTheUsersSettings()
     {
@@ -47,7 +46,6 @@ internal sealed class ClaudeApprovalTests
     /// the name that names another program, a harness that refuses the add, one that says it
     /// added the entry and did not, and a machine without the harness.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ARegisterThatDoesNotEndInTheCallersOwnEntryWritesNoRule()
     {
@@ -77,7 +75,6 @@ internal sealed class ClaudeApprovalTests
     /// a session, because a running Claude Code session picks a rule up on its next turn;
     /// once it is there, a register writes nothing.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AKeptEntryGetsTheRuleAndIsUpdatedWithoutARestart()
     {
@@ -104,7 +101,6 @@ internal sealed class ClaudeApprovalTests
     /// <c>unset</c> takes out both forms of an approval, while a rule for one tool and the
     /// rest of the file stay through all three.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AWordOfItsOwnStaysAndApproveOrUnsetChangesIt()
     {
@@ -144,7 +140,6 @@ internal sealed class ClaudeApprovalTests
     /// <param name="list">The list the rule is in.</param>
     /// <param name="rule">The rule.</param>
     /// <param name="word">What the approval then reads.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("deny", "mcp__demo__*", "deny")]
     [Arguments("ask", "mcp__*", "ask")]
@@ -175,7 +170,6 @@ internal sealed class ClaudeApprovalTests
     /// <param name="list">The list the rule is in.</param>
     /// <param name="rule">The rule.</param>
     /// <param name="word">What the approval then reads.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("deny", "mcp__demo__*", "deny")]
     [Arguments("ask", "mcp__*", "ask")]
@@ -205,7 +199,6 @@ internal sealed class ClaudeApprovalTests
     /// A settings file Claude Code would not read is left byte for byte, its approval is
     /// not known, and register says so beside an entry that is registered, with exit code 6.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileClaudeCodeCannotReadIsLeftAndReported()
     {
@@ -232,7 +225,6 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>A settings file with a word mistyped is reported by the place where reading stops, and nothing of what stands there is repeated: it may be a secret.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnErrorAboutADamagedSettingsFileRepeatsNothingOfIt()
     {
@@ -255,7 +247,6 @@ internal sealed class ClaudeApprovalTests
     /// register says so beside an entry that is registered, and nothing is thrown out of the
     /// run.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileThatIsNotUtf8IsLeftAndReported()
     {
@@ -282,7 +273,6 @@ internal sealed class ClaudeApprovalTests
     /// project's path, which the check does not read, it changes nothing, and in a server's
     /// name, which it compares, the answer is not known. Nothing is thrown.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCheckForAnotherEntryOfTheNameKnowsNothingOfAFileItCannotReadAndThrowsNothing()
     {
@@ -326,7 +316,6 @@ internal sealed class ClaudeApprovalTests
     /// <param name="entry">The name in Claude Code's file.</param>
     /// <param name="name">The server's name.</param>
     /// <param name="same">Whether one rule covers both.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("demo", "demo", true)]
     [Arguments("demo.x", "demo_x", true)]
@@ -342,7 +331,6 @@ internal sealed class ClaudeApprovalTests
     /// which a person added, the rule stays, and it goes with the next unregister once that
     /// entry is gone. A rule a person wrote in another form stays.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task UnregisterTakesTheRuleOutUnlessAnotherEntryOfTheNameUsesIt()
     {
@@ -375,7 +363,6 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>An unregister that finds no entry still takes out a rule nobody uses, so a later server of that name is not approved in advance.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ARuleLeftWithoutAnEntryGoesWithTheNextUnregister()
     {
@@ -390,7 +377,6 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>An unregister that cannot read settings.json does not say that a rule is there: nobody knows.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ARuleThatCannotBeLookedForIsNotSaidToBeThere()
     {
@@ -406,7 +392,6 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>A dry run predicts the approval and writes no file.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ADryRunPredictsTheApprovalAndWritesNothing()
     {
@@ -427,7 +412,6 @@ internal sealed class ClaudeApprovalTests
     /// <param name="deny">The deny rules.</param>
     /// <param name="name">The server's name.</param>
     /// <param name="word">The word.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("mcp__demo__*", "", "", "demo", "approve")]
     [Arguments("mcp__demo", "", "", "demo", "approve")]
@@ -471,7 +455,6 @@ internal sealed class ClaudeApprovalTests
     /// the rule is taken out with whatever is left, also with nothing: a later status reads
     /// the entry absent, so no later call would.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheSettingsFilesAreWrittenOnlyWithTheTimeAWriteNeeds()
     {

@@ -26,7 +26,6 @@ internal sealed class CodexRewriteTests
     /// disabled tools, a rule for one tool, the approval and the variables passed through.
     /// </summary>
     /// <param name="replace">Whether <c>--replace</c> asks for it; otherwise the command moved.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -57,7 +56,6 @@ internal sealed class CodexRewriteTests
     /// on, because what its table holds was chosen for somebody else's server, and it gets
     /// the approval a new entry gets. No advice names what it had.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AForeignEntryTakenOverIsWrittenAfreshAndPassesNothingOn()
     {
@@ -85,7 +83,6 @@ internal sealed class CodexRewriteTests
     /// <param name="why">What the error says of it.</param>
     /// <param name="rest">What the error says after that.</param>
     /// <param name="verbs">The calls of the run.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("no-batch-write", "30", "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "The entry is as it was. Try again, after an update of Codex if it keeps failing.", "list get app-server list")]
     [Arguments("refuse-batch", "30", "Codex refused the write: Invalid configuration: the fake app-server was told to refuse", "The entry is as it was. Try again, after an update of Codex if it keeps failing.", "list get app-server list")]
@@ -123,7 +120,6 @@ internal sealed class CodexRewriteTests
     /// <param name="mode">How the app-server misbehaves.</param>
     /// <param name="had">The value before.</param>
     /// <param name="error">What the error says after its first words, null for none.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("ignore-batch", "hush-old", "took the entry's command, arguments and variables in place, but the entry is not as it was written: variables with another value: TOKEN.")]
     [Arguments("crash", "hush-old", "stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry is as it was.")]
@@ -150,7 +146,6 @@ internal sealed class CodexRewriteTests
     /// cannot be read back, leaves it unknown whether the write was taken: the run fails,
     /// and the error says that, with the reason the read gave.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AWriteInPlaceThatCannotBeReadBackFails()
     {
@@ -176,7 +171,6 @@ internal sealed class CodexRewriteTests
     /// An app-server that wrote the entry in place and stopped before it answered is read
     /// back: the entry reads as asked and no longer as before, so the write was taken.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AWriteInPlaceTakenButNotAnsweredIsKnownByHowTheEntryReadsBack()
     {
@@ -200,7 +194,6 @@ internal sealed class CodexRewriteTests
     /// When Codex answers that it took the write in place and the entry does not read back
     /// as asked, the run fails, and the error says how the entry reads.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AWriteInPlaceThatDoesNotReadBackFails()
     {
@@ -221,7 +214,6 @@ internal sealed class CodexRewriteTests
     /// app-server stands in <c>ran</c> without an exit code, and the error says what was
     /// left and what is needed.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TooLateForTheWriteInPlaceNothingIsStartedAndNothingChanges()
     {
@@ -252,7 +244,6 @@ internal sealed class CodexRewriteTests
     /// setting asked for is then not written, which the advice says, and every key the
     /// person set stays.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TimeThatRunsOutAfterTheWriteInPlaceLosesNothingOfTheEntry()
     {
@@ -295,7 +286,6 @@ internal sealed class CodexRewriteTests
     /// <param name="mode">How the app-server answers.</param>
     /// <param name="value">The value, before the letters that make it longer.</param>
     /// <param name="longer">How many letters.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("", "Wq7\"Zx\\Yk", 0)]
     [Arguments("refuse-batch", "Wq7\"Zx\\Yk", 0)]
@@ -320,7 +310,6 @@ internal sealed class CodexRewriteTests
     }
 
     /// <summary>A variable's value that is an everyday word is taken out of what Codex said, and not out of RegisterAI's own sentence.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AValueThatIsAnEverydayWordLeavesTheSentenceAlone()
     {

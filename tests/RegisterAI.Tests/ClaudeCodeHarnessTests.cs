@@ -14,7 +14,6 @@ internal sealed class ClaudeCodeHarnessTests
     /// byte order mark or without one, and the error says why. A file in UTF-8 with the
     /// mark is read all the same.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AClaudeFileThatIsNotUtf8IsUnreadableAndSaysSo()
     {
@@ -58,7 +57,6 @@ internal sealed class ClaudeCodeHarnessTests
     /// A file with a word mistyped is unreadable, and the error says where reading stops
     /// and repeats nothing of the file: a variable's value may stand on the same line.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnErrorAboutADamagedFileRepeatsNothingOfIt()
     {
@@ -72,7 +70,6 @@ internal sealed class ClaudeCodeHarnessTests
     }
 
     /// <summary>Claude Code's own commands: the scope named, the variables after the name, and the separator.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCommandsNameTheScopeAndEndTheOptions()
     {
@@ -87,7 +84,6 @@ internal sealed class ClaudeCodeHarnessTests
     /// written; Codex expands nothing, so the same spelling is the caller's own in one
     /// harness and foreign in the other.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ClaudeCodeExpandsBracedVariablesAndCodexExpandsNothing()
     {

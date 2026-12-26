@@ -52,7 +52,6 @@ internal sealed class HarnessStartTests
     /// app-server alike, is in RegisterAI's job from its own first look, and has a console of
     /// its own, which has no window.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EveryHarnessStartsInTheJobAndWithoutAWindow()
     {
@@ -88,7 +87,6 @@ internal sealed class HarnessStartTests
     /// its input, so that the end of its input is not what ends it.
     /// </summary>
     /// <param name="call">The call during which RegisterAI is ended.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("list")]
     [Arguments("app-server")]
@@ -134,7 +132,6 @@ internal sealed class HarnessStartTests
     /// start a process outside the job it is left in.
     /// </summary>
     /// <param name="call">The call that leaves a process behind.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("list")]
     [Arguments("app-server")]
@@ -174,7 +171,6 @@ internal sealed class HarnessStartTests
     /// up neither the run nor the end of RegisterAI's output. What that harness printed is
     /// not in the document, which says why; its exit code is, and the entry is read back.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AProcessThatHoldsAHarnessesOutputHoldsNothingUp()
     {
@@ -204,7 +200,6 @@ internal sealed class HarnessStartTests
     /// A reading whose answer such a process holds is no answer: it exited 0, and what is
     /// registered is still not known, so nothing is written and the error says why.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AReadingWhoseOutputIsHeldIsNoAnswer()
     {
@@ -231,7 +226,6 @@ internal sealed class HarnessStartTests
     /// <summary>
     /// Every argument reaches the harness as it was given.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EveryArgumentReachesTheHarnessUnchanged()
     {
@@ -260,7 +254,6 @@ internal sealed class HarnessStartTests
     /// that Windows drops from a name. The error names the file and says to name the
     /// program it runs.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ABatchFileNamedWithHarnessExeIsAUsageErrorAndNothingIsStarted()
     {
@@ -307,7 +300,6 @@ internal sealed class HarnessStartTests
     /// The harness's environment is RegisterAI's own, with nothing changed, and every call,
     /// the app-server's included, runs in the profile folder.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheHarnessGetsRegisterAIsEnvironmentUnchanged()
     {
@@ -341,7 +333,6 @@ internal sealed class HarnessStartTests
     /// A harness's standard input is at its end from the start: a harness that reads it to
     /// the end before it answers gets nothing and goes on.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHarnessThatReadsItsInputFindsTheEndOfIt()
     {
@@ -364,7 +355,6 @@ internal sealed class HarnessStartTests
     /// it is, with the harness's own exit code. Each stream here is many times what a pipe
     /// holds, so a stream that was read only after the other would stop the harness.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task WhatAHarnessPrintsArrivesWholeFromBothStreams()
     {
@@ -394,7 +384,6 @@ internal sealed class HarnessStartTests
     /// set. Each message names the harness. What was printed is read to its end, more than
     /// a pipe holds, with U+FFFD for what is not UTF-8.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt()
     {
@@ -474,7 +463,6 @@ internal sealed class HarnessStartTests
     /// error decides nothing and is said as it is, a mark at its start skipped and U+FFFD for
     /// each byte that is not UTF-8. What a reading parses is the standard output alone.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AMarkMakesNoOutputAnotherEncodingAndStandardErrorDecidesNothing()
     {
@@ -523,7 +511,6 @@ internal sealed class HarnessStartTests
     /// Once the output has ended it stays ended. A UTF-8 mark at the very start is skipped,
     /// and a mark for UTF-16 is not UTF-8.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AConversationEndsAtItsFirstLineThatIsNotUtf8AndNotBefore()
     {
@@ -584,7 +571,6 @@ internal sealed class HarnessStartTests
     /// like one of its settings is read from its standard output; and an app-server that
     /// warns there in Latin-1 and then says nothing did not answer in time.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task WhatAHarnessWritesToItsStandardErrorFailsNothingAndAnswersNothing()
     {
@@ -656,7 +642,6 @@ internal sealed class HarnessStartTests
     /// nothing, and the conversation goes on from there: its input is ended, and the
     /// harness exits by itself.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AReadThatWaitsEndsWithItsToken()
     {
@@ -699,7 +684,6 @@ internal sealed class HarnessStartTests
     /// account may not run or may not read, one somebody holds open for himself, a folder
     /// to run in that is not there, and a command line longer than Windows takes.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AStartThatFailsSaysWhy()
     {
@@ -749,7 +733,6 @@ internal sealed class HarnessStartTests
     /// and by a name that keeps its dot, and a batch file by name, in capitals and with the
     /// dot Windows drops. None of these is started here, also where the refusal is missing.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileThatIsNotAWindowsProgramIsRefused()
     {
@@ -821,7 +804,6 @@ internal sealed class HarnessStartTests
     /// A harness named with <c>--harness-exe</c> that this account may not run is reported as
     /// that, in Windows' own words.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHarnessThisAccountMayNotRunIsReportedAsThat()
     {

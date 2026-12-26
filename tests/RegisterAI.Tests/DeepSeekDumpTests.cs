@@ -14,7 +14,6 @@ internal sealed class DeepSeekDumpTests
     private const string Head = "# == @deepseek-ai/dsh-base\n- id: hmr\n  name: '@deepseek-ai/dsh-hmr'\n  disabled: !!js \"!ctx.get('profileContext')\"\n  config:\n    root: []\n";
 
     /// <summary>Long lines that go on below, quotes of both kinds, marks and letters beyond ASCII come back as they were, and of a variable only its name.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EveryValueComesBackAsItWasAndAVariableByItsNameAlone()
     {
@@ -70,7 +69,6 @@ internal sealed class DeepSeekDumpTests
     /// <summary>The server under a name is the one the harness starts: in a row of either kind, in a group, or in the MCP manager's own row; the later of two rows with one id, and the first that is on of two with one name.</summary>
     /// <param name="rows">The rows, as id, name, command and whether it is on.</param>
     /// <param name="command">The command of the one that starts.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("a demo first true;b demo second true", "first")]
     [Arguments("a demo first false;b demo second true", "second")]
@@ -86,7 +84,6 @@ internal sealed class DeepSeekDumpTests
     }
 
     /// <summary>A server in a group and one in the MCP manager's list are found, with the file their row is from, and one that is no local command says so. A time limit that only the harness can work out makes both not known.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AServerInAGroupAndOneOfTheMcpManagerAreFound()
     {
@@ -136,7 +133,6 @@ internal sealed class DeepSeekDumpTests
     /// <summary>A blank at the end of a value counts where it is printed. One that is printed bare, at the end of a group of rows, has lost it, and is not said to be another value.</summary>
     /// <param name="printed">The value as it is printed.</param>
     /// <param name="same">Whether it can be <c>abc</c> with a no-break space, and whether it can be <c>abc</c>.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("abc", "True True")]
     [Arguments("\"abc\\r\\n\"", "False False")]
@@ -150,7 +146,6 @@ internal sealed class DeepSeekDumpTests
 
     /// <summary>A value of a form that is not read makes its own entry not known, and no other.</summary>
     /// <param name="value">The value, as it is printed for the command.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("|-\n      one\n      two")]
     [Arguments("\"a\\x01b\"")]
@@ -169,7 +164,6 @@ internal sealed class DeepSeekDumpTests
     /// <summary>A line of another form makes all of it not known, and what is said of it names the line and none of its text.</summary>
     /// <param name="text">What is printed.</param>
     /// <param name="line">The line it stops at.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("", 1)]
     [Arguments("{\"rows\":[{\"secret\":1}]}", 1)]

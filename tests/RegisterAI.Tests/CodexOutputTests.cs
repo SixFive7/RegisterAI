@@ -21,7 +21,6 @@ internal sealed class CodexOutputTests
     /// </summary>
     /// <param name="replace">Whether the entry is there and rewritten in place; otherwise it is added with a setting.</param>
     /// <param name="longer">How many letters the value has beyond its first nine.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(false, 0)]
     [Arguments(false, 400)]
@@ -52,7 +51,6 @@ internal sealed class CodexOutputTests
     /// message is cut inside it, and when the message ends at the line feed it ends with.
     /// </summary>
     /// <param name="value">The value.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("Wq7\nZx9")]
     [Arguments("Wq7-0123456789-0123456789-0123456789")]
@@ -76,7 +74,6 @@ internal sealed class CodexOutputTests
     /// or in the error of a run that could not read what Codex has registered.
     /// </summary>
     /// <param name="verb">The command that fails.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("get")]
     [Arguments("list")]
@@ -103,7 +100,6 @@ internal sealed class CodexOutputTests
     /// <param name="verb">The command that is held.</param>
     /// <param name="from">From which call on.</param>
     /// <param name="exitCode">How the run ends.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("get", 1, 6)]
     [Arguments("list", 2, 1)]
@@ -125,7 +121,6 @@ internal sealed class CodexOutputTests
     }
 
     /// <summary>A value is found in what a command printed also where that lost the line feed the value ends with.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AValueIsFoundInWhatACommandPrinted()
     {
@@ -147,7 +142,6 @@ internal sealed class CodexOutputTests
     /// refuses the write with one.
     /// </summary>
     /// <param name="mode">What the app-server does.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("crash-quote-config")]
     [Arguments("refuse-quote-config")]
@@ -173,7 +167,6 @@ internal sealed class CodexOutputTests
     /// </summary>
     /// <param name="verb">The verb.</param>
     /// <param name="end">How the message ends its lines.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("status", "\n")]
     [Arguments("unregister", "\n")]
@@ -204,7 +197,6 @@ internal sealed class CodexOutputTests
     /// wrote beside it is.
     /// </summary>
     /// <param name="how">How it fails.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("exit")]
     [Arguments("time")]
@@ -231,7 +223,6 @@ internal sealed class CodexOutputTests
     /// </summary>
     /// <param name="message">What Codex printed.</param>
     /// <param name="shown">What RegisterAI repeats of it.</param>
-    /// <returns>The test.</returns>
     /// <remarks>The first three as codex-cli 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed them, measured 2026-12-25; the third is its app-server's warning, a line of JSON.</remarks>
     [Test]
     [Arguments("invalid type: string \"TOKEN=Wq7\", expected a map\n    in `mcp_servers.other.env`", "invalid type: string <redacted>, expected a map in `mcp_servers.other.env`")]

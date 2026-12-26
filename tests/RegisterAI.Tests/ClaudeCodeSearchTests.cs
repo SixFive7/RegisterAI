@@ -28,7 +28,6 @@ internal sealed class ClaudeCodeSearchTests
     /// in npm's default prefix, %APPDATA%\npm. A claude.cmd with no package beside it yields
     /// nothing, and the search goes on.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnNpmInstallIsFoundBesideEachClaudeCmdOnPathAndThenInTheDefaultPrefix()
     {
@@ -63,7 +62,6 @@ internal sealed class ClaudeCodeSearchTests
     /// second, the two places install.cjs reads; the x64 build before the Arm one. With the
     /// stub alone nothing is found, and the stub is named.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheStubFallsBackToThePlatformPackageBesideTheWrapperOrInsideIt()
     {
@@ -100,7 +98,6 @@ internal sealed class ClaudeCodeSearchTests
     }
 
     /// <summary>A claude.cmd on PATH with no npm package beside it finds nothing, and the refusal names where it looked.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AClaudeCmdOnPathWithoutThePackageFindsNothing()
     {
@@ -123,7 +120,6 @@ internal sealed class ClaudeCodeSearchTests
     /// .obsolete file lists or one no file names. The identifier is compared without case,
     /// and of two entries the higher version is taken, whichever comes first.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheExtensionIsTheFolderExtensionsJsonNames()
     {
@@ -153,7 +149,6 @@ internal sealed class ClaudeCodeSearchTests
     /// highest version by number among those the .obsolete file does not list. String order
     /// would take 2.1.9 here; the highest number, 2.1.400, is obsolete.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task WithoutAUsableExtensionsJsonTheHighestVersionNotObsoleteIsTaken()
     {
@@ -203,7 +198,6 @@ internal sealed class ClaudeCodeSearchTests
     /// the extensions folder, is not taken: the search falls back, and finds nothing when
     /// there is nothing to fall back on.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnExtensionsJsonEntryNamingAMissingFolderOrOneOutsideIsNotTaken()
     {
@@ -248,7 +242,6 @@ internal sealed class ClaudeCodeSearchTests
     /// carry no version resource, and case counts. Where extensions.json names a folder whose
     /// file is passed over, the highest folder not obsolete is tried next.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ALookAlikeOrAFileWithoutAVersionResourceIsPassedOverAndNamed()
     {
@@ -286,7 +279,6 @@ internal sealed class ClaudeCodeSearchTests
     /// over, the search goes on, and the refusal names the file. A file --harness-exe names is
     /// taken as it is.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task PathAndLocalBinTakeOnlyClaudeCode()
     {
@@ -326,7 +318,6 @@ internal sealed class ClaudeCodeSearchTests
     /// PATH, .local\bin, the package beside each claude.cmd on PATH and in the default prefix,
     /// each once, and the extensions folder.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheNpmInstallComesBeforeTheExtensionAndTheRefusalNamesEveryPlace()
     {
@@ -366,7 +357,6 @@ internal sealed class ClaudeCodeSearchTests
     /// profile's .local\bin, the npm global install, then the VS Code extension, and last what
     /// holds for all four: a file there counts only with the product name Claude Code.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task DescribeListsThePlacesInTheOrderTheyAreSearched()
     {

@@ -18,7 +18,6 @@ internal sealed class RealHarnessTests
     /// The real harnesses answer the commands the fake models with the same exit codes and
     /// the same key words.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheRealHarnessesSpeakTheDialectTheFakeModels()
     {
@@ -38,7 +37,6 @@ internal sealed class RealHarnessTests
     /// The real Codex takes the three settings through app-server and prints them in get
     /// the way the fake models it, and an add of the same name drops them.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem()
     {
@@ -61,7 +59,6 @@ internal sealed class RealHarnessTests
     /// already read as asked. No app-server it starts begins the plugin sync, whose git would run on
     /// after the app-server with the app-server's output in hand.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex()
     {
@@ -115,7 +112,6 @@ internal sealed class RealHarnessTests
     /// the disabled tools and a rule for one tool stay in the file, the arguments and the
     /// variables are as asked, and a variable of the old entry is gone.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedRegisterRewritesTheRealCodexEntryInPlace()
     {
@@ -171,7 +167,6 @@ internal sealed class RealHarnessTests
     /// given, and a call for Claude Code writing the rule into the user's settings.json,
     /// which the real Claude Code keeps when it next writes that file itself.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedRegisterApprovesByDefaultOnTheRealCodex()
     {
@@ -308,7 +303,6 @@ internal sealed class RealHarnessTests
     /// Register, status, a repeat and unregister through the real harnesses, with an
     /// argument and an environment variable that must arrive and read back.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheRealHarnessesRegisterReadBackAndRemove()
     {
@@ -358,7 +352,6 @@ internal sealed class RealHarnessTests
     /// status and one unregister, each through the three real harnesses, with the time limits
     /// set where the harness has them.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task OneCallThatNamesNoHarnessDoesTheThreeRealOnes()
     {
@@ -399,7 +392,6 @@ internal sealed class RealHarnessTests
     /// A variable in a command is stored as written by both harnesses: the read-back
     /// compares the stored command with the one given, character for character.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AVariableIsStoredVerbatim()
     {
@@ -428,7 +420,6 @@ internal sealed class RealHarnessTests
     /// The check that ends the tests above finds the test's folder as each harness spells a
     /// path in its file, and names the file without showing what else is in it.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCheckOnTheRealFilesFindsTheFolderInBothSpellingsAndNamesOnlyTheFile()
     {
@@ -453,7 +444,6 @@ internal sealed class RealHarnessTests
     /// CODEX_HOME names. Here they are copies in scratch, each holding a planted mark: the
     /// rule register writes for a server named after the test's folder, or a path into it.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCheckReadsClaudeCodesSettingsBesideTheConfigurationOfEveryHarness()
     {
@@ -479,7 +469,6 @@ internal sealed class RealHarnessTests
     }
 
     /// <summary>A server path with a non-ASCII letter is stored and read back unchanged by both real harnesses.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ANonAsciiPathSurvivesTheRealHarnesses()
     {
@@ -504,7 +493,6 @@ internal sealed class RealHarnessTests
     /// Claude Code keeps its user configuration in .config.json when that file exists in
     /// its configuration folder, and the tool reads it there.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ClaudeCodeKeepsItsUserEntriesInConfigJsonWhenThatFileExists()
     {
@@ -533,7 +521,6 @@ internal sealed class RealHarnessTests
     /// Harness, in scratch homes: a server a person registered by hand is read as somebody
     /// else's, its rows and comment stay, and no folder of a call is left behind.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheRealDeepSeekHarnessTakesOneLineBesideAPersonsOwn()
     {
@@ -580,7 +567,6 @@ internal sealed class RealHarnessTests
     }
 
     /// <summary>The real DeepSeek Harness prints the rows of a person's files as the fake does, and refuses a file with a line of the same form.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheRealDeepSeekHarnessPrintsWhatTheFakePrints()
     {

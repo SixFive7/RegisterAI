@@ -24,7 +24,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// </summary>
     /// <param name="before">The file, or null when there is none.</param>
     /// <param name="after">The file with the rule.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null, Approved)]
     [Arguments("{}", Approved)]
@@ -44,7 +43,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// JSON.stringify escapes: a quote, a backslash and what is below a space, as Claude Code
     /// 2.1.358 wrote the same text.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AStringKeepsItsCharacters()
     {
@@ -56,7 +54,6 @@ internal sealed class ClaudeSettingsJsonTests
     }
 
     /// <summary>A number keeps its text, where Claude Code's own write makes 1 of 1.0 and rounds a long integer; so does one in a list that is edited.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ANumberKeepsItsText()
     {
@@ -67,7 +64,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// <summary>Every occurrence of the rule goes, and the list stays, also when it is empty then.</summary>
     /// <param name="before">The file.</param>
     /// <param name="after">The file without the rule.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo__*\",1,\"x\",\"mcp__demo__*\"]}}", "{\n  \"permissions\": {\n    \"allow\": [\n      1,\n      \"x\"\n    ]\n  }\n}\n")]
     [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo__*\"]}}", "{\n  \"permissions\": {\n    \"allow\": []\n  }\n}\n")]
@@ -79,7 +75,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// <summary>A file in which nothing has to change is not written, whatever its format and also when it names a key twice.</summary>
     /// <param name="option">The <c>--tool-approval</c> word, null for none, or <c>unregister</c>.</param>
     /// <param name="file">The file.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null, "\uFEFF{\r\n\t\"permissions\": {\"allow\": [\"mcp__demo__*\"]},\r\n\t\"zz\": 1.0}")]
     [Arguments(null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}")]
@@ -102,7 +97,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// </summary>
     /// <param name="file">The file.</param>
     /// <param name="word">How it approves the server.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo__*\"]},\"permissions\":{\"allow\":[]}}", "none")]
     [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo__*\"],\"allow\":[]}}", "none")]
@@ -122,7 +116,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// <summary>A file Claude Code does not read, and one whose permissions or a list in it is of another kind, is refused with the file's name and the reason, by every edit.</summary>
     /// <param name="file">The file.</param>
     /// <param name="reason">Words the reason holds.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\n  // a comment\n  \"model\": \"opus\"\n}\n", "reading stops at line 2, byte 3")]
     [Arguments("{\n  \"model\": \"opus\",\n}\n", "reading stops at line 3, byte 1")]
@@ -138,14 +131,12 @@ internal sealed class ClaudeSettingsJsonTests
     public async Task AFileOfAnotherKindIsRefused(string file, string reason) => await RefusedAsync(Bytes(file), reason);
 
     /// <summary>A file nested more than a thousand deep is refused: written again with its indentation, a few kilobytes of it would be megabytes.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFileNestedTooDeepIsRefused() =>
         await RefusedAsync(Bytes("{\"zz\":" + new string('[', 5000) + new string(']', 5000) + "}"), "reading stops at line 1, byte ");
 
     /// <summary>A file that is not UTF-8, in a value, in a name or as a whole, is refused by every edit and nothing is thrown.</summary>
     /// <param name="hex">The file's bytes.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("7B227065726D697373696F6E73223A7B22616C6C6F77223A5B22FF225D7D7D")]
     [Arguments("7B22C328223A317D")]
@@ -154,7 +145,6 @@ internal sealed class ClaudeSettingsJsonTests
 
     /// <summary>An escaped half of a surrogate pair, which no UTF-8 text can hold, is never written as something else: the file is refused, wherever the half is.</summary>
     /// <param name="file">The file.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\"permissions\":{\"allow\":[\"\\ud800\"]}}")]
     [Arguments("{\"zz\":{\"deep\":[\"a\\udc00b\"]}}")]
@@ -173,7 +163,6 @@ internal sealed class ClaudeSettingsJsonTests
     /// has content already, and takes its rule out again. A file nested deeper than the 64
     /// levels .NET reads and the 1,000 it writes unless it is asked for more is edited too.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedExecutableEditsAFileWithContent()
     {

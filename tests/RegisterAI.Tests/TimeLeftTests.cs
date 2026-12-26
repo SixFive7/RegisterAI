@@ -30,7 +30,6 @@ internal sealed class TimeLeftTests
     /// <param name="timeout">The run's <c>--timeout</c>.</param>
     /// <param name="needed">What has to be left, in seconds.</param>
     /// <param name="refusal">What the refusal says about the time.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("add", "30", 3.0, "writing the entry needs 3 s, and 2.9 s of the 30 s allowed was left")]
     [Arguments("add", "5", 2.5, "writing the entry needs 2.5 s, and 2.4 s of the 5 s allowed was left")]
@@ -113,7 +112,6 @@ internal sealed class TimeLeftTests
     /// it, nothing is said to an app-server, the entry stays registered, and the advice
     /// about the settings and the error say what was left and what is needed.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheSettingsAreWrittenOnlyWithTheTimeThatNeeds()
     {
@@ -155,7 +153,6 @@ internal sealed class TimeLeftTests
     /// to an app-server, the exit code is 6, and the advice about the settings and the error
     /// say what was left and what is needed.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ANewCodexEntryIsApprovedOnlyWithTheTimeThatNeeds()
     {
@@ -196,7 +193,6 @@ internal sealed class TimeLeftTests
     /// left, because without it there is no entry at all. With nothing left it is not
     /// started, and the result says that the entry is gone.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnEntryAlreadyRemovedIsWrittenAgainWithWhateverIsLeft()
     {
@@ -235,7 +231,6 @@ internal sealed class TimeLeftTests
     /// so the entry reads unreadable and not absent, the run fails with exit code 1, and the
     /// entry is gone.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ACodexEntryAlreadyRemovedReadsUnreadableWhenNothingIsLeft()
     {
@@ -264,7 +259,6 @@ internal sealed class TimeLeftTests
     }
 
     /// <summary>A read is started while anything is left, and not when nothing is.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AReadIsStartedWhileAnythingIsLeft()
     {

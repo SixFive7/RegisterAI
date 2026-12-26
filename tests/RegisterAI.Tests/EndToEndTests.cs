@@ -19,7 +19,6 @@ internal sealed class EndToEndTests
     /// Register, status and unregister, each against a committed golden document with the
     /// scratch folder and the version replaced by placeholders.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task RegisterStatusAndUnregisterMatchTheirGoldenDocuments()
     {
@@ -59,7 +58,6 @@ internal sealed class EndToEndTests
     }
 
     /// <summary>A second register changes nothing, runs only the reads, and exits 0.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ARepeatedRegisterChangesNothing()
     {
@@ -97,7 +95,6 @@ internal sealed class EndToEndTests
     /// is stopped when the budget is spent, and one that is not there exits at once; in
     /// both the entry stays registered, and the exit code is 6.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCodexSettingsAreWrittenOverAppServersPipesAndReadBack()
     {
@@ -173,7 +170,6 @@ internal sealed class EndToEndTests
     /// A harness that hangs is stopped when the run's budget is spent: the run fails with
     /// exit code 1 well before the harness would have finished.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AHangingHarnessIsStoppedWhenTheBudgetIsSpent()
     {
@@ -203,7 +199,6 @@ internal sealed class EndToEndTests
     /// find theirs in every harness afterwards, and none is left when they take them out at the
     /// same moment.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task CallsAtTheSameMomentDoNotUndoEachOther()
     {
@@ -242,7 +237,6 @@ internal sealed class EndToEndTests
     /// harnesses: through the argument vector, Claude Code's file, Codex's list output and
     /// the document.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ANonAsciiPathSurvivesEveryHop()
     {
@@ -272,7 +266,6 @@ internal sealed class EndToEndTests
     /// is registered, has the time limits it knows, says which it does not, and carries the
     /// name a person knows it by.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ACallThatNamesNoHarnessGivesEachWhatItHas()
     {
@@ -307,7 +300,6 @@ internal sealed class EndToEndTests
     /// a start leaves out what is switched off, its answer shows an entry that is still there, one
     /// more call takes that away, and the next start without the option puts it back.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AProgramLeavesOutTheHarnessAPersonSwitchedOff()
     {
@@ -340,7 +332,6 @@ internal sealed class EndToEndTests
     /// The documents hold the shape describe publishes: the keys each object must have
     /// and may have, and every published word from its list.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheDocumentsHoldTheShapeDescribePublishes()
     {

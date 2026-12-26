@@ -17,7 +17,6 @@ internal sealed class DeepSeekLockTests
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
 
     /// <summary>The lock holds this process's id and a line feed while it is held, and is gone afterwards.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheLockNamesThisProcessAndGoesWithIt()
     {
@@ -34,7 +33,6 @@ internal sealed class DeepSeekLockTests
 
     /// <summary>A lock that is held, or of which nobody can say that its process is gone, is waited for, and the file is not written past it.</summary>
     /// <param name="held">What the lock holds, null for a folder in its place, with <c>own</c> for a process that runs; 4 is Windows' own process, which may not be asked.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("own\n")]
     [Arguments("own")]
@@ -71,7 +69,6 @@ internal sealed class DeepSeekLockTests
     }
 
     /// <summary>A lock whose process is gone is taken over at once, and neither it nor the claim it is taken over with stays. While another program has that claim, the lock is that program's to take.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ALockWhoseProcessIsGoneIsTakenOver()
     {
@@ -93,7 +90,6 @@ internal sealed class DeepSeekLockTests
     }
 
     /// <summary>A folder the lock cannot be made in is an error of its own, and not a lock somebody holds.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ALockThatCannotBeMadeIsAnErrorOfItsOwn()
     {

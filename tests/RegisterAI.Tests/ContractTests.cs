@@ -74,7 +74,6 @@ internal sealed partial class ContractTests
     }
 
     /// <summary>--version prints the version and a line feed, and nothing else.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task VersionPrintsTheVersionAndNothingElse()
     {
@@ -91,7 +90,6 @@ internal sealed partial class ContractTests
     /// and the reason, and runs nothing.
     /// </summary>
     /// <param name="row">The command line and the verb the error names.</param>
-    /// <returns>The test.</returns>
     [Test]
     [MethodDataSource(nameof(UsageErrors))]
     public async Task EveryUsageErrorIsOneJsonDocumentWithExitCode2((string[] Arguments, string? Verb) row)
@@ -114,7 +112,6 @@ internal sealed partial class ContractTests
     /// The help text and describe list the same verbs, options, placeholders, states,
     /// actions, advice codes and exit codes, both ways round.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task HelpAndDescribeAgree()
     {
@@ -193,7 +190,6 @@ internal sealed partial class ContractTests
     /// help, a verb's --help, help verb, and no arguments at all: text, with the exit
     /// codes 0, 0, 0 and 2.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task HelpIsTextAndNoArgumentsIsAUsageExit()
     {
@@ -218,7 +214,6 @@ internal sealed partial class ContractTests
     }
 
     /// <summary>license prints the repository's LICENSE file, byte for byte.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task LicensePrintsTheLicenseFile()
     {
@@ -233,7 +228,6 @@ internal sealed partial class ContractTests
     /// The tool never reads stdin: with stdin held open it still finishes, where a
     /// read would wait until the budget ran out.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task StdinIsNeverRead()
     {
@@ -253,7 +247,6 @@ internal sealed partial class ContractTests
     /// argument quoting: spaces, quotes, an apostrophe, a non-ASCII letter, variables
     /// in both spellings, an ampersand, an empty argument and a trailing backslash.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheCommandLineArrivesUnchanged()
     {

@@ -26,7 +26,6 @@ internal sealed class ClaudeElsewhereTests
     /// <c>approve</c>, and the advice names the rule and its file, for status and register.
     /// Both of a project's files count, and of two rules the deny is named.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AProjectsRuleIsNamedAndLeavesTheApprovalAsItIs()
     {
@@ -61,7 +60,6 @@ internal sealed class ClaudeElsewhereTests
     /// two spellings counts once; and nothing is read once the time is up, which is said of each
     /// project that has settings of its own.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task OnlyAProjectsOwnFilesOnALocalDriveAreRead()
     {
@@ -84,7 +82,6 @@ internal sealed class ClaudeElsewhereTests
     /// <summary>An organisation's file that is empty sets nothing: it hides no rule of a place that comes after it, and nothing is said of it.</summary>
     /// <param name="policy">The user's registry policy, or null.</param>
     /// <param name="word">The word.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null, "approve")]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny")]
@@ -107,7 +104,6 @@ internal sealed class ClaudeElsewhereTests
     }
 
     /// <summary>A byte order mark, which some editors put before the text, hides no rule: neither in Claude Code's user file, which lists the projects, nor in an organisation's.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AByteOrderMarkHidesNoRule()
     {
@@ -132,7 +128,6 @@ internal sealed class ClaudeElsewhereTests
     /// <param name="user">What the user's settings.json holds.</param>
     /// <param name="word">The word.</param>
     /// <param name="advice">How the advice begins, with <c>@</c> for the file, or null for none.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", Approved, "ask", "An organisation's ask rule mcp__* in '@' wins over the user's settings, so Claude Code asks before each of the server's tools.")]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", Approved, "deny", "An organisation's deny rule mcp__demo in '@' wins over the user's settings, so Claude Code does not offer the server's tools.")]
@@ -171,7 +166,6 @@ internal sealed class ClaudeElsewhereTests
     /// organisation's and a project's alike, because a rule in it could win. A project's
     /// that is not JSON is not, because Claude Code leaves its rules out as well.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ASettingsFileThatCannotBeReadIsNamed()
     {
@@ -202,7 +196,6 @@ internal sealed class ClaudeElsewhereTests
     /// A project's file is somebody else's as often as not: one of more than a megabyte is
     /// not read, nor one that would come from elsewhere first, and both are named.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AProjectsFileThatIsTooLargeOrKeptElsewhereIsNamedAndNotRead()
     {
@@ -221,7 +214,6 @@ internal sealed class ClaudeElsewhereTests
     /// <param name="file">managed-settings.json, or null.</param>
     /// <param name="list">The list of the project's rule.</param>
     /// <param name="user">What the user's settings.json holds.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", null, "deny", Approved)]
     [Arguments("{\"model\":\"any\"}", null, "ask", "{}")]
@@ -239,7 +231,6 @@ internal sealed class ClaudeElsewhereTests
     }
 
     /// <summary>Claude Code's user file is read as deep as its settings.json: for the entry, for the projects, and for another entry the rule covers.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ADeeplyNestedUserFileIsRead()
     {
@@ -257,7 +248,6 @@ internal sealed class ClaudeElsewhereTests
     }
 
     /// <summary>A folder of an organisation's parts that cannot be listed is named, because a rule in one of them could win.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AFolderOfPartsThatCannotBeListedIsNamed()
     {
@@ -293,7 +283,6 @@ internal sealed class ClaudeElsewhereTests
     /// <param name="part">A part in managed-settings.d, or null.</param>
     /// <param name="user">The user's registry policy, or null.</param>
     /// <param name="word">The word, over an approval in the user's settings.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "ask")]
     [Arguments("{\"managedSourcesBehavior\":\"merge\",\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "deny")]
@@ -342,7 +331,6 @@ internal sealed class ClaudeElsewhereTests
     /// register from writing the approval, and an entry that is not the caller's gets no
     /// advice about rules.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheWriteFollowsTheUsersFileAlone()
     {

@@ -23,7 +23,6 @@ internal sealed class MachineDetailsTests
         ["profile-path", "user-name", "machine-name", "account-sid", "mail-address", "drive-path"];
 
     /// <summary>The files a commit made now would hold carry no machine detail.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheTreeCarriesNoMachineDetail()
     {
@@ -34,7 +33,6 @@ internal sealed class MachineDetailsTests
     }
 
     /// <summary>No commit, message or identity in the history carries one.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheHistoryCarriesNoMachineDetail()
     {
@@ -48,7 +46,6 @@ internal sealed class MachineDetailsTests
     /// The published executable carries none either, and in particular not the folder
     /// it was built in.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ThePublishedExecutableCarriesNoMachineDetail()
     {
@@ -70,7 +67,6 @@ internal sealed class MachineDetailsTests
     /// Each rule finds what it is for, in the index, the working tree, the history and
     /// a binary file, and the allowed spellings pass.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task EveryRuleFindsWhatItIsForAndLetsTheAllowedSpellingsPass()
     {

@@ -13,7 +13,6 @@ internal sealed class DeepSeekStartTests
     private const string AppBatch = "@echo off\r\nset \"ELECTRON_RUN_AS_NODE=1\"\r\n\"%~dp0..\\..\\..\\..\\DeepSeek Harness.exe\" --expose-internals \"%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\" %*\r\n";
 
     /// <summary>The app's program and its own <c>dsh.cmd</c> give the same start: that program with its two fixed arguments, and the variable that keeps its window closed.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheAppIsStartedAsNodeWithItsScript()
     {
@@ -33,7 +32,6 @@ internal sealed class DeepSeekStartTests
 
     /// <summary>An app whose own batch file is gone, does not set the variable or runs another script is not started: nothing would say then that no window opens.</summary>
     /// <param name="batch">What the batch file holds, null for none.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments(null)]
     [Arguments("\"%~dp0..\\..\\..\\..\\DeepSeek Harness.exe\" \"%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\"")]
@@ -46,7 +44,6 @@ internal sealed class DeepSeekStartTests
     }
 
     /// <summary>An app whose own batch file cannot be read is not started and says why, and the harness beside it gets its entry.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnAppWhoseBatchFileCannotBeReadIsNotStarted()
     {
@@ -63,7 +60,6 @@ internal sealed class DeepSeekStartTests
     }
 
     /// <summary>The batch file is read when the app is looked for and again when it is started. When it cannot be read any more by then, the app is not started, because nothing would keep its window shut.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task AnAppWhoseBatchFileIsHeldOnceItIsFoundIsNotStarted()
     {
@@ -80,7 +76,6 @@ internal sealed class DeepSeekStartTests
     }
 
     /// <summary>npm's <c>dsh.cmd</c> gives Node.js with the package's script: the node.exe beside it before the one on the PATH, as the batch file has it.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheNpmPackageIsStartedInNode()
     {
@@ -110,7 +105,6 @@ internal sealed class DeepSeekStartTests
 
     /// <summary>Another file is not taken for it, and the answer says what is.</summary>
     /// <param name="name">The file.</param>
-    /// <returns>The test.</returns>
     [Test]
     [Arguments("dsh.cmd")]
     [Arguments("dsh.exe")]
@@ -127,7 +121,6 @@ internal sealed class DeepSeekStartTests
     /// uninstall record names and in its usual one, and then npm's global folder. What is no
     /// DeepSeek Harness is passed over, and all of it is said when there is none.
     /// </summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task ItIsLookedForOnThePathThenAsTheAppThenInNpmsFolder()
     {
@@ -167,7 +160,6 @@ internal sealed class DeepSeekStartTests
     }
 
     /// <summary>The fake opens its window without the variable, as the app does, so every test that starts it proves the variable was there.</summary>
-    /// <returns>The test.</returns>
     [Test]
     public async Task TheFakeAppOpensItsWindowWithoutTheVariable()
     {
