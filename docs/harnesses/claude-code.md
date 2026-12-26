@@ -160,7 +160,8 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 | Its own write makes the folder `settings.json.lock`, takes over one of 12 seconds old and not one of 8, and replaces the file through a temporary one | 2.1.353 | 2026-12-21 |
 | Its own write gives `settings.json` two spaces, line feeds and no byte order mark, whatever it had, and refuses a file with a comment | 2.1.358 | 2026-12-25 |
 | A `settings.json` whose `permissions` are of the wrong kind is ignored as a whole | 2.1.358 | 2026-12-25 |
-| A project's entry counts once the folder is trusted and the entry approved, whole and not merged | 2.1.358 | 2026-12-25 |
+| A project's entry counts in a session once the folder is trusted and the entry approved, whole and not merged | 2.1.358 | 2026-12-25 |
+| A `claude -p` run starts a project's server also where the folder is not trusted and the entry not approved, and refuses its tools without the rule | 2.1.353 | 2026-12-21 |
 | The product name is `Claude Code` in the native, npm and VS Code files, and `Claude` in the desktop app's | 2.1.347 | 2026-12-15 |
 | npm leaves a script as `bin\claude.exe` when the package's install script did not run | npm 11.20.0 | 2026-12-15 |
 | VS Code names the installed version in `extensions.json` and the replaced ones in `.obsolete` | VS Code 1.150.0 | 2026-12-15 |
