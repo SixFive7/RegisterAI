@@ -126,12 +126,28 @@ internal sealed class DeepSeekDumpTests
 
         await Assert.That(dump.Server("managed")!.Entry is { Command: "npx", Enabled: false }).IsTrue();
         await Assert.That(dump.Server("managed")!.File).IsEqualTo(@"X:\home\profiles\desktop\cordis.patch.yml");
+        await Assert.That(new DeepSeekDump(Head + Rows.Replace(@"by X:\home", @"by @deepseek-ai/dsh-other, \\server\share", StringComparison.Ordinal)).Server("managed")!.File).IsEqualTo(@"\\server\share\profiles\desktop\cordis.patch.yml");
         await Assert.That(dump.Server("remote")!.Entry is { Command: null, IsStdio: false }).IsTrue();
         await Assert.That(dump.Server("unsaid")!.Entry is { Command: "npx", IsStdio: false }).IsTrue();
         await Assert.That(dump.Server("grouped")!.Entry is { Command: "!!js process.env.X", Enabled: null }).IsTrue();
         await Assert.That(dump.Server("grouped")!.Entry!.Held is { ToolApproval: "approve", Settings: { StartupTimeout: null, ToolTimeout: null, Error: not null }, Problem: not null }).IsTrue();
         await Assert.That(dump.HoldsOther("g", "demo")).IsTrue();
         await Assert.That(dump.HoldsOther("inner", "grouped")).IsFalse();
+    }
+
+    /// <summary>A blank at the end of a value counts where it is printed. One that is printed bare, at the end of all, has lost it, and is not said to be another value.</summary>
+    /// <param name="printed">The value as it is printed.</param>
+    /// <param name="same">Whether it can be <c>abc</c> with a no-break space, and whether it can be <c>abc</c>.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("abc", "True True")]
+    [Arguments("\"abc\\r\\n\"", "False False")]
+    [Arguments("'abc '", "False False")]
+    public async Task ABlankAtTheEndOfAValueCountsWhereItIsPrinted(string printed, string same)
+    {
+        var entry = new DeepSeekDump($"{Head}- id: a\n  config:\n    serverName: demo\n    command: x\n    env:\n      TOKEN: {printed}").Server("demo")!.Entry!;
+
+        await Assert.That($"{entry.HasValue!("TOKEN", "abc\u00a0")} {entry.HasValue("TOKEN", "abc")}").IsEqualTo(same);
     }
 
     /// <summary>A value of a form that is not read makes its own entry not known, and no other.</summary>

@@ -200,7 +200,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
         RunOutcome outcome;
 
         // The file that says how it is started was read once before, to find it.
-        late ??= Launch.Problem;
+        late ??= Launch.Problem is { } why ? $"'{Program}', {why}" : null;
 
         try
         {

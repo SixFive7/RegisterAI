@@ -11,7 +11,7 @@ namespace RegisterAI.Tests;
 internal sealed class DeepSeekFileTests
 {
     private const string Line = """- {"insert":[{"id":"mcp-server-demo","name":"@deepseek-ai/dsh-mcp-client","config":{"serverName":"demo","transport":"stdio","command":"C:\\Apps\\Demo\\demo-mcp.exe","args":["--stdio"],"env":{"DEMO_HOME":"C:\\Apps\\Demo"}}}]}""";
-    private const string Long = """--a-long-argument with blanks in it C:\\Apps\\Demo\\ and more words after that blank C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\\it""";
+    private const string Long = """--a-long-argument with blanks in it x C:\\Apps\\Demo\\ and more --\\\\Apps\\\\ words after that blank C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\\it""";
     private const string Key = """-----BEGIN-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeK \n\n  indented\n-----END-----\n""";
 
     /// <summary>What the harness's own library makes of the line with that argument and that variable, a time limit and a switch, with <c>%</c> for the one blank at a line's end, seen 2026-12-26 at 0.3.0-rc.4.</summary>
@@ -30,8 +30,8 @@ internal sealed class DeepSeekFileTests
                         "args":
                           [
                             "--stdio",
-                            "--a-long-argument with blanks in it C:\\Apps\\Demo\\ and
-                              more words after that blank
+                            "--a-long-argument with blanks in it x C:\\Apps\\Demo\\
+                              and more --\\\\Apps\\\\ words after that blank
                               C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\
                               \\it"
                           ],

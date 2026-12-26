@@ -75,7 +75,7 @@ internal sealed class DeepSeekStartTests
         await Assert.That(run.Program).IsEqualTo(app);
         bench.Held.Add(new FileStream(bench.Scratch.In("app", "resources", "runtime", "cli", "bin", "dsh.cmd"), FileMode.Open, FileAccess.Read, FileShare.None));
 
-        await Assert.That((await Bench.DeepSeek.ReadAsync(run)).Unreadable!).Contains("whose command line could not be read: ");
+        await Assert.That((await Bench.DeepSeek.ReadAsync(run)).Unreadable!).Contains($"DeepSeek Harness could not be started: '{app}', whose command line could not be read: ");
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
