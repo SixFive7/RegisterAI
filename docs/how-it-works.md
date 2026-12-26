@@ -23,13 +23,14 @@ Steps 2 to 7 are done for each harness, and the answer holds a result for each.
 
 | Part | In `src/RegisterAI` |
 |---|---|
+| The start, and standard output and error | `Program.cs`, `Cli.cs`, `Terminal.cs` |
 | Commands, options and the parser | `CommandLine.cs` |
 | Published words, codes and their meanings | `Vocabulary.cs` |
 | The order of work and the decision | `Engine.cs` |
 | Whose entry it is | `Ownership.cs` |
 | What a harness is, the list of them, the search, and one harness's part of a run | `Harnesses/Harness.cs`, `HarnessList.cs`, `Finder.cs`, `HarnessRun.cs` |
 | All that is special about one harness | A folder of its own in `Harnesses/` |
-| Starting a harness's program | `HarnessProcess.cs`, `OwnJob.cs` |
+| Starting a harness's program and talking to it | `Runner.cs`, `Conversation.cs`, `HarnessProcess.cs`, `OwnJob.cs` |
 | Reading an entry from JSON | `Entries.cs` |
 | Changing a file that a harness writes too | `SettingsFile.cs` |
 | Keeping values out of the answer | `Redaction.cs` |
@@ -48,8 +49,8 @@ Five things look as if they could be simpler. Each is there because the simpler 
 arguments a second time. Measured on 2026-12-21: `%OS%` became `Windows_NT`, `a^b` became `ab`,
 and `a"&echo injected>injected.txt&"b` ran a command of its own. A server in `C:\Apps\R&D`
 would not arrive as asked. So the search passes a batch file over, and `--harness-exe` refuses
-one. For a harness that has nothing else, RegisterAI reads from it which program it starts, and
-starts that.
+one. For a harness that has nothing else, RegisterAI finds the program that the batch file would
+start by the folder it is in, and starts that.
 
 **RegisterAI puts itself in a Windows job first.** Windows ends everything in that job when
 RegisterAI is gone, whatever ended it. Otherwise a harness that is just being started when

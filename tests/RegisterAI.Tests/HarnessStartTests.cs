@@ -839,7 +839,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That(result.GetProperty("state").GetString()).IsEqualTo("unreadable");
         await Assert.That(result.GetProperty("error").GetString())
-            .IsEqualTo($"'codex mcp list --json' could not be started: An error occurred trying to start process '{fakes.Codex}' with working directory '{Profile}'. {Marshal.GetPInvokeErrorMessage(5)}, so what Codex has registered is not known.");
+            .IsEqualTo($"'codex mcp list --json' could not be started: An error occurred trying to start process '{fakes.Codex}' with working directory '{Profile}'. {Marshal.GetPInvokeErrorMessage(5).TrimEnd('.')}, so what Codex has registered is not known.");
     }
 
     /// <summary>Takes a right on a file away from everybody, this account included.</summary>

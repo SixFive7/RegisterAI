@@ -40,7 +40,7 @@ registerai status --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-
 
 - **Full paths**, for the server's program and for `--owned-root`.
 - **`--owned-root` on every call**, with your install folder. An entry that starts a program in
-  it is yours; that is how the entry of an older version of it is recognised.
+  it is yours; that is how the entry of an older version of your server is recognised.
 - **The harnesses you mean.** `all` grows: a later version of RegisterAI can know a harness
   that yours does not. Show every harness in the answer, or name the ones you support.
 - **`--tool-approval unset` on every `register`, when the harness should decide whether it
@@ -62,7 +62,7 @@ if ($answer.error) { "Problem: $($answer.error)" }
 foreach ($result in $answer.results) {
     "$($result.harness): $($result.action)"
     foreach ($advice in $result.advice) { "  To do: $($advice.text)" }
-    if ($result.after.state -eq 'ours-stale') { "  Problem: there is no program at $($result.after.command)" }
+    if ($result.after.state -eq 'ours-stale' -and $result.action -notin 'failed', 'harness-not-found') { "  Problem: there is no program at $($result.after.command)" }
     if ($result.error -and $result.action -ne 'harness-not-found') { "  Problem: $($result.error)" }
 }
 ```
@@ -81,7 +81,8 @@ deepseek-harness: harness-not-found
   Code 6 is the one to know: the entry is done, but its approval or a time limit is not as you
   asked.
 - **Look at `after.state`.** `ours-stale` after a `register` means that there is no file at the
-  path you gave; the exit code is 0 all the same. Copy your files before you register.
+  path you gave; the exit code is 0 all the same. Copy your files before you register. With the
+  action `failed` or `harness-not-found` it is your old entry, still there.
 - When a change failed, show the person `manual` as well: the line that writes or removes the
   entry by hand. It is null for a harness that has no command for that.
 - Accept keys, words and harnesses you do not know:

@@ -38,8 +38,8 @@ rights.
 | [**Codex**](docs/harnesses/codex.md) | `codex` | Only if you want it to |
 | [**DeepSeek Harness**](docs/harnesses/deepseek.md) (preview) | `deepseek-harness` | Never: it has no such question |
 
-Do you use DeepSeek's models in another harness of this list? Then register with that harness: by
-DeepSeek's own guides its list of servers stays the same.
+Do you use DeepSeek's models in another harness of this list? Then register with that harness: it
+keeps its own list of servers.
 
 Is yours not here? [Ask for it, or add it](docs/adding-a-harness.md).
 

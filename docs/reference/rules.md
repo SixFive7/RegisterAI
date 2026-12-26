@@ -63,8 +63,9 @@ such as the length of a name, it is `failed`. A dry run decides the same and wri
 ## A write counts when it reads back
 
 After every write RegisterAI reads the entry again. An entry that `register` wrote counts when
-it has the command, the arguments and the variables you asked for, with their values where the
-harness shows them; an `unregister` counts when your entry is gone. One that somebody made in
+the harness's command succeeded and the entry has the command, the arguments and the variables
+you asked for, with their values where the harness shows them; an `unregister` counts when your
+entry is gone. One that somebody made in
 another place of the harness can show then, as `foreign`. A change that does not count is
 `failed`, with exit code 1, whatever the harness said.
 
@@ -77,7 +78,9 @@ the advice says so.
 `--timeout` is the time for the whole run. A write that is cut off half way can leave a lock
 file of the harness behind, which makes the next change wait. So RegisterAI starts one only
 while 3 seconds are left, or half of `--timeout` when that is less. Before an entry is removed
-and added again, twice that has to be left: with a `--timeout` of 6 or less that is never so.
+and added again, twice that has to be left: with a `--timeout` of 6 or less that is never so. A
+time limit alone, in a line RegisterAI writes itself, is written with whatever is left: that file
+is replaced in one step.
 
 When too little is left, that write is not started, and `error` says how much was needed. What
 was written before it stays. Pass a longer `--timeout` then. A read starts while anything is
@@ -95,12 +98,14 @@ whoever registers a server has chosen to use it.
 | `approve` | approves | stays | approves, unless that setting covers other servers too; the advice then says so | stays, and the advice says so |
 | `unset` | nothing is written | taken away | stays | stays |
 
-- **A choice somebody made stays.** Only `approve` writes over a setting that asks.
+- **A choice somebody made stays.** Only `approve`, or a harness's own word, writes
+  over a setting that asks.
 - **`unset` has to be passed every time.** An entry without an approval looks like one that
   never had it, so the next `register` without the option approves it.
 - **Every harness takes the option**, so one call can name them all. A harness that never
   asks has nothing to write. `unset` cannot make it ask, and the advice says so.
-- **`unregister` takes the approval out** that `register` wrote.
+- **`unregister` takes the approval out** that `register` wrote, unless another entry there
+  needs the same rule.
 
 Where the approval is kept, and what can win over it, is on the page of each harness under
 "Tool approval".
@@ -125,7 +130,8 @@ RegisterAI changes these, and nothing else:
   no such command, RegisterAI writes one line in its configuration file itself.
 - **The approval and the time limits of your own entry**, through the harness's own
   interface. Where a harness has none for the approval, RegisterAI adds or takes out the rules
-  for this server alone in its settings file itself.
+  for this server alone in its settings file itself. Where it has no command for entries, the
+  time limits are in the line RegisterAI writes.
 
 The row "Files RegisterAI writes itself" in the
 [comparison](../harnesses/README.md#side-by-side) says for which harness that is.
@@ -138,7 +144,7 @@ It never
 - writes a project's files;
 - changes an entry that is not yours, unless you pass `--take-over`;
 - writes in the registry. It reads the PATH there, and what a harness's page names;
-- asks a question or reads its input, and opens no window;
+- asks a question, reads its input or opens a window;
 - makes a network call of its own;
 - needs administrator rights;
 - keeps files or settings of its own.

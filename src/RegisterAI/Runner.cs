@@ -42,7 +42,7 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
     public string Ending => this switch
     {
         { TimedOut: true } => "did not finish in time and was stopped",
-        { Failure: { } failure } => "could not be started: " + failure,
+        { Failure: { } failure } => "could not be started: " + failure.TrimEnd('.'),
         { NotUtf8: true } => "printed output that is not UTF-8",
         _ => "exited " + ExitCode,
     };

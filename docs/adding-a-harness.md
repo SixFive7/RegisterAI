@@ -37,7 +37,7 @@ empty folder. Write down the version and the day of each fact.
 | What is its program called, and where do its installers put it? Is there another program of that name? | `Places`, `NotThisProgram`; `Launch` when it is a batch file |
 | Which command adds a server for the user, and in which order do name, variables and command go? | `AddArguments` |
 | What happens when the name exists already, and when there is nothing to remove? | `RewriteAsync`: whether a remove and an add lose something |
-| Which command or file shows an entry? Does it show the values of variables? | `ReadAsync`, and `HasValue` of the entry, which `Entries.FromJson` fills in by itself: leave it null when the harness shows stars, or no write with a variable counts. `File`, when the harness has more than one file |
+| Which command or file shows an entry? Does it show the values of variables? | `ReadAsync`, and `HasValue` of the entry, which `Entries.FromJson` fills in by itself: set it to null when the harness prints stars in place of a value, or every write with a variable fails. `File`, when the harness has more than one file |
 | Do quotes, `%`, `$`, a backslash at the end and an accented letter come back unchanged? | Whether it can be supported |
 | Which file holds the entries, and which variable moves it? | `ConfigFile`, and the tests |
 | Does it replace variables in a command, and in which spelling? | `Expand` |
@@ -192,7 +192,8 @@ Keep [its headings in their order](harnesses/README.md#what-every-harness-page-h
   [form for a problem](../.github/ISSUE_TEMPLATE/problem.yml);
 - an entry in the [changelog](../CHANGELOG.md), under `[Unreleased]`.
 
-The other pages stay as they are.
+The quick start of the [README](../README.md) and [the page for installers](installers.md) show
+output with a line for each harness, so yours goes there too. The other pages stay as they are.
 
 ## Done when
 

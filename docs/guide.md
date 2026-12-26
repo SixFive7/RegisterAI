@@ -82,9 +82,9 @@ Run `register` again, with:
 
 | You want to | Add |
 |---|---|
-| Start another program of yours | Nothing: give the new command after `--`, with all its arguments and `--env` variables. Your entry is replaced, and what you do not name is gone |
-| Change its arguments | `--replace`, with the new arguments after the command. Without it your entry keeps the old ones, and the advice `entry-differs` says so |
-| Give it a variable | `--replace --env 'DEMO_HOME=C:\Apps\Demo'`. Repeat `--env` for every variable it needs: one you do not name is gone |
+| Start another program of yours | Nothing: give the new command after `--`, with all its arguments and `--env` variables. Your entry is replaced. An argument or a variable you do not name is gone, and a time limit stays |
+| Change its arguments | `--replace`, with all its arguments after the command and `--env` for every variable it has: one you do not name is gone. Without `--replace` your entry keeps the old ones, and the advice `entry-differs` says so |
+| Give it a variable | `--replace --env 'DEMO_HOME=C:\Apps\Demo'`. Repeat `--env` for every variable it needs, and give all its arguments after the command: what you do not name is gone |
 | Give the server more time | `--tool-timeout 600` or `--startup-timeout 60`, with a [harness that has them](harnesses/README.md#side-by-side) in place of `all` |
 | Replace an entry somebody else wrote | `--take-over`. Look at that entry first |
 

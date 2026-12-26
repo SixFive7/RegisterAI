@@ -74,13 +74,15 @@ lines in this file.
   The message names that harness, and nothing runs. Before, `--client all` with a time limit or a
   word such as `prompt` set it in Codex and passed over Claude Code. Make two calls now.
 
-- 💥 **`--tool-approval unset` takes away `approve` alone.**
-  In 0.4.0 it took away every word, such as `prompt`. A choice that asks stays now.
+- 💥 **No option takes away a word such as `prompt` in one call any more.**
+  In 0.4.0 `--codex-tool-approval unset` did. `--tool-approval unset` took away `approve` alone,
+  and still does. Write `approve` first, and take that away with a second call.
 
 - 🔒 **`register` approves the server's tools in Claude Code too.**
   Claude Code runs them without asking, as Codex did since 0.4.0. RegisterAI adds one rule to your
   `settings.json`, and `unregister` takes it out. Everything else in that file stays.
-  `--tool-approval unset`, passed on every call, writes no approval and takes one away. When
+  `--tool-approval unset`, passed on every call, writes no approval and takes one away.
+  `toolApproval` was null for Claude Code, and is now `approve`, `ask`, `deny` or `none`. When
   RegisterAI cannot write the rule, the exit code is 6: for a name that holds `__` or ends in `_`,
   and for a `settings.json` that Claude Code cannot read, such as one with a comment.
 
@@ -103,7 +105,9 @@ lines in this file.
 
 - 🔧 **A change is started only while 3 seconds of `--timeout` are left.**
   Or half of `--timeout`, when that is less. A change that is cut off can leave a lock file of the
-  harness behind, and the next one then waits for it. `error` says how much time was needed.
+  harness behind, and the next one then waits for it. One that removes the entry and adds it again
+  needs twice that, so it always fails with a `--timeout` of 6 or less. `error` says how much time
+  was needed.
 
 - 🔧 **Ending RegisterAI from outside also ends the harness it started.**
   What that harness started ends with it. Before, it ran on, or stayed behind for good when it was
@@ -172,8 +176,8 @@ lines in this file.
 
 - 🔒 **More ways in which a secret could reach the output are closed.**
   A message from Codex about a damaged `config.toml` quoted the line it stopped at, which can hold
-  a secret of any server. And a value given with `--env` showed when it held a tab or a line feed,
-  when it began with another value of the call, or when Codex repeated it in a refusal.
+  a secret of any server. And a value given with `--env` showed when it held a tab or a line feed
+  that the harness printed as `\t` or `\n`, when it began with another value of the call, or when Codex repeated it in a refusal.
 
 ## [0.4.0] - 2026-12-21
 

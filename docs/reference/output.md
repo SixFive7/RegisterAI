@@ -44,7 +44,7 @@ other stays, and standard error says why. What the run did is done by then: `sta
 | `action` | `register`, `unregister` | What was done. See [actions](#actions). |
 | `ran` | `register`, `unregister` | Every harness command that was run: `argv`, `exitCode` and `timedOut`. One that was not started because too little time was left has no exit code. |
 | `said` | `register`, `unregister` | What the harness printed while it wrote. |
-| `manual` | `register`, `unregister` | The PowerShell line that writes or removes the entry by hand, without its approval and time limits. `<value>` stands for each variable's value. Null for a harness that has no command for it. |
+| `manual` | `register`, `unregister` | The PowerShell line that writes or removes the entry by hand, without its approval and time limits. When an entry of that name is still there, remove it before you add one. `<value>` stands for each variable's value. Null for a harness that has no command for it. |
 
 A `status` result carries the entry's keys itself, in place of `before` and `after`.
 
@@ -55,7 +55,7 @@ A `status` result carries the entry's keys itself, in place of `before` and `aft
 | `state` | Whose entry it is and whether it is right. See [states](#states). |
 | `command`, `args` | The command line in the entry. |
 | `env` | The names of its variables, never their values. |
-| `resolvesTo` | The file the command names, as the harness would find it. Null when there is none. |
+| `resolvesTo` | The full path the command names, as the harness would find it, also when that file is gone. Null for a file name that is not found on the PATH, for a path that is not full, and where there is no entry. |
 | `enabled` | Whether the entry is switched on, true or false. Null where the harness has no such switch or does not say, and where there is no entry. |
 | `toolApproval` | Whether the harness runs the server's tools without asking: `approve` when it does, `none` when the entry says nothing, or the harness's own word, which its page explains. A rule for one tool is not looked at. |
 | `settings` | The entry's time limits in seconds, `startupTimeout` and `toolTimeout`, each null when it is not set, and `error`, which says why they could not be read. Null for a harness without time limits. |
@@ -83,7 +83,7 @@ the PC is then `absent` and not `unknown`, and `harnessPath` is null.
 
 | Action | Meaning |
 |---|---|
-| `none` | Nothing was written: the entry named your command already or, for `unregister`, was not there. Also when only a time limit or the approval was wrong and could not be set; the exit code is then 6. |
+| `none` | Nothing was written: the entry named your command already or, for `unregister`, was not there. `unregister` can then still take out an approval that was left behind. Also when only a time limit or the approval was wrong and could not be set; the exit code is then 6. |
 | `added` | The entry was written where there was none. |
 | `replaced` | Your entry, or one you took over, was written again. |
 | `updated` | The entry was kept, and its approval or a time limit was written and reads back. |
@@ -102,7 +102,7 @@ does not change the exit code.
 |---|---|
 | `restart-session` | After any change to the entry. A session or thread that is open does not see it until a new one is started; the text says what to do in this harness. |
 | `restart-for-path` | In a harness that looks only on the PATH it was started with: the entry names a bare command found on the PATH. A harness started before that folder was on the PATH has to be started again. |
-| `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. It says which, what it reads and why. |
+| `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. It says which, what it reads and why. `status` says it in `error` alone. |
 | `approval-overridden` | A rule outside the user's own settings, an organisation's or a project's, wins over the approval, or a settings file of theirs could not be read, so whether one wins is not known. It names the rule and its file, or that file. RegisterAI leaves both. |
 | `entry-differs` | `register` kept your entry, which names your command and has other arguments or variables than the call. It names what differs. `--replace` writes what you asked. |
 | `entry-disabled` | Your entry is switched off in the harness, so the server is not started. RegisterAI leaves it off, and says how to switch it on or gives the harness's reason. |
@@ -111,7 +111,7 @@ does not change the exit code.
 
 | Code | Meaning | What a caller does |
 |---|---|---|
-| 0 | Every change was made and read back, or none was needed. An entry that already names your command keeps the arguments and variables it has, and the advice `entry-differs` says when they are not those of the call. | Show the `advice`. |
+| 0 | Every change was made and read back, or none was needed. | Show the `advice`. |
 | 1 | A change failed, ran out of time or could not be confirmed, or the document could not be written. | Show `error` and `manual`. Without a document, standard error says why. |
 | 2 | A usage error: the command line was not understood. Nothing was run. | Correct the call. |
 | 3 | Refused: the entry belongs to somebody else. | Ask the person before you pass `--take-over`. |
@@ -123,7 +123,8 @@ With more than one harness there is still one code: the first of 1, 4, 3, 5, 6 a
 applies. One harness can fail while another is done, so look at each result. With `--harness
 all`, a harness that was not found has an `error` as well, and does not change the code. For
 `status` a foreign entry is an answer and not a refusal, so it gives 0. A dry run gives 1
-when it finds that the change would fail.
+when it finds that the change would fail, and 6 when the approval could not be written or taken
+out.
 
 ## Values that are kept out
 
@@ -132,7 +133,8 @@ A variable's value can be a secret, so RegisterAI keeps it out of the document:
 - `env` names each variable without its value;
 - `ran` shows `<redacted>` in the value's place, and `manual` shows `<value>`;
 - in what a harness printed, every `--env` value of three characters or more becomes
-  `<redacted>`, and so does what it quotes from a configuration file it cannot read;
+  `<redacted>`, and so does what it quotes from a configuration file it cannot read. Where two
+  values overlap in what it printed, a part of one can stay;
 - RegisterAI's own error about such a file gives the place in it, and no value from it;
 - `entry-differs` names a variable that has another value, and shows neither value;
 - an unquoted value with a blank is cut by your shell, and a usage error can then repeat the rest
@@ -143,8 +145,9 @@ argument. The paths in a document can hold a Windows user name. Look before you 
 
 ## What describe prints
 
-`registerai describe` has the keys `verbs`, `harnesses`, `states`, `actions`, `advice`, `exitCodes`,
-`exitCodeOrder` and `output`, the JSON Schema of the document. It names the exit codes 0 to 6
+`registerai describe` has the keys `tool`, `version`, `schema`, `verb`, `summary`, `verbs`,
+`harnesses`, `states`, `actions`, `advice`, `exitCodes`, `exitCodeOrder` and `output`, the JSON
+Schema of the document. It names the exit codes 0 to 6
 `done`, `failed`, `usage`, `foreign`, `unreadable`, `harness-not-found` and `settings-not-set`.
 
 ## Compatibility

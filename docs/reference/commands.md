@@ -106,7 +106,8 @@ argument and unchanged, so your shell must not change it first:
 
 - **PowerShell and bash:** single quotes, `'${LOCALAPPDATA}/Demo/demo-mcp.exe'`.
 - **Windows PowerShell 5.1** also drops double quotes inside an argument and an empty argument,
-  and spoils one that has a blank and ends in a backslash. Use PowerShell 7 for those.
+  and spoils one that has a blank and ends in a backslash. Use PowerShell 7.3 or later for
+  those.
 - **cmd.exe** expands `%NAME%` even inside double quotes, and leaves `${NAME}` alone.
 
 `--dry-run` shows exactly what arrived.
@@ -120,6 +121,7 @@ Exit code 2, one JSON document with the reason in `error`, and nothing is run:
 - an option without its value, one that takes none and has one, or one given twice that is not
   repeatable;
 - a `register` without a command after `--`, or a word before `--` that is no option;
+- an empty command after `--`, or any `--` after `describe` or `license`;
 - a `--name` with another character than letters, digits, `-` and `_`;
 - an `--env` without `=`, or whose key is not letters, digits and `_` or starts with a digit, or
   the same key twice;

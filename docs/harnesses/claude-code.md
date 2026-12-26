@@ -68,7 +68,8 @@ that refuses wins over one that asks, and one that asks wins over one that appro
 
 - **The rule names the server and not its program.** It holds for every server of that name,
   one that a project defines included. A `claude -p` run starts a project's servers without
-  a question, so there the rule alone decides whether a tool asks.
+  a question, so there the rule alone decides whether their tools run: without it Claude Code
+  refuses them.
 - **`unregister` takes the rule out**, unless Claude Code still has another entry that needs
   it.
 - **A name that holds `__` or ends in `_` gets no rule**, because Claude Code would read it as
@@ -113,9 +114,10 @@ alone reaches an open session after your next message.
 
 - **`settings.json` cannot be read or written.** The entry is registered, the exit code is 6,
   and `error` says why. A rule in it that wins gives no 6: `toolApproval` shows it, and with
-  `--tool-approval approve` an advice names it.
+  `--tool-approval approve` an advice says that it wins.
 - **A file is held by another program.** RegisterAI tries for about 2 seconds, and then
-  leaves the file as it was.
+  leaves the file as it was. When it is only Claude Code's lock on `settings.json` that is held
+  that long, RegisterAI writes without it, as Claude Code itself does.
 - **`claude mcp add` was cut off.** Claude Code can keep its lock, `.claude.json.lock`. The
   next add then takes 10 to 13 seconds, so do not set `--timeout` below 30.
 

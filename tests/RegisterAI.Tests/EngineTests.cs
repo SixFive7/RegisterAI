@@ -426,8 +426,8 @@ internal sealed class EngineTests
         await Assert.That(silent.Error!).Contains("It printed nothing.");
         await Assert.That(silent.Error!).DoesNotContain("'said'");
 
-        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? RunOutcome.NotStarted("Access is denied") : null;
-        await Assert.That((await bench.RunAsync(register)).Results[0].Error!).Contains("Access is denied");
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? RunOutcome.NotStarted("Access is denied.") : null;
+        await Assert.That((await bench.RunAsync(register)).Results[0].Error!).IsEqualTo("claude.exe could not be started: Access is denied while writing the entry. It printed nothing.");
 
         // Exit 0 and nothing written: the read-back is what decides.
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(0, "Added", false, null) { Printed = "Added" } : null;

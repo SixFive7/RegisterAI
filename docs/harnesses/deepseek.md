@@ -69,8 +69,10 @@ The harness writes this file too, when you change something in its settings, and
 RegisterAI's line over several. RegisterAI still knows that as its own.
 
 - **RegisterAI changes only a line of its own form.** An entry of the same name that was made
-  by hand stays, and `--take-over` and `--replace` fail on it: take it out by hand. One from
-  the app's Connectors page they do replace, and it is back after `unregister`. That one is in
+  by hand, or on the app's Settings page, stays. `--take-over` and `--replace` fail on it, and
+  so does `unregister` when it is yours: take it out yourself.
+- **One from the app's Connectors page** `--take-over` and `--replace` do replace, and it is
+  back after `unregister`. What the app's pages write is in
   `profiles\desktop\cordis.patch.yml` in the same folder, and `config` in the output names it.
 - **A name has at most 32 characters** here, and a longer one fails.
 - **Variables in a command are not replaced**, so give the full path.
@@ -103,8 +105,8 @@ of entry.
 - **A command without a folder** is looked for on the PATH the harness was started with. The
   advice `restart-for-path` says when it has to be restarted.
 - **An entry that is switched off** is not started, and `enabled` is then false. Its row says
-  `"disabled": true`, or `"enabled": false` for a server of the app's own pages. Take that out to
-  switch it on. The advice `entry-disabled` names the file.
+  `"disabled": true`, or `"enabled": false` for a server of the app's Settings page. Take that
+  out to switch it on. The advice `entry-disabled` names the file.
 
 ## When something fails
 
@@ -117,7 +119,8 @@ when only a time limit had to change. Your file stays as it was, but for the las
 - **The file changed while RegisterAI was trying**, or another program held its lock for 2
   seconds. Run it again.
 - **The file has another form than RegisterAI can add a line to**: a list on one line, one that
-  starts with a byte order mark, or one that is not UTF-8.
+  starts with a byte order mark, or one that is not UTF-8. With that mark right before a row the
+  harness cannot read the file either, and that is the first case.
 - **After `unregister` your server is still in the app's own file.** Take it out in the app.
 
 The harness quotes lines of the file in its own errors, which can hold a secret. RegisterAI

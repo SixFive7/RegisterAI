@@ -46,7 +46,8 @@ itself also reads the settings an organisation put on your PC.
 
 [AGENTS.md](AGENTS.md) has them all, and names the test where one holds it. The ones you meet first:
 
-- Warnings are errors, and no test is skipped.
+- Warnings are errors, and no test is switched off. One that needs a real harness skips itself
+  where that is not installed.
 - Every source file opens with the two-line licence header.
 - No characters that a keyboard does not have, such as long dashes and curly quotes.
 - No user name, PC name or profile path in any file or commit. Examples use the server `demo` in
@@ -58,12 +59,13 @@ itself also reads the settings an organisation put on your PC.
   value holds it.
 - A fact about a harness has its version and its day.
 - A change a user can notice gets an entry under `[Unreleased]` in the
-  [changelog](CHANGELOG.md). It opens with an icon from the legend and a bold headline of at most
-  100 characters.
+  [changelog](CHANGELOG.md). It opens with an icon from the legend and a bold headline: one
+  sentence with a full stop, of at most 100 characters. The text after it does not repeat it.
 
 ## Making a release
 
-For the maintainer: move the entries under `## [x.y.z] - <date>`, commit and push. Then run
+For the maintainer: move the entries under `## [x.y.z] - <date>`, open that section with a
+paragraph on what the release is, commit and push. Then run
 `pwsh build/New-Release.ps1 -Version <x.y.z>` from a clean tree. It tags the commit, publishes,
 runs every test with the real harnesses, scans the program for details of the PC, and creates
 the GitHub release from the changelog.
