@@ -30,7 +30,7 @@ network call of its own and needs no administrator rights. The
 
 ## What to know about the approval
 
-A `register` that does not say otherwise lets the harness run every tool of that server without
+A `register` that does not say otherwise lets the harness run that server's tools without
 asking. Whoever calls RegisterAI for somebody else should tell them. `--tool-approval unset`
 takes an approval away and writes none. A setting that asks or refuses stays, but
 `--tool-approval approve` writes over one that asks.

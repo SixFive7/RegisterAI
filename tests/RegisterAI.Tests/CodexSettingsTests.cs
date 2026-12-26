@@ -514,7 +514,7 @@ internal sealed class CodexSettingsTests
 
     /// <summary>
     /// An app-server that is not there, has no <c>config/value/write</c>, dies at the
-    /// first write or never answers leaves the entry registered, with exit code 6, and the
+    /// first write, refuses the client or never answers leaves the entry registered, with exit code 6, and the
     /// advice and the error say what happened.
     /// </summary>
     /// <param name="mode">How the model's app-server misbehaves.</param>
@@ -524,6 +524,7 @@ internal sealed class CodexSettingsTests
     [Arguments("absent", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 1, saying: Error: stdin is not a terminal")]
     [Arguments("no-value-write", "tool_timeout_sec asked 700, reads not set: Codex refused the write: Invalid request: unknown variant `config/value/write`")]
     [Arguments("crash", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 101, and it ended its output after answering 0 of 2 writes, saying: thread 'main' panicked")]
+    [Arguments("refuse-initialize", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 0, and it refused initialize: This client is not supported, saying: The client was refused.")]
     [Arguments("silent", "tool_timeout_sec asked 700, reads not known: 'codex app-server' did not answer in time and was stopped")]
     public async Task AnAppServerThatCannotWriteKeepsTheEntryAndSaysWhy(string mode, string why)
     {
@@ -610,7 +611,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(finished).IsFalse();
     }
 
-    /// <summary>A write whose read back fails is reported, and the entry stays registered.</summary>
+    /// <summary>A write whose read back fails is reported, and the entry stays registered. Codex's own full stop does not make two of them.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task AReadBackThatFailsIsReportedAndTheEntryStaysRegistered()
@@ -618,7 +619,7 @@ internal sealed class CodexSettingsTests
         using var bench = Bench.Create("readback");
 
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
+            ? new RunOutcome(1, "Error: the read failed.", false, null) { Printed = "Error: the read failed." }
             : null;
 
         var result = await bench.RunAsync(Register(bench, "--tool-timeout", "700"));

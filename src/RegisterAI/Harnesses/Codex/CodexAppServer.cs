@@ -134,7 +134,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
                 return;
 
             case { Error: { } refused }:
-                Failure = "it refused initialize: " + refused;
+                Failure = "it refused initialize: " + refused.TrimEnd('.');
                 return;
         }
 

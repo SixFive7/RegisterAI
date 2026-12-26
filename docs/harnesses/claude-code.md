@@ -48,8 +48,8 @@ Claude Code keeps a command as it is given and replaces `${NAME}` and `${NAME:-d
 when it starts the server. RegisterAI does the same when it works out whose entry it is.
 
 **A project's own entry**, in its `.mcp.json`, takes the place of yours in that project once
-the person has trusted the folder and approved that entry, or without a question in a
-`claude -p` run.
+the person has trusted the folder and approved that entry. A `claude -p` run starts it without
+a question, unless the person refused it.
 
 ## Tool approval
 
@@ -68,14 +68,14 @@ organisation's settings on this PC say together, or null when your file cannot b
 that refuses wins over one that asks, and one that asks wins over one that approves.
 
 - **The rule names the server and not its program.** It holds for every server of that name,
-  one that a project defines included. A `claude -p` run starts a project's servers without
-  a question, so there the rule alone decides whether their tools run: without it Claude Code
-  refuses them.
+  one that a project defines included. A `claude -p` run starts a project's servers without a
+  question, unless the person refused one. Their tools then run when a rule approves them, and
+  are refused without one.
 - **`unregister` takes the rule out**, unless Claude Code still has another entry that needs
   it.
 - **A name that holds `__` or ends in `_` gets no rule**, because Claude Code would read it as
-  a rule for another server. Its tools keep asking, and the exit code is 6 unless you pass
-  `--tool-approval unset`.
+  a rule for another server as well. Its tools keep asking, and the exit code is 6 unless you
+  pass `--tool-approval unset`.
 
 **To be asked after every later `register` as well**, put `mcp__<name>__*` under
 `permissions.ask` in that file yourself. RegisterAI leaves it there, unless you pass
@@ -152,16 +152,17 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 | The entry lives in `.claude.json`, or in `.config.json` where that exists | 2.1.358, test | 2026-12-25 |
 | `mcp add` and `mcp remove` take 0.5 to 1.75 seconds on a PC in normal use | 2.1.353 | 2026-12-21 |
 | An add that was cut off left the lock in 3 of 13 tries | Version not noted | 2026-12-15 |
-| The rule in `permissions.allow` lets every tool of the server run, and a rule that asks or refuses wins over it | 2.1.353 | 2026-12-21 |
-| The server's name in a rule ends at the first `__` after `mcp__` | 2.1.353 | 2026-12-21 |
+| The rule in `permissions.allow` lets the server's tools run, except one the server marks with `anthropic/requiresUserInteraction`, and a rule that asks or refuses wins over it | 2.1.353 | 2026-12-21 |
+| A rule `mcp__a__b__*` approves the server `a__b`, and also the tools of a server `a` whose names begin with `b__` | 2.1.353 | 2026-12-21 |
 | An open session reads a changed rule before its next answer | 2.1.353 | 2026-12-21 |
 | `*` in a rule stands for any text, and is the only character that does | 2.1.358 | 2026-12-25 |
-| A rule in `.claude\settings.json` or `settings.local.json` of the folder a session starts in counts, trusted or not | 2.1.358 | 2026-12-25 |
+| A rule that asks or refuses, in `.claude\settings.json` or `settings.local.json` of the folder a `claude -p` run starts in, counts, trusted or not | 2.1.358 | 2026-12-25 |
 | Its own write makes the folder `settings.json.lock`, takes over one of 12 seconds old and not one of 8, and replaces the file through a temporary one | 2.1.353 | 2026-12-21 |
 | Its own write gives `settings.json` two spaces, line feeds and no byte order mark, whatever it had, and refuses a file with a comment | 2.1.358 | 2026-12-25 |
 | A `settings.json` whose `permissions` are of the wrong kind is ignored as a whole | 2.1.358 | 2026-12-25 |
-| A project's entry counts in a session once the folder is trusted and the entry approved, whole and not merged | 2.1.358 | 2026-12-25 |
-| A `claude -p` run starts a project's server also where the folder is not trusted and the entry not approved, and refuses its tools without the rule | 2.1.353 | 2026-12-21 |
+| `claude mcp get` shows a project's entry in place of the person's once the folder is trusted and the entry approved, whole and not merged | 2.1.358 | 2026-12-25 |
+| A `claude -p` run starts a project's server also where the folder is not trusted or nobody has approved the entry, but not one the person refused | 2.1.353 | 2026-12-21 |
+| A `claude -p` run refuses the tools of a project's server without a rule that approves them; tried in a trusted folder with the entry approved | 2.1.353 | 2026-12-21 |
 | The product name is `Claude Code` in the native, npm and VS Code files, and `Claude` in the desktop app's | 2.1.347 | 2026-12-15 |
 | npm leaves a script as `bin\claude.exe` when the package's install script did not run | npm 11.20.0 | 2026-12-15 |
 | VS Code names the installed version in `extensions.json` and the replaced ones in `.obsolete` | VS Code 1.150.0 | 2026-12-15 |

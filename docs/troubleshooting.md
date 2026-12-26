@@ -36,8 +36,8 @@ When its folder is not on your PATH, write `.\RegisterAI.exe` in that folder in 
    stands there also when it has no file, and the `state` of your own entry is then
    `ours-stale`. Not every harness replaces a variable such as `${LOCALAPPDATA}`; a full path
    works in all of them.
-5. **Look in the project.** It can have an entry of the same name, which the harness uses there
-   in place of yours. RegisterAI does not read it.
+5. **Look in the project.** It can have an entry of the same name, which the harness can use
+   there in place of yours, or merge with yours. RegisterAI does not read it.
 6. **Start the server yourself**, with the `command` and `args` that `status` shows. RegisterAI
    does not start it, so it cannot tell whether it works.
 

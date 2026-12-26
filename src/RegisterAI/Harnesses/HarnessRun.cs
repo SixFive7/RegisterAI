@@ -115,14 +115,14 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <returns>The words that may be shown.</returns>
     public string Redact(string text) => Redaction.Apply(text, request.Environment.Select(pair => pair.Value));
 
-    /// <summary>What a call printed, as the end of a sentence. The values go before it is cut, so that a cut leaves no part of one.</summary>
+    /// <summary>What a call printed, as the end of a sentence without its full stop. The values go before it is cut, so that a cut leaves no part of one.</summary>
     /// <param name="outcome">The call.</param>
     /// <returns>The clause, or nothing.</returns>
     public string Saying(RunOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
 
-        var said = Redact(outcome.Output);
+        var said = Redact(outcome.Output).TrimEnd('.');
 
         return said.Length is 0 ? string.Empty : ", saying: " + (said.Length <= 300 ? said : said[..300] + " (cut)");
     }

@@ -17,9 +17,8 @@ differs is on the harness's [own page](../harnesses/README.md).
 
 Every entry RegisterAI writes belongs to the Windows user and applies in every project. The one
 exception is a project that has an entry of the same name itself: a harness can use that one
-there, once the person has told it to trust that project, or without a question when it runs
-unattended. RegisterAI does not read or write such an entry. Each harness page says what the
-harness does.
+there in place of yours, or merge the two. Each harness page says when. RegisterAI does not read
+or write such an entry.
 
 ## Whose entry it is
 

@@ -96,8 +96,7 @@ internal static class ClaudeSettings
     /// <summary>
     /// How Claude Code reads the rule for a server whose name holds <c>__</c> or ends in
     /// <c>_</c>: as one for the tools of a shorter server as well, as a clause; null for any
-    /// other name. Claude Code takes the server's name in a rule to end at the first
-    /// <c>__</c> after <c>mcp__</c>.
+    /// other name.
     /// </summary>
     /// <param name="name">The server's name.</param>
     /// <returns>The clause, or null.</returns>
