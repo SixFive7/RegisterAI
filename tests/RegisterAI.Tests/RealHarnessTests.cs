@@ -390,6 +390,7 @@ internal sealed class RealHarnessTests
         await Assert.That(await run("register", limits)).IsEqualTo("Claude Code: added ours approve, settings-not-set\nCodex: added ours approve 60 600\nDeepSeek Harness: added ours approve 60 600");
         await Assert.That(await run("register", limits)).IsEqualTo("Claude Code: none ours approve, settings-not-set\nCodex: none ours approve 60 600\nDeepSeek Harness: none ours approve 60 600");
         await Assert.That(await run("status")).IsEqualTo("Claude Code: ours approve\nCodex: ours approve 60 600\nDeepSeek Harness: ours approve 60 600");
+        await Assert.That(await run("register", "--except-harness", "codex", "--replace")).IsEqualTo("Claude Code: replaced ours approve\nCodex: excepted ours approve 60 600\nDeepSeek Harness: replaced ours approve 60 600");
         await Assert.That(await run("unregister")).IsEqualTo("Claude Code: removed absent -\nCodex: removed absent -\nDeepSeek Harness: removed absent -");
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }

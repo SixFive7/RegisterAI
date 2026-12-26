@@ -119,8 +119,15 @@ alone, and you can repeat the option:
 registerai unregister --name demo --harness codex --owned-root 'C:\Apps\Demo'
 ```
 
+`--except-harness` is the other way round, for `register` alone: every harness but this one, also
+those a later version adds. An entry that is already there stays, so take it out with the call above.
+
+```powershell
+registerai register --name demo --except-harness codex --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
+```
+
 Your next call without the option is for every harness again. So when you want your server in one
-harness and not in another, pass it every time, also with `status`. A program that registers its
+harness and not in another, pass one of the two with every `register`. A program that registers its
 server by itself does not know that.
 
 ## Advanced: more time for the server

@@ -43,6 +43,9 @@ internal enum Change
     /// <summary>The entry was removed.</summary>
     Removed,
 
+    /// <summary>The call left the harness out, so its entry was read and nothing was written.</summary>
+    Excepted,
+
     /// <summary>The entry belongs to someone else, so nothing was run.</summary>
     RefusedForeign,
 
@@ -90,6 +93,7 @@ internal static class Vocabulary
         (Change.Replaced, "replaced", "The entry was written again: in place where the harness can do that, otherwise removed and added."),
         (Change.Updated, "updated", "The entry was kept, and the approval of the server's tools or a time limit was written and reads back."),
         (Change.Removed, "removed", "The entry was removed."),
+        (Change.Excepted, "excepted", "The call left this harness out with --except-harness. The entry was read, and nothing was written."),
         (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
         (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was run."),
         (Change.HarnessNotFound, "harness-not-found", "The harness's executable was not found. Nothing was run."),
@@ -115,7 +119,7 @@ internal static class Vocabulary
         (2, "usage", "The command line was not understood. Nothing was run."),
         (3, "foreign", "Refused: the entry belongs to someone else."),
         (4, "unreadable", "Refused: a harness's configuration could not be read."),
-        (5, "harness-not-found", "The harness was not found. In a call that names none, or all, only when none was found."),
+        (5, "harness-not-found", "The harness was not found. In a call for every harness, only when none was found."),
         (6, "settings-not-set", "The entry is as asked, but a setting that goes with it is not."),
     ];
 

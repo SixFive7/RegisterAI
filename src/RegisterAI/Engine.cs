@@ -106,20 +106,21 @@ internal static class Engine
         var started = machine.Clock.GetTimestamp();
         var results = new List<HarnessResult>();
 
-        foreach (var harness in request.Harnesses)
+        // One that the call leaves out is read last, so that it takes no time from the others.
+        foreach (var harness in request.Harnesses.Except(request.Excepted).Concat(request.Excepted))
         {
             using var turn = await TurnAsync(harness, request, machine, started).ConfigureAwait(false);
 
             results.Add(await ExecuteAsync(harness, new HarnessRun(harness, request, machine, started)).ConfigureAwait(false));
         }
 
-        return new EngineResult(results, ExitCode(request, results));
+        return new EngineResult([.. request.Harnesses.Select(harness => results.Single(result => result.Harness == harness))], ExitCode(request, results));
     }
 
     /// <summary>
     /// The exit code: the first of 1, 4, 3, 5, 6 and 0 that any harness's result calls for,
     /// except that when every harness was asked for, one that was not found counts only when
-    /// none was found.
+    /// none was found, one that the call leaves out included.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="results">The results.</param>
@@ -172,6 +173,7 @@ internal static class Engine
             Change.RefusedUnreadable => 4,
             Change.RefusedForeign => 3,
             Change.HarnessNotFound => 5,
+            Change.Excepted => result.HarnessPath is null ? 5 : 0,
             _ => settings,
         };
     }
@@ -266,7 +268,7 @@ internal static class Engine
     /// </summary>
     private static async Task<FileStream?> TurnAsync(Harness harness, Request request, Machine machine, long started)
     {
-        if (request.DryRun || request.Verb is not (Verb.Register or Verb.Unregister))
+        if (request.DryRun || request.Verb is not (Verb.Register or Verb.Unregister) || request.Excepted.Contains(harness))
         {
             return null;
         }
@@ -305,6 +307,11 @@ internal static class Engine
                 Advice = [.. Standing(harness, run, before), .. before.Held.Advice],
                 Error = reading.Unreadable ?? (reading.IsUnknown ? Finder.NotFound(harness, request, run.Machine) : before.Held.Problem),
             };
+        }
+
+        if (request.Excepted.Contains(harness))
+        {
+            return run.Result(before, Change.Excepted, before);
         }
 
         var change = Decide(request, before.State, Ownership.NamesCommand(reading.Entry, request));

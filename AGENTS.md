@@ -37,9 +37,9 @@ Keep it small: one product project, one test project, one fake harness.
 - Every page in `docs/harnesses` has the ten headings of `docs/harnesses/README.md`, in that order.
   A fact about a harness goes in its table "What RegisterAI relies on", with the version and the day.
 - A call without `--harness` is the one every page, example and help text shows, but for the
-  advanced parts of the guide and what only one harness has. `--startup-timeout`, `--tool-timeout`,
-  `--harness` and `--harness-exe` stand last, as seldom needed. A caller must never have to know a
-  harness.
+  advanced parts of the guide, the switches on the page for installers and what only one harness has.
+  `--startup-timeout`, `--tool-timeout`, `--harness`, `--except-harness` and `--harness-exe` stand last,
+  as seldom needed. A caller must never have to know a harness.
 - `docs/reference` is the contract. A change to an option, a key, a word or an exit code changes it in
   the same commit.
 - Changelog entries go under `[Unreleased]` as the work lands. The release commit moves

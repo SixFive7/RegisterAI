@@ -45,7 +45,7 @@ other stays, and standard error says why. What the run did is done by then: `sta
 | `action` | `register`, `unregister` | What was done. See [actions](#actions). |
 | `ran` | `register`, `unregister` | Every harness command that was run: `argv`, `exitCode` and `timedOut`. One that was not started because too little time was left has no exit code. |
 | `said` | `register`, `unregister` | What the harness printed while it wrote. When the last command that adds or removes the entry fails, `error` has the first 300 characters of what it printed. |
-| `manual` | `register`, `unregister` | The PowerShell line that writes or removes the entry by hand, without its approval and time limits. When an entry of that name is still there, remove it before you add one. `<value>` stands for each variable's value. Null for a harness that has no command for it. |
+| `manual` | `register`, `unregister` | The PowerShell line that writes or removes the entry by hand, without its approval and time limits. When an entry of that name is still there, remove it before you add one. `<value>` stands for each variable's value. Null for a harness that has no command for it, and for one you left out. |
 
 A `status` result carries the entry's keys itself, in place of `before` and `after`.
 
@@ -89,6 +89,7 @@ the PC is then `absent` and not `unknown`, and `harnessPath` is null.
 | `replaced` | Your entry, or one you took over, was written again. |
 | `updated` | The entry was kept, and its approval or a time limit was written and reads back. |
 | `removed` | The entry was removed. |
+| `excepted` | You left this harness out with `--except-harness`. Its entry was read, and nothing was written. `after` is the same as `before`, and `error` and `manual` are null whatever is there. |
 | `refused-foreign` | The entry belongs to somebody else. Nothing was written. |
 | `refused-unreadable` | The configuration could not be read. Nothing was written. |
 | `harness-not-found` | The harness's program was not found. Nothing was run. |
@@ -121,15 +122,15 @@ harness's words, mostly after `saying:`. What the program itself can do is in th
 | 2 | A usage error: the command line was not understood. Nothing was run. | Correct the call. |
 | 3 | Refused: the entry belongs to somebody else. | Ask the person before you pass `--take-over`. |
 | 4 | A harness's configuration could not be read, so nothing was written there. | Show `error`. When time ran out, call again with a longer `--timeout`. |
-| 5 | The harness's program was needed and not found. In a call for all harnesses, only when that is so for every one. `status` and `unregister` for all harnesses give 0 even then, because some are read from a file. | Say so, or name its program with `--harness-exe`. |
+| 5 | The harness's program was needed and not found. In a call for all harnesses, only when that is so for every one, those you left out included. `status` and `unregister` for all harnesses give 0 even then, because some are read from a file. | Say so, or name its program with `--harness-exe`. |
 | 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins gives no 6: `toolApproval` or an advice shows it. A time limit that RegisterAI does not set in a harness gives no 6 either, in a call for all of them. | The entry itself is done. Show `error`. When time ran out, call again with a longer `--timeout`. |
 
 With more than one harness there is still one code: the first of 1, 4, 3, 5, 6 and 0 that
 applies. One harness can fail while another is done, so look at each result. In a call for
-all harnesses, one that was not found has an `error` as well, and does not change the code. For
-`status` a foreign entry is an answer and not a refusal, so it gives 0. A dry run gives 1
-when it finds that the change would fail, and 6 when it finds that the approval or a time limit
-could not be set, or the approval not taken out.
+all harnesses, one that was not found has an `error` as well, and does not change the code. One you
+left out does not change it either, whatever is there. For `status` a foreign entry is an answer and
+not a refusal, so it gives 0. A dry run gives 1 when it finds that the change would fail, and 6 when
+it finds that the approval or a time limit could not be set, or the approval not taken out.
 
 ## Values that are kept out
 

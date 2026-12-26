@@ -303,6 +303,40 @@ internal sealed class EndToEndTests
     }
 
     /// <summary>
+    /// What the page for installers tells a program with a switch for each harness to do: the call at
+    /// a start leaves out what is switched off, its answer shows an entry that is still there, one
+    /// more call takes that away, and the next start without the option puts it back.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AProgramLeavesOutTheHarnessAPersonSwitchedOff()
+    {
+        using var scratch = Scratch.Create("switchedoff");
+        var fakes = FakeHarnesses.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var server = scratch.In("demo-mcp.exe");
+
+        await File.WriteAllTextAsync(server, "a server");
+
+        async Task<string> run(string verb, params string[] options)
+        {
+            var done = await Tool.RunAsync(sandbox, [verb, "--name", "demo", .. options, .. fakes.Arguments, "--", server]);
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
+
+            using var document = Tool.Document(done);
+
+            return ResultText.PerHarness(document);
+        }
+
+        await Assert.That(await run("register")).IsEqualTo("Claude Code: added ours approve\nCodex: added ours approve - -\nDeepSeek Harness: added ours approve - -");
+        await Assert.That(await run("register", "--except-harness", "codex")).IsEqualTo("Claude Code: none ours approve\nCodex: excepted ours approve - -\nDeepSeek Harness: none ours approve - -");
+        await Assert.That(await run("unregister", "--harness", "codex")).IsEqualTo("Codex: removed absent -");
+        await Assert.That(await run("register", "--except-harness", "codex")).IsEqualTo("Claude Code: none ours approve\nCodex: excepted absent -\nDeepSeek Harness: none ours approve - -");
+        await Assert.That(await run("register")).IsEqualTo("Claude Code: none ours approve\nCodex: added ours approve - -\nDeepSeek Harness: none ours approve - -");
+    }
+
+    /// <summary>
     /// The documents hold the shape describe publishes: the keys each object must have
     /// and may have, and every published word from its list.
     /// </summary>
@@ -324,6 +358,7 @@ internal sealed class EndToEndTests
         [
             ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
             ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--dry-run", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
+            ["register", "--name", "demo", "--except-harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
             ["status", "--name", "demo", .. fakes.Arguments],
             ["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ["status", "--name", "bad name"],

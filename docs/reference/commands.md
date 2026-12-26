@@ -90,6 +90,7 @@ written with an equals sign, `--name=demo`.
 | `--startup-timeout <seconds>` | R | Seldom needed. How long the harness waits for the server to start: 1 to 86400, or `unset` for the harness's own limit. Left out, it stays as it is. |
 | `--tool-timeout <seconds>` | R | Seldom needed. The same for one call of a tool. |
 | `--harness <id>` | S R U | Seldom needed. Only this harness, by its [id](../harnesses/README.md). Repeatable. Left out, or `all`: every harness RegisterAI knows, also those a later version adds. |
+| `--except-harness <id>` | R | Seldom needed. Every harness but this one, because a person [switched it off](../installers.md#let-the-person-choose-per-harness). Its entry is read and not written: the action is `excepted`, and an entry that is there stays until `unregister` takes it out. Repeatable. Not together with `--harness`. |
 | `--harness-exe <id>=<path>` | S R U | Seldom needed. Use this program for a harness and do not search. A full path. A batch file is refused, unless the harness's page takes it. Repeatable. |
 
 **A time limit** goes to every harness RegisterAI sets it in. For any other the result says so in
@@ -129,6 +130,7 @@ Exit code 2, one JSON document with the reason in `error`, and nothing is run:
   the same key twice;
 - an approval word that a harness the call is for lacks, or a time limit that RegisterAI does
   not set in a harness you name;
+- `--except-harness` together with `--harness`, or with the word `all`;
 - an `--owned-root` or `--harness-exe` that is not a full path;
 - a `--harness-exe` that names a `.cmd` or `.bat` file, unless the harness's page takes it:
   [why](../how-it-works.md#what-to-leave-as-it-is), or the same harness twice;

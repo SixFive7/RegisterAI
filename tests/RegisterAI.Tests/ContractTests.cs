@@ -31,6 +31,12 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "bad name"], "status");
         yield return () => (["status", "--name", "demo", "--harness", "cursor"], "status");
         yield return () => (["status", "--name", "demo", "--scope=user"], "status");
+        yield return () => (["status", "--name", "demo", .. Nowhere, "--except-harness", "codex"], "status");
+        yield return () => (["unregister", "--name", "demo", .. Nowhere, "--except-harness", "codex"], "unregister");
+        yield return () => (["register", "--name", "demo", .. Nowhere, "--except-harness", "cursor", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", .. Nowhere, "--except-harness", "all", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", .. Nowhere, "--harness", "codex", "--except-harness", "claude-code", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", .. Nowhere, "--harness", "all", "--except-harness", "claude-code", "--", "x.exe"], "register");
         yield return () => (["status", "--name", "demo", "--replace"], "status");
         yield return () => (["status", "--name", "demo", "--timeout", "0"], "status");
         yield return () => (["status", "--name", "demo", "--owned-root", "relative"], "status");

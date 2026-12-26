@@ -48,6 +48,11 @@ lines in this file.
   that makes the call again at its next start also reaches a harness that was installed since. For
   some harnesses alone there is `--harness`.
 
+- ✨ **`register --except-harness` leaves out a harness that a person switched off.**
+  Every other harness gets the entry, also one that a later version adds, so a program with a switch
+  for each harness keeps only what is off. The harness left out is read and not written: its result says
+  whether an entry is still there, and `unregister` takes that out.
+
 - ✨ **Only an entry that is yours is changed.**
   Yours is one that names your command, or that starts a program under a folder you gave with
   `--owned-root`. Somebody else's is refused with exit code 3, unless you pass

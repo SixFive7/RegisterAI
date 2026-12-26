@@ -41,7 +41,8 @@ takes an approval away and writes none. A setting that asks or refuses stays, bu
   approval then lets its tools run. The page of each harness says when.
 - **There is a harness that RegisterAI cannot make ask.** The
   [list of harnesses](README.md#supported-harnesses) says which harness that is. A call for every
-  harness registers there too.
+  harness registers there too, unless you
+  [leave it out](docs/guide.md#advanced-some-harnesses-and-not-all).
 
 The page of each [harness](docs/harnesses/README.md) has the details, under "Tool approval".
 

@@ -4,9 +4,9 @@ For a developer who ships a local MCP server and wants the installer, or the pro
 to register it. RegisterAI is made for that: it asks nothing, reads no input, needs no
 administrator rights and answers with one JSON document.
 
-**Your code never has to know a harness.** None of the calls below names one: RegisterAI registers
-your server in every harness it finds on the PC and says what became of each, with a name and a
-text to show.
+**Your code never has to know a harness.** None of the three calls below names one: RegisterAI
+registers your server in every harness it finds on the PC and says what became of each, with a name
+and a text to show.
 When a later version knows one more, ship that version, and nothing else changes for you.
 
 ## The three calls
@@ -59,7 +59,8 @@ registerai status --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-
 - **`--take-over` only when the person has just asked** to replace an entry that is not yours.
 - **A longer `--timeout`** when 30 seconds is not enough for the whole run.
 - **No `--harness`.** It is there for a person who wants the server in one harness and not in
-  another. A list of harnesses in your code would be old with the next one.
+  another. A list of harnesses in your code would be old with the next one. When your program has a
+  switch for each harness, [pass what is off](#let-the-person-choose-per-harness).
 - **No time limits.** Let your server start within 30 seconds and answer every call within 60: those
   are the shortest limits the harnesses have by themselves. Split slow work into a call that starts it
   and one that fetches the result. For a server that cannot do that there is `--tool-timeout`.
@@ -81,7 +82,7 @@ foreach ($result in $answer.results) {
     foreach ($advice in $result.advice) {
         if (-not "$($result.error)".Contains($advice.text)) { "  Note: $($advice.text)" }
     }
-    if ($result.after.state -eq 'ours-stale' -and $result.action -notin 'failed', 'harness-not-found') { "  Problem: there is no program at $($result.after.command)" }
+    if ($result.after.state -eq 'ours-stale' -and $result.action -notin 'failed', 'harness-not-found', 'excepted') { "  Problem: there is no program at $($result.after.command)" }
     if ($result.error -and $result.action -ne 'harness-not-found') { "  Problem: $($result.error)" }
     if ($result.action -eq 'failed' -and $result.manual) { "  By hand: $($result.manual)" }
 }
@@ -101,15 +102,16 @@ DeepSeek Harness: harness-not-found
   has one, and each `advice`, as they are. They can name RegisterAI, so tell the person that your
   program uses it. With `harness-not-found` RegisterAI did not find that harness on this PC, which
   is no problem as long as it found another. When it found none, the exit code is 5.
-- **At a silent start, show nothing** when the exit code is 0 or 5, every action is `none` or
-  `harness-not-found`, and no entry with the action `none` is `ours-stale`. Show any other problem
-  once and not at every start: somebody else's entry, for example, gives exit code 3 each time.
+- **At a silent start, show nothing** when the exit code is 0 or 5, every action is `none`,
+  `excepted` or `harness-not-found`, and no entry with the action `none` is `ours-stale`. Show any
+  other problem once and not at every start: somebody else's entry, for example, gives exit code 3
+  each time.
 - [Exit codes](reference/output.md#exit-codes) says what each code means and what to do with it.
   Code 6 is the one to know: the entry is done, but its approval or a time limit is not as you
   asked.
 - **Look at `after.state`.** `ours-stale` after a `register` means that there is no file at the
   path you gave; the exit code is 0 all the same. Copy your files before you register. With the
-  action `failed` or `harness-not-found` it is your old entry, still there.
+  action `failed`, `excepted` or `harness-not-found` it is your old entry, still there.
 - When a change failed, show the person `manual` as well: the line that writes or removes the
   entry by hand. It is null for a harness that has no command for that.
 - Accept keys and words you do not know: [Compatibility](reference/output.md#compatibility).
@@ -117,9 +119,40 @@ DeepSeek Harness: harness-not-found
 ## Let the person say no
 
 Give your program a setting that stops the calls and runs `unregister`. A call at every start puts
-an entry back that the person took out by hand. You need no setting per harness. A person can switch
+an entry back that the person took out by hand. That one setting is enough: a person can also switch
 your entry off in a harness that has a switch for it. It then stays off, and `enabled` in the answer
 is false.
+
+## Let the person choose per harness
+
+You do not need this. When you want a switch for each harness in your window, RegisterAI gives you
+the list, and your code still knows no harness:
+
+- **Draw the switches from the answer** of your call at the start: one for each result, with its
+  `harnessName`. Where `harnessPath` is null, that harness was not found on this PC.
+- **Keep only what is off**, as the `harness` id of its result. Everything else is on, also a harness
+  that the person installs later and one that a later version of RegisterAI adds.
+- **Pass what is off** with every `register`, also that of your installer, one `--except-harness` for
+  each:
+
+  ```powershell
+  registerai register --name demo --owned-root 'C:\Apps\Demo' --except-harness codex -- 'C:\Apps\Demo\demo-mcp.exe'
+  ```
+
+- **Then take out what is still there.** `register` never removes an entry. The result of a harness you
+  left out has the action `excepted`, and its `after.state` is `ours` or `ours-stale` while your entry
+  is there, or `unreadable` when RegisterAI could not look. Run this for each of those. It takes the
+  entry out, or its `error` says why not:
+
+  ```powershell
+  registerai unregister --name demo --owned-root 'C:\Apps\Demo' --harness codex
+  ```
+
+Do the last two when the person uses a switch and at every start, and let one call end before you make
+the next. A removal that failed is then made again at the next start, and a harness that is switched on
+again gets its entry from the same `register`. An id that RegisterAI does not know is a usage error,
+and then no harness is registered. So pass a kept id only when `registerai describe` lists it under
+`harnesses`: a person can go back to an older version of your program.
 
 ## Ship it with your program
 

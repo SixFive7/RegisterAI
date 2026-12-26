@@ -7,8 +7,8 @@
 | **DeepSeek Harness**, a preview | `deepseek-harness` | 0.3.0-rc.5, on 2026-12-26 | [DeepSeek Harness](deepseek.md) |
 
 Every command works on all of them, and with a later version also on those it adds. The id is in
-every result, beside the name. You need it yourself only for `--harness` and `--harness-exe`, which
-are seldom needed.
+every result, beside the name. You need it yourself only for `--harness`, `--except-harness` and
+`--harness-exe`, which are seldom needed.
 
 ## Side by side
 

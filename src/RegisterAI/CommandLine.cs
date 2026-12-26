@@ -96,6 +96,9 @@ internal sealed record Request
     /// <summary>Whether every harness was asked for, as <c>all</c> or by naming none, which changes when exit code 5 applies.</summary>
     public bool AllHarnesses { get; init; }
 
+    /// <summary>The harnesses among them that the call leaves out: each is read and not written.</summary>
+    public IReadOnlyList<Harness> Excepted { get; init; } = [];
+
     /// <summary>Folders under which a command is the caller's own.</summary>
     public IReadOnlyList<string> OwnedRoots { get; init; } = [];
 
@@ -196,6 +199,7 @@ internal static partial class CommandLine
         new("--timeout", "seconds", "Budget for the whole run. Default 30."),
         .. Limits.Select(limit => new OptionSpec(limit.Option, "seconds|unset", LimitText(limit.What, limit.Setting))),
         new("--harness", "id", $"Seldom needed: without it the call is for every harness, also those a later version adds. For some alone: {Either(HarnessWords)}. Repeatable.", Repeatable: true, Values: HarnessWords),
+        new("--except-harness", "id", "Seldom needed: leave this harness out of a call for every harness, because a person switched it off. Its entry is read and not written, so one that is there stays until unregister removes it. Not together with --harness. Repeatable.", Repeatable: true, Values: HarnessWords[..^1]),
         new("--harness-exe", "id=path", "Seldom needed: use this executable for a harness, in place of the search. Not a batch file, unless the harness is looked for as one. Repeatable.", Repeatable: true),
     ];
 
@@ -219,7 +223,7 @@ internal static partial class CommandLine
             "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise. Safe to repeat.",
             "--name <server> [options] -- <command> [args...]",
             ["--name"],
-            ["--owned-root", "--env", ApprovalWords.Option, "--replace", "--take-over", "--dry-run", "--timeout", "--startup-timeout", "--tool-timeout", "--harness", "--harness-exe"],
+            ["--owned-root", "--env", ApprovalWords.Option, "--replace", "--take-over", "--dry-run", "--timeout", "--startup-timeout", "--tool-timeout", "--harness", "--except-harness", "--harness-exe"],
             Tail.Required,
             [
                 ["register", "--name", "demo", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
@@ -421,6 +425,18 @@ internal static partial class CommandLine
             return Usage(spec, $"'{unknownHarness}' is not a harness. Use {Either(HarnessWords)}.");
         }
 
+        var exceptedWords = many("--except-harness");
+
+        if (exceptedWords.FirstOrDefault(word => HarnessList.All.All(harness => harness.Info.Id != word)) is { } unknown)
+        {
+            return Usage(spec, $"'{unknown}' is not a harness that can be left out. Use {Either(HarnessWords[..^1])}.");
+        }
+
+        if (exceptedWords.Count > 0 && harnessWords.Count > 0)
+        {
+            return Usage(spec, "--except-harness leaves a harness out of a call for every harness, so it does not go with --harness. Pass one of the two.");
+        }
+
         var all = harnessWords.Count is 0 || harnessWords.Contains("all");
         List<Harness> harnesses = [.. HarnessList.All.Where(harness => all || harnessWords.Contains(harness.Info.Id))];
 
@@ -545,6 +561,7 @@ internal static partial class CommandLine
                 Name = name,
                 Harnesses = harnesses,
                 AllHarnesses = all,
+                Excepted = [.. harnesses.Where(harness => exceptedWords.Contains(harness.Info.Id))],
                 OwnedRoots = roots,
                 Environment = environment,
                 Replace = given.ContainsKey("--replace"),

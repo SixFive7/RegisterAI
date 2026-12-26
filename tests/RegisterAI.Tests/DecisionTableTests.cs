@@ -80,7 +80,7 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(' ', Vocabulary.States.Select(state => state.Word)))
             .IsEqualTo("absent ours ours-stale foreign unreadable unknown");
         await Assert.That(string.Join(' ', Vocabulary.Actions.Select(action => action.Word)))
-            .IsEqualTo("none added replaced updated removed refused-foreign refused-unreadable harness-not-found failed");
+            .IsEqualTo("none added replaced updated removed excepted refused-foreign refused-unreadable harness-not-found failed");
         await Assert.That(string.Join(' ', Vocabulary.Advice.Select(advice => advice.Code)))
             .IsEqualTo("restart-session restart-for-path entry-disabled entry-differs settings-not-set approval-overridden");
         await Assert.That(string.Join(' ', Vocabulary.ExitCodes.Select(code => code.Code + "=" + code.Name)))

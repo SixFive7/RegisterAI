@@ -29,7 +29,8 @@ When its folder is not on your PATH, write `.\RegisterAI.exe` in that folder in 
 2. **Look at `state`.** `ours-stale` means that the program the entry names is gone, or is not
    the one you gave. Run `register` again with the right path. PowerShell changes a `$` in double
    quotes before RegisterAI sees it, and the wrong path is then registered with exit code 0: use
-   single quotes.
+   single quotes. `absent` means that there is no entry: run `register`. When a program registers this
+   server by itself, look whether it has a switch for this harness.
 3. **Look at `enabled`.** False means that somebody switched the entry off in the harness. The
    advice `entry-disabled` says how to switch it on, or why it is off.
 4. **Look at `resolvesTo`.** Null means that no file was found for the command. A full path

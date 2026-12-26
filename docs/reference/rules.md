@@ -58,7 +58,8 @@ Every other entry is somebody else's, and RegisterAI changes it only when you pa
 
 A write whose harness is not found is always `harness-not-found`. An entry that is kept becomes
 `updated` when its approval or a time limit was written. Where a harness has a rule of its own,
-such as the length of a name, it is `failed`. A dry run decides the same and writes nothing.
+such as the length of a name, it is `failed`. A harness left out with `--except-harness` is
+`excepted` in every state. A dry run decides the same and writes nothing.
 
 ## A write counts when it reads back
 
@@ -96,7 +97,8 @@ left too: that file is replaced in one step.
 Two programs can call RegisterAI at the same moment, for example when Windows starts. A harness
 that reads its file, changes it and writes it back whole would then undo what the other call just
 wrote. So a `register` or `unregister` that comes to a harness where another call is at work waits
-until that call is done there. `status` and `--dry-run` do not wait.
+until that call is done there. `status` and `--dry-run` do not wait, and no call waits for a harness
+it leaves out.
 
 A call waits no more once a third of its `--timeout` is over, which is 10 seconds by default. It then
 goes on all the same, so that a harness that hangs in one call does not stop the others. When many

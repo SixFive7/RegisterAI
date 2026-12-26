@@ -295,6 +295,109 @@ internal sealed class EngineTests
     }
 
     /// <summary>
+    /// A harness that register is told to leave out is read and never written, whatever is there
+    /// and whatever else the call asks, and that is no failure. It is read last, so that it takes no
+    /// time from the others, and its result stands where it always does.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AHarnessTheCallLeavesOutIsReadAndNotWritten()
+    {
+        using var bench = Bench.Create("except");
+        bench.InstallDeepSeek();
+        string[] all = ["register", "--name", "demo", "--owned-root", bench.Root, "--", bench.Server];
+
+        async Task<string> run(params string[] options)
+        {
+            bench.Runner.Calls.Clear();
+
+            var done = await bench.RunAsync(With(all, options));
+            var codex = done.Results[1];
+
+            await Assert.That((codex.Error, codex.Manual, codex.Said, codex.Advice.Count)).IsEqualTo((null, null, null, 0));
+            await Assert.That(codex.HarnessPath).IsEqualTo(Path.Combine(bench.Harnesses, "codex.exe"));
+            await Assert.That(codex.After).IsEqualTo(codex.Before);
+            await Assert.That(bench.Runner.Calls.Zip(bench.Runner.Verbs).Where(ran => Path.GetFileName(ran.First.Executable) is "codex.exe").Select(ran => ran.Second).Except(["list", "get"])).IsEmpty();
+            await Assert.That(Path.GetFileName(bench.Runner.Calls[^1].Executable)).IsEqualTo("codex.exe");
+
+            return $"{done.ExitCode}: {string.Join(", ", done.Results.Select(result => $"{result.Harness.Info.Id} {result.Action} {result.After.State}"))}";
+        }
+
+        string[] except = ["--except-harness", "codex"];
+
+        await Assert.That(await run(except)).IsEqualTo("0: claude-code Added Ours, codex Excepted Absent, deepseek-harness Added Ours");
+
+        // The entry of an earlier call stays, also where another harness has its own written again.
+        await Assert.That((await bench.RunAsync(all)).Results[1].Action).IsEqualTo(Change.Added);
+        await Assert.That(await run([.. except, "--replace", "--env", "LEVEL=3"])).IsEqualTo("0: claude-code Replaced Ours, codex Excepted Ours, deepseek-harness Replaced Ours");
+
+        // Somebody else's stays too.
+        bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
+        await Assert.That(await run([.. except, "--take-over"])).IsEqualTo("0: claude-code None Ours, codex Excepted Foreign, deepseek-harness None Ours");
+
+        // So do the files of the other two, with the approval.
+        string files() => string.Join('\n', new[] { bench.ClaudeUserFile, bench.ClaudeSettingsFile, bench.DeepSeekFile }.Select(File.ReadAllText));
+        var before = files();
+        var others = await bench.RunAsync(With(all, "--except-harness", "claude-code", "--except-harness", "deepseek-harness", "--replace", "--tool-approval", "unset", "--env", "LEVEL=4"));
+
+        await Assert.That(others.Results.Select(result => result.Action)).IsEquivalentTo([Change.Excepted, Change.RefusedForeign, Change.Excepted]);
+        await Assert.That(files()).IsEqualTo(before);
+
+        // A list that cannot be read is no failure of this call.
+        bench.Runner.Answer = arguments => arguments is ["mcp", "list", ..] ? new RunOutcome(1, "codex: something went wrong", false, null) { Printed = string.Empty } : null;
+        await Assert.That(await run(except)).IsEqualTo("0: claude-code None Ours, codex Excepted Unreadable, deepseek-harness None Ours");
+    }
+
+    /// <summary>
+    /// What a call that leaves a harness out comes to is decided by the others, and it says that no
+    /// harness was found only where that is so for the one left out as well: a person who switched
+    /// off the only one they have made no mistake.
+    /// </summary>
+    /// <param name="installed">The harnesses on the PC.</param>
+    /// <param name="excepted">Those the call leaves out.</param>
+    /// <param name="exitCode">The exit code.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("claude-code codex", "codex", 0)]
+    [Arguments("claude-code", "codex", 0)]
+    [Arguments("codex", "codex", 0)]
+    [Arguments("codex", "claude-code", 0)]
+    [Arguments("claude-code codex", "claude-code codex deepseek-harness", 0)]
+    [Arguments("", "codex", 5)]
+    [Arguments("", "claude-code codex deepseek-harness", 5)]
+    public async Task AHarnessLeftOutDoesNotDecideWhatTheCallComesTo(string installed, string excepted, int exitCode)
+    {
+        using var bench = Bench.Create("except-code");
+
+        foreach (var harness in HarnessList.All.Where(harness => !installed.Split(' ').Contains(harness.Info.Id)))
+        {
+            File.Delete(Path.Combine(bench.Harnesses, harness.Info.Executable));
+        }
+
+        var run = await bench.RunAsync(["register", "--name", "demo", .. excepted.Split(' ').SelectMany(id => new[] { "--except-harness", id }), "--", bench.Server]);
+
+        await Assert.That(run.ExitCode).IsEqualTo(exitCode);
+
+        foreach (var result in run.Results)
+        {
+            var (found, left) = (installed.Split(' ').Contains(result.Harness.Info.Id), excepted.Split(' ').Contains(result.Harness.Info.Id));
+
+            await Assert.That(result.Action).IsEqualTo(left ? Change.Excepted : found ? Change.Added : Change.HarnessNotFound);
+            await Assert.That((result.HarnessPath is not null, result.Error is not null)).IsEqualTo((found, !left && !found));
+        }
+
+        var added = run.Results[0].Action is Change.Added;
+
+        await Assert.That((File.Exists(bench.ClaudeUserFile), File.Exists(bench.ClaudeSettingsFile))).IsEqualTo((added, added));
+
+        // Somebody else's entry in a harness that is not left out is refused as ever.
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe");
+        var refused = await bench.RunAsync("register", "--name", "demo", "--except-harness", "codex", "--", bench.Server);
+
+        await Assert.That(refused.ExitCode).IsEqualTo(3);
+    }
+
+    /// <summary>
     /// The reader tells every state apart: no file, no servers, no entry, own, own and
     /// gone, own and something else, and foreign.
     /// </summary>
@@ -686,6 +789,7 @@ internal sealed class EngineTests
     [Test]
     [Arguments("status", "--timeout 3600")]
     [Arguments("register", "--timeout 3600 --dry-run")]
+    [Arguments("register", "--timeout 3600 --except-harness claude-code --except-harness codex")]
     public async Task ACallThatWritesNothingWaitsForNone(string verb, string options)
     {
         using var bench = Bench.Create("turn-none");

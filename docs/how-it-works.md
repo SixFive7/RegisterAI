@@ -18,7 +18,8 @@ This is one `register`, from the command line to the answer:
 8. **Answer** with one JSON document. [Output](reference/output.md)
 
 Steps 2 to 7 are done for every harness RegisterAI knows, one after the other, and the answer holds
-a result for each.
+a result for each. One that `--except-harness` leaves out is read and not written. It is read last, so
+that it takes no time from the others, and its result stands in its usual place.
 
 ## Where it is in the code
 
