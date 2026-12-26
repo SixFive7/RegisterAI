@@ -135,7 +135,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(dump.HoldsOther("inner", "grouped")).IsFalse();
     }
 
-    /// <summary>A blank at the end of a value counts where it is printed. One that is printed bare, at the end of all, has lost it, and is not said to be another value.</summary>
+    /// <summary>A blank at the end of a value counts where it is printed. One that is printed bare, at the end of a group of rows, has lost it, and is not said to be another value.</summary>
     /// <param name="printed">The value as it is printed.</param>
     /// <param name="same">Whether it can be <c>abc</c> with a no-break space, and whether it can be <c>abc</c>.</param>
     /// <returns>The test.</returns>

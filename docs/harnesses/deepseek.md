@@ -143,6 +143,7 @@ Tried on Windows 11 x64 on 2026-12-25, with the npm package 0.3.0-rc.4 and the d
 | `--profile web --patch <file> --dump-config` with an empty `DSH_HOME` reads a file without touching the person's own, and exits with 1 when the harness could not start with it | Both |
 | A file that is empty, holds only comments or is not valid YAML stops the harness from starting; a missing file and `[]` do not | npm |
 | The dump prints each row with the values of its variables | Both |
+| The dump cuts the blanks off the end of each group of rows, so a last value without quotes can have lost one | npm, read in the package, on 2026-12-26 |
 | The settings editor writes the whole file again with the package's `yaml` library, which breaks a line of more than 80 characters over several | npm, tried with that library alone, on 2026-12-26 |
 | Arguments with quotes, `%` and letters that are not ASCII arrive unchanged, and `${LOCALAPPDATA}` in a command is not replaced | npm |
 | Of two rows with one server name the first is used, and the harness warns about the other; of two with one id the last | npm |

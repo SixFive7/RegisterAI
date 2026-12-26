@@ -95,7 +95,7 @@ internal sealed partial class DeepSeekDump
                 Held = Limits(config),
 
                 // A value of a form that is not read is not said to be another one.
-                // The last one of all has lost a blank at its end when it is printed without quotes.
+                // The last one of a group of rows has lost a blank at its end when it is printed without quotes.
                 HasValue = (key, value) => variables.Any(variable => variable.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && (variable.Value is not string held || held == value || held == value.TrimEnd())),
             }
             : null;
