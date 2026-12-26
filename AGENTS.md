@@ -22,7 +22,7 @@ Keep it small: one product project, one test project, one fake harness.
 | No user name, machine name, profile path, account SID, foreign e-mail address or drive path outside `C:\Apps\`, `C:\Tools\`, `C:\src\`, `D:\Other\`, `C:\Users\<you>\` and `X:\` in any tracked file, commit or published executable | `build/Find-MachineDetails.ps1`, run by `MachineDetailsTests` and by `build/hooks/pre-commit` |
 | The product writes nothing in the registry: no managed member that writes a key or a value or opens one for writing, no user or machine variable set, no native registry writer | `src/RegisterAI/BannedSymbols.txt` bans the managed members there; `HouseRuleTests.TheProductWritesNothingInTheRegistry` holds that list and reads the product for a native writer |
 | Every `CHANGELOG.md` entry opens with one icon from the legend and a bold headline of one sentence and at most 100 characters; the legend is a table of the twelve icons; the first heading is `[Unreleased]` and every other one `[x.y.z] - <date>`; every released section opens with a paragraph; groups are Keep a Changelog's, in order, once each | `ChangelogTests` |
-| A release page is built from the version's `CHANGELOG.md` section, one line per entry linked to its lines in the tagged file, and never from a changelog that differs from the tag | `build/New-ReleaseNotes.ps1`, run by `build/New-Release.ps1`; `ChangelogTests` runs it against a changelog in scratch |
+| A release page has one line per entry of the version's `CHANGELOG.md` section, linked to its lines in the tagged file | `build/New-ReleaseNotes.ps1`, run by `build/New-Release.ps1` from a clean tree at the tag; `ChangelogTests` |
 
 ## Rules a person keeps
 
