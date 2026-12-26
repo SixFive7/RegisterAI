@@ -163,13 +163,18 @@ internal static partial class DeepSeekFile
             catch (Exception failure) when (failure is JsonException or ArgumentException or InvalidOperationException)
             {
                 // Not JSON, a key that is there twice, or half a character, of which no text can be made.
-                if (next == lines.Count || !lines[next].StartsWith(dash + " ", StringComparison.Ordinal))
+                var more = next == lines.Count ? null : lines[next].Trim(' ', '\r');
+
+                if (more is null || (more.Length > 0 && !lines[next].StartsWith(dash + " ", StringComparison.Ordinal)))
                 {
                     break;
                 }
 
-                // It may go on below, where an odd number of backslashes at a line's end joins the next to it.
-                text = ((text.Length - text.TrimEnd('\\').Length) % 2 is 1 ? text[..^1] : text + " ") + lines[next].Trim(' ', '\r');
+                // It may go on below, where an odd number of backslashes at a line's end joins the next to it,
+                // an empty line is a line feed, and a blank beside one of those has a backslash.
+                text = more.Length is 0 ? text + "\\n"
+                    : ((text.Length - text.TrimEnd('\\').Length) % 2 is 1 ? text[..^1] : lines[next - 1].Trim(' ', '\r').Length is 0 ? text : text + " ")
+                        + Escape().Replace(lines[next].Trim('\r').TrimStart(' '), found => found.Value is @"\ " ? " " : found.Value);
             }
         }
 
@@ -180,6 +185,9 @@ internal static partial class DeepSeekFile
 
     /// <summary>Whether a line holds more than blanks, a comment or the mark a document begins with.</summary>
     private static bool IsContent(string line) => line.Trim() is { Length: > 0 } text && text[0] is not '#' && text is not "---";
+
+    [GeneratedRegex(@"\\.", RegexOptions.CultureInvariant)]
+    private static partial Regex Escape();
 
     [GeneratedRegex("^( *)-(?: |\r?$)", RegexOptions.CultureInvariant)]
     private static partial Regex Dash();

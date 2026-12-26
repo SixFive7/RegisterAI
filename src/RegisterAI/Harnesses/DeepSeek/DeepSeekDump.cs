@@ -36,7 +36,9 @@ internal sealed partial class DeepSeekDump
         {
             if (_lines[_at].StartsWith("# == ", StringComparison.Ordinal))
             {
-                file = _lines[_at++][5..].Split(", patched by ")[0];
+                // A row of a package is there under the package's name, and an entry in it is from the last file that changes it.
+                var label = _lines[_at++][5..].Split(", patched by ");
+                file = label[0].StartsWith('@') ? Patches().Split(label[^1])[^1] : label[0];
                 continue;
             }
 
@@ -93,7 +95,8 @@ internal sealed partial class DeepSeekDump
                 Held = Limits(config),
 
                 // A value of a form that is not read is not said to be another one.
-                HasValue = (key, value) => variables.Any(variable => variable.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && (variable.Value as string ?? value) == value),
+                // The harness cuts the blanks off the end of all it prints.
+                HasValue = (key, value) => variables.Any(variable => variable.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && (variable.Value as string ?? value).TrimEnd() == value.TrimEnd()),
             }
             : null;
 
@@ -204,6 +207,9 @@ internal sealed partial class DeepSeekDump
             return NotRead;
         }
     }
+
+    [GeneratedRegex(@", (?=@|[A-Za-z]:\\)", RegexOptions.CultureInvariant)]
+    private static partial Regex Patches();
 
     [GeneratedRegex("""^('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|(?!\? )[^ \t'"\[\]{}&*!|>%@`#,].*?):(?: (.+))?$""", RegexOptions.CultureInvariant)]
     private static partial Regex Key();

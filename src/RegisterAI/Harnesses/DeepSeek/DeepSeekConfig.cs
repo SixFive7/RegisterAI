@@ -59,7 +59,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             var isOwn = run.View(_found).IsOwn;
             var row = DeepSeekFile.Row(Request, isOwn ? own : null);
 
-            return isOwn && _found.Entry is { Enabled: false } ? DeepSeekFile.Off(row) : row;
+            return isOwn && own is null && _found.Entry is { Enabled: false } ? DeepSeekFile.Off(row) : row;
         },
         new Entry(Request.Command, Request.Arguments, [.. Request.Environment.Select(pair => pair.Key)], IsStdio: true));
 
@@ -90,7 +90,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
 
             if ((planned.Problem ?? wrong ?? unknown) is { } problem)
             {
-                return $"{unchanged}{problem}.{(planned.Problem is not null && _found.Entry?.File == _app ? $" It is in '{_app}'." : string.Empty)}";
+                return $"{unchanged}{problem}.{(planned.Problem is not null && _found.Entry?.File == _app ? $" The entry is in '{_app}'." : string.Empty)}";
             }
 
             if (Request.DryRun)
@@ -145,6 +145,9 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
 
             string[] files = [.. new[] { _app, file }.Where(Path.Exists)];
             var outcome = await run.RunAsync(["--profile", "web", .. files.SelectMany(each => new[] { "--patch", each }), "--dump-config"], variables: new Dictionary<string, string> { ["DSH_HOME"] = folder }).ConfigureAwait(false);
+
+            // While the copy is open: once it is closed, its name stays for as long as another program has it open.
+            Clear(folder);
 
             if (outcome.Answered)
             {

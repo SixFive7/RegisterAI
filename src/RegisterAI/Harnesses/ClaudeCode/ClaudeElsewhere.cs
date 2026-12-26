@@ -74,7 +74,7 @@ internal sealed class ClaudeElsewhere
 
         found.ReadOrganisation(machine, name);
         found.Projects = [.. (found._alone is null ? Folders(config) : [])
-            .Where(folder => timeLeft() || found.NotRead(folder))
+            .Where(folder => timeLeft() || (Directory.Exists(Path.Combine(folder, ".claude")) && found.NotRead(folder)))
             .Select(folder => Strongest(ProjectFiles
                 .Select(file => Path.Combine(folder, ".claude", file))
                 .Where(file => !string.Equals(file, Path.GetFullPath(settings), StringComparison.OrdinalIgnoreCase))
@@ -230,7 +230,7 @@ internal sealed class ClaudeElsewhere
                 return;
             }
 
-            _unread.AddRange(parts.Where(part => part.Top is null || ClaudeSettings.Of(part.Bytes, part.Where, name).Problem is not null).Select(part => part.Where));
+            _unread.AddRange(parts.Where(part => part.Top is null || (part.Bytes is { Length: > 0 } && ClaudeSettings.Of(part.Bytes, part.Where, name).Problem is not null)).Select(part => part.Where));
 
             if (!parts.Any(part => part.Sets))
             {

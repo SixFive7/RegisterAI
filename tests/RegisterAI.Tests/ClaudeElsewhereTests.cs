@@ -58,7 +58,8 @@ internal sealed class ClaudeElsewhereTests
     /// <summary>
     /// The user's own settings.json is not a project's file, also when the profile folder is
     /// one of the projects; a folder on a network path is not looked at; one folder listed in
-    /// two spellings counts once; and nothing is read once the time is up, which is said.
+    /// two spellings counts once; and nothing is read once the time is up, which is said of each
+    /// project that has settings of its own.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -67,7 +68,7 @@ internal sealed class ClaudeElsewhereTests
         using var bench = Bench.Create("elsewhere-folders");
         await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Rules("ask", "mcp__demo__*"));
         var folder = Path.GetDirectoryName(Path.GetDirectoryName(Project(bench, "twice", "settings.json", Rules("deny", "mcp__demo"))))!;
-        WriteProjects(bench, Key(bench.Profile), Key(folder), Key(folder).ToUpperInvariant(), "//server/share/project", "relative", string.Empty);
+        WriteProjects(bench, Key(bench.Profile), Key(folder), Key(folder).ToUpperInvariant(), Key(bench.Scratch.In("gone")), "//server/share/project", "relative", string.Empty);
 
         var read = ClaudeElsewhere.Read(bench.Machine, bench.ClaudeUserFile, bench.ClaudeSettingsFile, "demo", () => true);
 
@@ -78,6 +79,31 @@ internal sealed class ClaudeElsewhereTests
 
         await Assert.That(late.Projects.Count).IsEqualTo(0);
         await Assert.That(late.Advice(new ClaudeApproval(ApprovalWords.Approve, null))!).StartsWith($"'{bench.Profile}', '{folder}' were not read, ");
+    }
+
+    /// <summary>An organisation's file that is empty sets nothing: it hides no rule of a place that comes after it, and nothing is said of it.</summary>
+    /// <param name="policy">The user's registry policy, or null.</param>
+    /// <param name="word">The word.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(null, "approve")]
+    [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny")]
+    public async Task AnEmptyFileOfAnOrganisationSetsNothing(string? policy, string word)
+    {
+        using var bench = Bench.Create("elsewhere-empty");
+        var file = Managed(bench, "managed-settings.json", string.Empty);
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, Approved);
+        List(bench);
+
+        if (policy is not null)
+        {
+            bench.Registry["HKCU" + PolicyValue] = policy;
+        }
+
+        var status = await StatusAsync(bench);
+
+        await Assert.That(status.Before.Held.ToolApproval).IsEqualTo(word);
+        await Assert.That(status.Advice.Any(item => item.Text.Contains(file, StringComparison.Ordinal))).IsFalse();
     }
 
     /// <summary>A byte order mark, which some editors put before the text, hides no rule: neither in Claude Code's user file, which lists the projects, nor in an organisation's.</summary>

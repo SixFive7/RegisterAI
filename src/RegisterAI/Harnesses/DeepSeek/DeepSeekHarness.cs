@@ -43,7 +43,7 @@ internal sealed class DeepSeekHarness : Harness
         Writing = "DeepSeek Harness has no command that adds a server, so RegisterAI writes one line of its own into cordis.patch.yml, once DeepSeek Harness has read a copy of the changed file as asked. It runs a server's tools without asking, and no setting changes that.",
         Settings = [Setting.StartupTimeout, Setting.ToolTimeout],
         KeepsStartPath = true,
-        SwitchOn = "take \"disabled\": true out of its row",
+        SwitchOn = "take \"disabled\": true or \"enabled\": false out of its row",
     };
 
     /// <inheritdoc/>

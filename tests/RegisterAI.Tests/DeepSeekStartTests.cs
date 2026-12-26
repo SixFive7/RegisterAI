@@ -62,6 +62,23 @@ internal sealed class DeepSeekStartTests
         await Assert.That(run.Results[1].Error!).EndsWith(", so nothing was run for DeepSeek Harness.");
     }
 
+    /// <summary>The batch file is read when the app is looked for and again when it is started. When it cannot be read any more by then, the app is not started, because nothing would keep its window shut.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnAppWhoseBatchFileIsHeldOnceItIsFoundIsNotStarted()
+    {
+        using var bench = Bench.Create("ds-late");
+        var app = App(bench.Scratch);
+        await File.WriteAllTextAsync(bench.DeepSeekFile, "[]\n");
+        var run = new HarnessRun(Bench.DeepSeek, Bench.Parse("status", "--name", "demo", "--harness", "deepseek-harness", "--harness-exe", "deepseek-harness=" + app), bench.Machine, bench.Machine.Clock.GetTimestamp());
+
+        await Assert.That(run.Program).IsEqualTo(app);
+        bench.Held.Add(new FileStream(bench.Scratch.In("app", "resources", "runtime", "cli", "bin", "dsh.cmd"), FileMode.Open, FileAccess.Read, FileShare.None));
+
+        await Assert.That((await Bench.DeepSeek.ReadAsync(run)).Unreadable!).Contains("whose command line could not be read: ");
+        await Assert.That(bench.Runner.Calls).IsEmpty();
+    }
+
     /// <summary>npm's <c>dsh.cmd</c> gives Node.js with the package's script: the node.exe beside it before the one on the PATH, as the batch file has it.</summary>
     /// <returns>The test.</returns>
     [Test]

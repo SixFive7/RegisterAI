@@ -229,7 +229,7 @@ internal sealed class DeepSeekHarnessTests
         var replaced = await RunAsync(bench, "register", "--replace", "--", bench.Server, "--stdio");
 
         await Assert.That((replaced.Action, replaced.Error, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, false));
-        await Assert.That(replaced.Advice.Single(advice => advice.Code is "entry-disabled").Text).Contains($"to switch it on, take \"disabled\": true out of its row in '{bench.DeepSeekFile}'.");
+        await Assert.That(replaced.Advice.Single(advice => advice.Code is "entry-disabled").Text).Contains($"to switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{bench.DeepSeekFile}'.");
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).Contains("\"cwd\":\"work\"");
 
         var other = await bench.RunAsync("register", "--name", "demo", "--harness", "deepseek-harness", "--take-over", "--", Theirs);
@@ -272,8 +272,8 @@ internal sealed class DeepSeekHarnessTests
     {
         using var bench = Installed("ds-app");
         var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo\n      disabled: true", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
-        const string Off = "The entry is switched off in DeepSeek Harness, so DeepSeek Harness does not start the server. RegisterAI leaves it off; to switch it on, take \"disabled\": true out of its row in '{0}'.";
-        var byHand = $"'{bench.DeepSeekFile}' was not changed: RegisterAI's own line for this server is not in it, so the entry has to be changed or taken out by hand. It is in '{app}'.";
+        const string Off = "The entry is switched off in DeepSeek Harness, so DeepSeek Harness does not start the server. RegisterAI leaves it off; to switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{0}'.";
+        var byHand = $"'{bench.DeepSeekFile}' was not changed: RegisterAI's own line for this server is not in it, so the entry has to be changed or taken out by hand. The entry is in '{app}'.";
 
         var status = await RunAsync(bench, "status");
         var limited = await RunAsync(bench, "register", "--tool-timeout", "5", "--", bench.Server);
@@ -290,6 +290,77 @@ internal sealed class DeepSeekHarnessTests
             await Assert.That((replaced.Action, replaced.Error, replaced.Config, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, bench.DeepSeekFile, false));
             await Assert.That(replaced.Advice[^1].Text).IsEqualTo(Off.Replace("{0}", bench.DeepSeekFile, StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>A server of the app's Settings page is in a row of a package that the app's file changes: that file is the one that is named.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task TheCallersServerOnTheSettingsPageIsNamedThere()
+    {
+        using var bench = Installed("ds-page");
+        var app = AppFile(bench, "- id: mcp-manager\n");
+        var printed = $"# == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-web-app, X:\\Doe, J\\cordis.patch.yml, {app}\n- id: mcp-manager\n  config:\n    servers:\n      demo:\n        command: {bench.Server}\n        enabled: false";
+        bench.Runner.Answer = _ => new(0, printed, false, null) { Printed = printed };
+
+        var status = await RunAsync(bench, "status");
+        var removed = await RunAsync(bench, "unregister");
+
+        await Assert.That(status.Config).IsEqualTo(app);
+        await Assert.That(status.Advice.Single().Text).EndsWith($"to switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{app}'.");
+        await Assert.That(removed.Error!).EndsWith($"The entry is in '{app}'.");
+    }
+
+    /// <summary>A server that a row of the person's own switches off stays off by that row alone: RegisterAI adds no switch to its line, which would keep it off once the row is gone.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ASwitchInARowOfItsOwnIsNotPutInTheLineToo()
+    {
+        using var bench = Installed("ds-switch");
+        _ = await RunAsync(bench, "register", "--", bench.Server);
+
+        // The model does not know a row that only changes another, so its answer is given that change.
+        bench.Runner.Answer = arguments =>
+        {
+            var printed = HarnessModel.Run(Path.Combine(bench.Harnesses, "node.exe"), arguments, bench.Profile, name => name is "DSH_HOME" ? bench.Scratch.In("composed") : null).Output.Replace("  config:\n    serverName", "  disabled: true\n  config:\n    serverName", StringComparison.Ordinal).Trim();
+
+            return new(0, printed, false, null) { Printed = printed };
+        };
+
+        var replaced = await RunAsync(bench, "register", "--replace", "--", bench.Server, "--stdio");
+
+        await Assert.That((replaced.Action, replaced.Error, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, false));
+        await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("disabled");
+    }
+
+    /// <summary>Nothing stays of a try, also when another program, such as one that looks for viruses, still has the copy open.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task NothingStaysOfATryWhenTheCopyIsHeld()
+    {
+        using var bench = Installed("ds-copy");
+        bench.Runner.Answer = arguments =>
+        {
+            if (IsTrial(arguments) && bench.Held.Count is 0)
+            {
+                bench.Held.Add(new FileStream(arguments[^2], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            }
+
+            return null;
+        };
+
+        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error).IsNull();
+        await Assert.That(bench.Held.Count).IsEqualTo(1);
+        await Assert.That(Left(bench)).IsEqualTo("cordis.patch.yml");
+    }
+
+    /// <summary>The harness cuts every kind of blank off the end of what it prints, and so off the last value, which is not another one for that.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AValueThatEndsInABlankIsTheSameValue()
+    {
+        using var bench = Installed("ds-blank");
+
+        await Assert.That((await RunAsync(bench, "register", "--env", "TOKEN=abc\u00a0", "--", bench.Server)).Error).IsNull();
     }
 
     /// <summary>The copy the harness tries holds what a variable is set to, and is gone also when RegisterAI is ended during the try.</summary>

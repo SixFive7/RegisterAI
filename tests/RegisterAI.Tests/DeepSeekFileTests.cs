@@ -11,9 +11,10 @@ namespace RegisterAI.Tests;
 internal sealed class DeepSeekFileTests
 {
     private const string Line = """- {"insert":[{"id":"mcp-server-demo","name":"@deepseek-ai/dsh-mcp-client","config":{"serverName":"demo","transport":"stdio","command":"C:\\Apps\\Demo\\demo-mcp.exe","args":["--stdio"],"env":{"DEMO_HOME":"C:\\Apps\\Demo"}}}]}""";
-    private const string Long = """--a-long-argument with blanks in it that goes on # for more than eighty columns, so that it is broken C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\\it""";
+    private const string Long = """--a-long-argument with blanks in it C:\\Apps\\Demo\\ and more words after that blank C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\\it""";
+    private const string Key = """-----BEGIN-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeK \n\n  indented\n-----END-----\n""";
 
-    /// <summary>What the harness's own library makes of the line with that argument, a time limit and a switch, seen 2026-12-26 at 0.3.0-rc.4.</summary>
+    /// <summary>What the harness's own library makes of the line with that argument and that variable, a time limit and a switch, with <c>%</c> for the one blank at a line's end, seen 2026-12-26 at 0.3.0-rc.4.</summary>
     private const string Broken = """
         - {
             "insert":
@@ -29,12 +30,23 @@ internal sealed class DeepSeekFileTests
                         "args":
                           [
                             "--stdio",
-                            "--a-long-argument with blanks in it that goes on # for
-                              more than eighty columns, so that it is broken
+                            "--a-long-argument with blanks in it C:\\Apps\\Demo\\ and
+                              more words after that blank
                               C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\
                               \\it"
                           ],
-                        "env": { "DEMO_HOME": "C:\\Apps\\Demo" },
+                        "env":
+                          {
+                            "KEY": "-----BEGIN-----
+
+                              MIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeK\%
+
+
+                              \  indented
+
+                              -----END-----\n",
+                            "DEMO_HOME": "C:\\Apps\\Demo"
+                          },
                         "toolCallTimeoutMs": 600000
                       },
                     "disabled": true
@@ -107,7 +119,7 @@ internal sealed class DeepSeekFileTests
             "# a\n# b\n- id: x\n- {\"insert\":[{\"id\":\"mcp-server-demo\",\"name\":\"@deepseek-ai/dsh-mcp-client\",\"config\":{\"serverName\":\"demo\",\"transport\":\"stdio\",\"command\":\"x\",\"args\":[],\"cwd\":\"work\",\"toolCallTimeoutMs\":600000,\"env\":{}},\"disabled\":true}]}\n- id: y\n");
     }
 
-    /// <summary>The settings editor of the harness writes the whole file again and breaks RegisterAI's line over more than one. That is found, taken out and written again like the line itself, with what is in it as it was.</summary>
+    /// <summary>The settings editor of the harness writes the whole file again and breaks RegisterAI's line over more than one. That is found, taken out and written again like the line itself, with what is in it as it was, a line feed and a blank beside one as well.</summary>
     /// <param name="list">What the list is indented by.</param>
     /// <param name="end">What stands before each line feed, with <c>~</c> for a carriage return.</param>
     /// <returns>The test.</returns>
@@ -116,8 +128,8 @@ internal sealed class DeepSeekFileTests
     [Arguments("  ", "~")]
     public async Task ALineTheHarnessBrokeUpIsStillTheOwnOne(string list, string end)
     {
-        var broken = Bytes($"- id: x\n{Broken}\n- id: y\n".Replace("\n", "\n" + list, StringComparison.Ordinal).Replace("\n", end + "\n", StringComparison.Ordinal).Insert(0, list).TrimEnd(' '));
-        var line = Line.Replace("\"--stdio\"", $"\"--stdio\",\"{Long}\"", StringComparison.Ordinal).Replace("}}]}", ",\"toolCallTimeoutMs\":600000},\"disabled\":true}]}", StringComparison.Ordinal);
+        var broken = Bytes($"- id: x\n{Broken.Replace('%', ' ')}\n- id: y\n".Replace("\n", "\n" + list, StringComparison.Ordinal).Replace("\n", end + "\n", StringComparison.Ordinal).Insert(0, list).TrimEnd(' '));
+        var line = Line.Replace("\"--stdio\"", $"\"--stdio\",\"{Long}\"", StringComparison.Ordinal).Replace("\"env\":{", $"\"env\":{{\"KEY\":\"{Key}\",", StringComparison.Ordinal).Replace("}}]}", ",\"toolCallTimeoutMs\":600000},\"disabled\":true}]}", StringComparison.Ordinal);
 
         await Assert.That(Shown(DeepSeekFile.Edit(broken, "demo", _ => null))).IsEqualTo($"{list}- id: x{end}\n{list}- id: y{end}\n");
         await Assert.That(Shown(DeepSeekFile.Edit(broken, "demo", own => own))).IsEqualTo($"{list}- id: x{end}\n{list}{line}{end}\n{list}- id: y{end}\n");

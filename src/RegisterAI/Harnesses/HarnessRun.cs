@@ -199,6 +199,9 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     {
         RunOutcome outcome;
 
+        // The file that says how it is started was read once before, to find it.
+        late ??= Launch.Problem;
+
         try
         {
             outcome = late is null ? await start().ConfigureAwait(false) : RunOutcome.NotStarted(late);

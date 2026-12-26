@@ -125,7 +125,7 @@ internal sealed class DeepSeekDumpTests
         var dump = new DeepSeekDump(Head + Rows);
 
         await Assert.That(dump.Server("managed")!.Entry is { Command: "npx", Enabled: false }).IsTrue();
-        await Assert.That(dump.Server("managed")!.File).IsEqualTo("@deepseek-ai/dsh-web-app");
+        await Assert.That(dump.Server("managed")!.File).IsEqualTo(@"X:\home\profiles\desktop\cordis.patch.yml");
         await Assert.That(dump.Server("remote")!.Entry is { Command: null, IsStdio: false }).IsTrue();
         await Assert.That(dump.Server("unsaid")!.Entry is { Command: "npx", IsStdio: false }).IsTrue();
         await Assert.That(dump.Server("grouped")!.Entry is { Command: "!!js process.env.X", Enabled: null }).IsTrue();
