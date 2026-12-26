@@ -67,14 +67,11 @@ internal sealed class Machine
         Converser = new ProcessConverser(),
     };
 
-    /// <summary>A text value, whose key is opened read-only.</summary>
     private static string? ReadRegistry(bool machine, string key, string value)
     {
         try
         {
-            using var opened = (machine ? Registry.LocalMachine : Registry.CurrentUser).OpenSubKey(key);
-
-            return opened?.GetValue(value) as string;
+            return Registry.GetValue($@"{(machine ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER")}\{key}", value, null) as string;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -82,39 +79,11 @@ internal sealed class Machine
         }
     }
 
-    /// <summary>
-    /// The PATH a newly started program gets, from the registry and not from this
-    /// process, which may be older than a change to it. A key is opened read-only: RegisterAI
-    /// writes nothing in the registry.
-    /// </summary>
-    /// <returns>The folders, machine first.</returns>
-    private static List<string> RegistryPath()
-    {
-        var folders = new List<string>();
-
-        foreach (var (hive, key) in new[]
-        {
-            (Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
-            (Registry.CurrentUser, "Environment"),
-        })
-        {
-            try
-            {
-                using var opened = hive.OpenSubKey(key);
-
-                if (opened?.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string text)
-                {
-                    folders.AddRange(Environment.ExpandEnvironmentVariables(text)
-                        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-                }
-            }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                // A hive this account cannot read adds nothing, which is what a program
-                // it starts would find too.
-            }
-        }
-
-        return folders;
-    }
+    /// <summary>The PATH of the machine and then of the user, as the registry has them now: this process may have been started before a change.</summary>
+    private static IReadOnlyList<string> RegistryPath() =>
+    [
+        .. new[] { ReadRegistry(true, @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "Path"), ReadRegistry(false, "Environment", "Path") }
+            .OfType<string>()
+            .SelectMany(path => path.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+    ];
 }

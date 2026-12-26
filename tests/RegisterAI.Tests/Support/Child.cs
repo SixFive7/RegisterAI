@@ -62,6 +62,7 @@ internal static class Child
         bool holdInputOpen = false,
         bool closeOutput = false)
     {
+#pragma warning disable RS0030 // The one place a test starts a program.
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -91,10 +92,8 @@ internal static class Child
             }
         }
 
-        var process = Process.Start(start)
-            ?? throw new InvalidOperationException($"'{executable}' did not start.");
-
-        return new RunningChild(process, holdInputOpen, closeOutput);
+        return new RunningChild(Process.Start(start)!, holdInputOpen, closeOutput);
+#pragma warning restore RS0030
     }
 }
 
@@ -128,6 +127,9 @@ internal sealed class RunningChild : IDisposable
         _output = closeOutput ? Task.FromResult<byte[]>([]) : ReadAllAsync(process.StandardOutput.BaseStream);
         _error = process.StandardError.ReadToEndAsync();
     }
+
+    /// <summary>Its process id.</summary>
+    public int Id => _process.Id;
 
     /// <summary>Waits for it to end, or kills it when the budget runs out.</summary>
     /// <param name="budget">How long it may still run.</param>

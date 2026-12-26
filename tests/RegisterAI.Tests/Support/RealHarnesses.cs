@@ -68,7 +68,9 @@ internal static class RealHarnesses
             throw new InvalidOperationException(missing + " A release run needs every harness.");
         }
 
+#pragma warning disable RS0030 // The one test that may be skipped: its harness is not installed.
         Skip.Test(missing);
+#pragma warning restore RS0030
 
         return string.Empty;
     }

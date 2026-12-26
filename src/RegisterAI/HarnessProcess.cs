@@ -62,7 +62,7 @@ internal sealed class HarnessProcess : IDisposable
             return null;
         }
 
-#pragma warning disable RS0030 // The one place a harness is started. See BannedSymbols.txt beside the project file.
+#pragma warning disable RS0030 // The one place a harness is started.
         var start = new ProcessStartInfo(executable, arguments)
         {
             CreateNoWindow = true,

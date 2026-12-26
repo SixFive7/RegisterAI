@@ -8,21 +8,18 @@ Keep it small: one product project, one test project, one fake harness.
 
 | Rule | Mechanism |
 |---|---|
-| Two-line SPDX header, `LicenseRef-RegisterAI-FSL-1.1-MIT-5yr`, on every source file | `HouseRuleTests.EverySourceFileCarriesTheTwoLineSpdxHeader` |
-| Warnings are errors; no build file suppresses one | `Directory.Build.props`, `HouseRuleTests.WarningsAreErrorsAndNoBuildFileSuppressesOne` |
-| Banned calls: process lookup by name, tree kill, recursive delete, the timed wait alone, a start that cannot hide its window, console reads | `build/BannedSymbols.txt` through BannedApiAnalyzers, every project |
-| Only `Terminal` writes to stdout or stderr in the product | `src/RegisterAI/BannedSymbols.txt` bans `System.Console` there |
-| The product starts a harness in `HarnessProcess` and nowhere else | `src/RegisterAI/BannedSymbols.txt` bans `ProcessStartInfo` there; `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
-| Every process start hides its window with `CreateNoWindow`, and reads output as UTF-8 | `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
-| General code names no harness: in `src/` a harness's folder, name, id and program stand in its own folder in `Harnesses/` and in `HarnessList.cs` alone, comments included | `HouseRuleTests.GeneralCodeNamesNoHarness` |
-| Every folder in `Harnesses/` is a harness in `HarnessList.All`, and every harness there has a page in `docs/harnesses` with its name as the title | `HouseRuleTests.EveryHarnessHasItsFolderItsLineAndItsPage` |
-| The `error` of a result and the `text` of an advice are for a person: no option of RegisterAI, no key of the document, no word for the caller | `PersonText`, for every result a test gets from the engine or from the published executable |
-| No test is switched off; one that needs a real harness skips itself where that is not installed | `HouseRuleTests.NoTestIsSkipped` |
-| No en or em dash, ellipsis character, curly quote, no-break space, zero-width space or byte order mark in any text file | `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
-| No user name, machine name, profile path, account SID, foreign e-mail address or drive path outside `C:\Apps\`, `C:\Tools\`, `C:\src\`, `D:\Other\`, `C:\Users\<you>\` and `X:\` in any tracked file, commit or published executable | `build/Find-MachineDetails.ps1`, run by `MachineDetailsTests` and by `build/hooks/pre-commit` |
-| The product writes nothing in the registry: no managed member that writes a key or a value or opens one for writing, no user or machine variable set, no native registry writer | `src/RegisterAI/BannedSymbols.txt` bans the managed members there; `HouseRuleTests.TheProductWritesNothingInTheRegistry` holds that list and reads the product for a native writer |
-| Every `CHANGELOG.md` entry opens with one icon from the legend and a bold headline of one sentence and at most 100 characters; the legend is a table of the twelve icons; the first heading is `[Unreleased]` and every other one `[x.y.z] - <date>`; every released section opens with a paragraph; groups are Keep a Changelog's, in order, once each | `ChangelogTests` |
-| A release page has one line per entry of the version's `CHANGELOG.md` section, linked to its lines in the tagged file | `build/New-ReleaseNotes.ps1`, run by `build/New-Release.ps1` from a clean tree at the tag; `ChangelogTests` |
+| Every source file opens with the two lines of the licence | `HouseRuleTests` |
+| A warning is an error, and no build file switches one off | `Directory.Build.props`, `HouseRuleTests` |
+| No text file has a character that nobody types: a long dash, an ellipsis, a curly quote, a no-break or zero-width space, a byte order mark | `HouseRuleTests` |
+| `HarnessProcess` starts every harness, and `Child` every program in a test: without a window, and with its output read as UTF-8 | `build/BannedSymbols.txt` |
+| No process is found by its name, no process tree is ended, no folder is deleted with all that is in it, and nothing reads the console | `build/BannedSymbols.txt` |
+| No test is switched off. One that needs a real harness skips itself where that is not installed | `build/BannedSymbols.txt` |
+| The product writes to stdout and stderr through `Terminal` alone, and nothing in the registry | `src/RegisterAI/BannedSymbols.txt` |
+| General code names no harness. In `src/`, comments included, a harness is named in its own folder in `Harnesses/` and in `HarnessList.cs` | `HouseRuleTests` |
+| A harness has a folder in `Harnesses/`, a line in `HarnessList.All` and a page in `docs/harnesses` named after its id | `HouseRuleTests` |
+| The `error` of a result and the `text` of an advice are for a person: no option, no key of the document, no word for the caller | `PersonText`, for every result a test gets |
+| No tracked file, commit or published executable names this machine or its user: no user or machine name, profile path, account SID, foreign e-mail address or path outside `C:\Apps\`, `C:\Tools\`, `C:\src\`, `D:\Other\`, `C:\Users\<you>\` and `X:\` | `build/Find-MachineDetails.ps1`, run by `MachineDetailsTests` and by `build/hooks/pre-commit` |
+| `CHANGELOG.md` has the shape that `build/New-ReleaseNotes.ps1` makes a release page of: Keep a Changelog's groups, and entries that open with an icon of the legend and a bold headline of one sentence | `ChangelogTests` |
 
 ## Rules a person keeps
 

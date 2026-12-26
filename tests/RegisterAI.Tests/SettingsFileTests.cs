@@ -301,25 +301,20 @@ internal sealed class SettingsFileTests
         using var scratch = Scratch.Create("leftover");
         var file = Seeded(scratch);
 
-        // Each made while its process runs, as a run's own is; the first process stays open
-        // until the write is over, so its number is not given to another, and the second
-        // is let go, so its number is free.
+        // Each is made while its process runs, as a run's own is. The first process stays open
+        // until the write is over, so that nothing else gets its number.
         using var held = Running();
-        using var closed = Running();
         var mine = Environment.ProcessId;
 
         await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{held.Id}-0000000a.tmp"), "ended, held");
-        await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{closed.Id}-0000000b.tmp"), "ended, let go");
         await File.WriteAllTextAsync(scratch.In($"other.json.registerai-{held.Id}-0000000d.tmp"), "another file");
         await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{held.Id}-e.tmp"), "another form");
+        await held.KillAsync();
 
-        foreach (var process in new[] { held, closed })
+        using (var closed = Running())
         {
-            process.Kill();
-            await process.WaitForExitAsync();
+            await File.WriteAllTextAsync(scratch.In($"settings.json.registerai-{closed.Id}-0000000b.tmp"), "ended, let go");
         }
-
-        closed.Dispose();
 
         var younger = scratch.In($"settings.json.registerai-{mine}-0000000f.tmp");
         await File.WriteAllTextAsync(younger, "younger");
@@ -333,22 +328,8 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo(string.Join(' ', kept.Order(StringComparer.Ordinal)));
     }
 
-    /// <summary>A process that runs until it is ended: the fake harness's stand-in for git, without a window.</summary>
-    private static Process Running()
-    {
-        var start = new ProcessStartInfo(FakeHarnesses.Executable, AppServerModel.StandInArgument)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Child.Utf8,
-            StandardErrorEncoding = Child.Utf8,
-        };
-
-        return Process.Start(start)!;
-    }
+    /// <summary>A process that runs until it is ended.</summary>
+    private static RunningChild Running() => Child.Start(FakeHarnesses.Executable, [AppServerModel.StandInArgument]);
 
     private static string Seeded(Scratch scratch)
     {

@@ -36,7 +36,7 @@ rights.
 |---|---|
 | [**Claude Code**](docs/harnesses/claude-code.md) | Only if you want it to |
 | [**Codex**](docs/harnesses/codex.md) | Only if you want it to |
-| [**DeepSeek Harness**](docs/harnesses/deepseek.md) (preview) | No: it runs them without asking |
+| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No: it runs them without asking |
 
 Do you use DeepSeek's models in another harness of this list? Then the entry in that harness counts:
 each keeps its own list of servers.

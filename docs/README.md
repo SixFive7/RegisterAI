@@ -19,7 +19,7 @@ New here? The [quick start](../README.md#quick-start) takes a few minutes. After
 - [Supported harnesses](harnesses/README.md): the list, side by side.
 - [Claude Code](harnesses/claude-code.md)
 - [Codex](harnesses/codex.md)
-- [DeepSeek Harness](harnesses/deepseek.md), a preview
+- [DeepSeek Harness](harnesses/deepseek-harness.md), a preview
 
 **Work on it**
 

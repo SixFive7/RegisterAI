@@ -4,7 +4,7 @@
 |---|---|---|---|
 | **Claude Code** | `claude-code` | 2.1.358, on 2026-12-26 | [Claude Code](claude-code.md) |
 | **Codex** | `codex` | codex-cli 0.180.0-alpha.5.1, on 2026-12-25 | [Codex](codex.md) |
-| **DeepSeek Harness**, a preview | `deepseek-harness` | 0.3.0-rc.5, on 2026-12-26 | [DeepSeek Harness](deepseek.md) |
+| **DeepSeek Harness**, a preview | `deepseek-harness` | 0.3.0-rc.5, on 2026-12-26 | [DeepSeek Harness](deepseek-harness.md) |
 
 Every command works on all of them, and with a later version also on those it adds. The id is in
 every result, beside the name. You need it yourself only for `--harness`, `--except-harness` and

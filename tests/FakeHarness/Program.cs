@@ -193,6 +193,7 @@ async Task<int> converseAsync()
 // with every handle this process may hand on, which is what keeps them open after it.
 void startStandIn(params string[] arguments)
 {
+#pragma warning disable RS0030 // It is to hand on its handles, which HarnessProcess and Child do not.
     var start = new ProcessStartInfo(executable)
     {
         UseShellExecute = false,
@@ -209,4 +210,5 @@ void startStandIn(params string[] arguments)
     }
 
     using var started = Process.Start(start);
+#pragma warning restore RS0030
 }

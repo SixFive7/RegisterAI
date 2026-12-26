@@ -1,26 +1,26 @@
 ; SPDX-FileCopyrightText: 2026 Jori Huisman
 ; SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 ;
-; Read by Microsoft.CodeAnalysis.BannedApiAnalyzers for every project, product and
-; tests alike, at error severity. Format: <DocumentationCommentId>;<message>
-;
-; A call site that needs one of these suppresses RS0030 on that line, with the
-; reason beside it, so the exception is visible in a diff.
+; What no project here calls: BannedApiAnalyzers makes each use an error. A line that
+; needs one suppresses RS0030 there, with the reason beside it.
 
-M:System.Diagnostics.Process.GetProcessesByName(System.String);Never select a process by image name. It cannot tell a process this tool started from one somebody else is running. Act on the Process object you started.
-M:System.Diagnostics.Process.GetProcessesByName(System.String,System.String);Never select a process by image name, on this machine or another.
-M:System.Diagnostics.Process.Kill(System.Boolean);Never kill a process tree. The walk follows parent links that can be reused, and it can reach processes this tool never started. Kill only the process you started.
-M:System.IO.Directory.Delete(System.String,System.Boolean);Never delete a directory tree recursively. Delete what you created, one entry at a time, and leave anything you did not create.
-M:System.IO.DirectoryInfo.Delete(System.Boolean);Never delete a directory tree recursively. Delete what you created, one entry at a time, and leave anything you did not create.
-M:System.Diagnostics.Process.WaitForExit(System.Int32);Never the timed wait alone: it returns without draining the asynchronous readers, so the end of the output is lost. Follow it with a bare WaitForExit().
-M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);Never the timed wait alone: it returns without draining the asynchronous readers, so the end of the output is lost. Follow it with a bare WaitForExit().
-M:System.Diagnostics.Process.Start(System.String);Start a process through a ProcessStartInfo that sets CreateNoWindow and a UTF-8 output encoding. This overload can set neither.
-M:System.Diagnostics.Process.Start(System.String,System.String);Start a process through a ProcessStartInfo that sets CreateNoWindow and a UTF-8 output encoding. This overload can set neither.
-M:System.Diagnostics.Process.Start(System.String,System.Collections.Generic.IEnumerable{System.String});Start a process through a ProcessStartInfo that sets CreateNoWindow and a UTF-8 output encoding. This overload can set neither.
-M:System.Console.Read;This tool never reads stdin. A caller pipes nothing to it and a harness may be waiting on the same console.
-M:System.Console.ReadLine;This tool never reads stdin. A caller pipes nothing to it and a harness may be waiting on the same console.
-M:System.Console.ReadKey;This tool never reads stdin, and ReadKey throws when stdin is redirected.
-M:System.Console.ReadKey(System.Boolean);This tool never reads stdin, and ReadKey throws when stdin is redirected.
-M:System.Console.OpenStandardInput;This tool never reads stdin.
-M:System.Console.OpenStandardInput(System.Int32);This tool never reads stdin.
-P:System.Console.In;This tool never reads stdin.
+T:System.Diagnostics.ProcessStartInfo;Start a harness with HarnessProcess and a program in a test with Child. Both hide its window and read its output as UTF-8.
+M:System.Diagnostics.Process.Start(System.String);Use HarnessProcess, or Child in a test.
+M:System.Diagnostics.Process.Start(System.String,System.String);Use HarnessProcess, or Child in a test.
+M:System.Diagnostics.Process.Start(System.String,System.Collections.Generic.IEnumerable{System.String});Use HarnessProcess, or Child in a test.
+M:System.Diagnostics.Process.GetProcessesByName(System.String);A name does not tell a process you started from somebody else's. Keep the Process you started.
+M:System.Diagnostics.Process.GetProcessesByName(System.String,System.String);A name does not tell a process you started from somebody else's. Keep the Process you started.
+M:System.Diagnostics.Process.Kill(System.Boolean);A process tree is found by parent ids, which Windows uses again, so this can end somebody else's process. End the one you started.
+M:System.Diagnostics.Process.WaitForExit(System.Int32);It returns before the output is read to its end. Use WaitForExitAsync.
+M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);It returns before the output is read to its end. Use WaitForExitAsync.
+M:System.IO.Directory.Delete(System.String,System.Boolean);Delete what you made, one entry at a time.
+M:System.IO.DirectoryInfo.Delete(System.Boolean);Delete what you made, one entry at a time.
+M:System.Console.Read;RegisterAI reads no input: a harness may be waiting on the same console.
+M:System.Console.ReadLine;RegisterAI reads no input: a harness may be waiting on the same console.
+M:System.Console.ReadKey;RegisterAI reads no input: a harness may be waiting on the same console.
+M:System.Console.ReadKey(System.Boolean);RegisterAI reads no input: a harness may be waiting on the same console.
+M:System.Console.OpenStandardInput;RegisterAI reads no input: a harness may be waiting on the same console.
+M:System.Console.OpenStandardInput(System.Int32);RegisterAI reads no input: a harness may be waiting on the same console.
+P:System.Console.In;RegisterAI reads no input: a harness may be waiting on the same console.
+T:TUnit.Core.SkipAttribute;No test is switched off.
+T:TUnit.Core.Skip;Only RealHarnesses skips a test, where the harness it needs is not installed.
