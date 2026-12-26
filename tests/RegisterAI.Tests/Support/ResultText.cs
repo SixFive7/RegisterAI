@@ -45,8 +45,6 @@ internal static class ResultText
     /// <returns>The lines.</returns>
     public static string PerHarness(JsonDocument document)
     {
-        ArgumentNullException.ThrowIfNull(document);
-
         return string.Join('\n', document.RootElement.GetProperty("results").EnumerateArray().Select(result =>
         {
             var isChange = result.TryGetProperty("after", out var after);

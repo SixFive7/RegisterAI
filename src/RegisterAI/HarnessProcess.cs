@@ -50,8 +50,6 @@ internal sealed class HarnessProcess : IDisposable
     /// <returns>The running harness, or null when it did not start.</returns>
     public static HarnessProcess? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, out string? failure)
     {
-        ArgumentNullException.ThrowIfNull(environment);
-
         // Windows is never handed a batch file, whose arguments cmd.exe would read a second
         // time, or a file that is not a Windows program, for which Windows may put up its
         // dialog for a 16-bit application and wait for a person: seen on 2026-12-21 for a
@@ -102,7 +100,7 @@ internal sealed class HarnessProcess : IDisposable
     /// <returns>The line.</returns>
     public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
     {
-        if (!OutputIsUtf8 || await _lines.ReadLineAsync(cancellationToken).ConfigureAwait(false) is not { } line)
+        if (!OutputIsUtf8 || await _lines.ReadLineAsync(cancellationToken) is not { } line)
         {
             return null;
         }
@@ -118,7 +116,7 @@ internal sealed class HarnessProcess : IDisposable
     /// <returns>The text.</returns>
     public async Task<string> ReadOutputAsync()
     {
-        var bytes = await ReadAsync(_process.StandardOutput).ConfigureAwait(false);
+        var bytes = await ReadAsync(_process.StandardOutput);
 
         OutputIsUtf8 = Utf8.IsValid(bytes);
 
@@ -127,7 +125,7 @@ internal sealed class HarnessProcess : IDisposable
 
     /// <summary>All of the harness's standard error, with U+FFFD for each byte that is not UTF-8.</summary>
     /// <returns>The text.</returns>
-    public async Task<string> ReadErrorAsync() => Text(await ReadAsync(_process.StandardError).ConfigureAwait(false));
+    public async Task<string> ReadErrorAsync() => Text(await ReadAsync(_process.StandardError));
 
     /// <summary>Reads what is left of the harness's standard output and drops it, so a full pipe never holds the harness up on its way out.</summary>
     /// <returns>When it has ended.</returns>
@@ -138,7 +136,7 @@ internal sealed class HarnessProcess : IDisposable
     /// <returns>Its exit code.</returns>
     public async Task<int> EndAsync(CancellationToken cancellationToken)
     {
-        await _process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        await _process.WaitForExitAsync(cancellationToken);
 
         return _process.ExitCode;
     }
@@ -164,7 +162,7 @@ internal sealed class HarnessProcess : IDisposable
     {
         try
         {
-            var said = await Task.WhenAll(readings).WaitAsync(AfterTheEnd).ConfigureAwait(false);
+            var said = await Task.WhenAll(readings).WaitAsync(AfterTheEnd);
 
             return string.Join('\n', said.Select(text => text.Trim()).Where(text => text.Length > 0));
         }
@@ -253,7 +251,7 @@ internal sealed class HarnessProcess : IDisposable
     private static async Task<byte[]> ReadAsync(StreamReader stream)
     {
         using var bytes = new MemoryStream();
-        await stream.BaseStream.CopyToAsync(bytes).ConfigureAwait(false);
+        await stream.BaseStream.CopyToAsync(bytes);
 
         return bytes.ToArray();
     }

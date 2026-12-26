@@ -951,8 +951,6 @@ internal sealed class CodexSettingsTests
     [Arguments("- -", " ")]
     public async Task ASettingReadsAsOneSpellingOfWhatCodexPrints(string printed, string read)
     {
-        ArgumentNullException.ThrowIfNull(printed);
-
         var values = printed.Split(' ');
         var held = CodexSettings.FromGet($"demo\n  env: -\n  startup_timeout_sec: {values[0]}\n  default_tools_approval_mode: {values[1]}\n", "demo");
 

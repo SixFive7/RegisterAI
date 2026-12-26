@@ -112,8 +112,6 @@ internal sealed class RunningChild : IDisposable
     /// <param name="closeOutput">Whether the reading end of its stdout is closed at once.</param>
     public RunningChild(Process process, bool holdInputOpen, bool closeOutput = false)
     {
-        ArgumentNullException.ThrowIfNull(process);
-
         _process = process;
         _holdInputOpen = holdInputOpen;
 

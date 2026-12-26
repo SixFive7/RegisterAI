@@ -58,16 +58,11 @@ internal static class HarnessModel
     /// <param name="workingDirectory">Where it runs.</param>
     /// <param name="variable">Reads the environment it runs with.</param>
     /// <returns>What it printed and exited with.</returns>
-    public static ModelOutcome Run(string executable, IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable)
-    {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(variable);
-
-        return Scripted(arguments, variable)
+    public static ModelOutcome Run(string executable, IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable) =>
+        Scripted(arguments, variable)
             ?? (Models.TryGetValue(Path.GetFileName(executable), out var model)
                 ? model(arguments, workingDirectory, variable)
                 : new ModelOutcome(9, string.Empty, $"The fake harness does not know a harness named '{executable}'.\n"));
-    }
 
     private static ModelOutcome? Scripted(IReadOnlyList<string> arguments, Func<string, string?> variable)
     {

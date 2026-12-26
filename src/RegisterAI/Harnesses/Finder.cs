@@ -25,9 +25,6 @@ internal static class Finder
     /// <returns>The sentence.</returns>
     public static string NotFound(Harness harness, Request request, Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(harness);
-        ArgumentNullException.ThrowIfNull(request);
-
         var info = harness.Info;
         var consequence = request.Verb is Verb.Status ? $"so what {info.Name} has registered is not known" : $"so nothing was run for {info.Name}";
 
@@ -51,8 +48,6 @@ internal static class Finder
     /// <returns>The folders.</returns>
     public static IEnumerable<string> PathFolders(Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-
         return (machine.Variable("PATH") ?? string.Empty)
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(folder => folder.Trim('"'));

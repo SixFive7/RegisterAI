@@ -29,9 +29,6 @@ internal static partial class DeepSeekModel
     /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(bool app, IReadOnlyList<string> arguments, Func<string, string?> variable)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(variable);
-
         if (app && variable("ELECTRON_RUN_AS_NODE") is not "1")
         {
             return new ModelOutcome(WindowOpened, string.Empty, "The app opened its window.\n");

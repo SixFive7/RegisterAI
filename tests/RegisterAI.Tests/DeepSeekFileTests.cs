@@ -76,9 +76,6 @@ internal sealed class DeepSeekFileTests
     [Arguments("-\n  id: a\n", "-\n  id: a\n@\n", "-\n  id: a\n")]
     public async Task TheLineGoesInAndOutAndTheRestStays(string? before, string with, string without)
     {
-        ArgumentNullException.ThrowIfNull(with);
-        ArgumentNullException.ThrowIfNull(without);
-
         var added = DeepSeekFile.Edit(before is null ? null : Bytes(before), "demo", Written);
         var again = DeepSeekFile.Edit(added.Bytes, "demo", Written);
         var removed = DeepSeekFile.Edit(added.Bytes, "demo", _ => null);
@@ -154,8 +151,6 @@ internal sealed class DeepSeekFileTests
     [Arguments("\"env\" \"x\":{\"y\":\"\\ud800\"},\"env\"")]
     public async Task ALineThatIsNotRegisterAIsOwnIsLeft(string line)
     {
-        ArgumentNullException.ThrowIfNull(line);
-
         // Either the text itself, or RegisterAI's line with one part of it replaced.
         var held = line.Split(' ') is [var part, var other] && Line.Contains(part, StringComparison.Ordinal) ? Line.Replace(part, other, StringComparison.Ordinal) : line.Replace("@", Line, StringComparison.Ordinal);
         var planned = DeepSeekFile.Edit(Bytes($"- id: a\n  config:\n    text: |\n{held}\n"), "demo", _ => null);

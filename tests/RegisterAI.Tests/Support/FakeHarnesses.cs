@@ -43,8 +43,6 @@ internal sealed record FakeHarnesses(IReadOnlyDictionary<Harness, string> Progra
     /// <returns>The executables.</returns>
     public static FakeHarnesses Install(Scratch scratch)
     {
-        ArgumentNullException.ThrowIfNull(scratch);
-
         var target = Directory.CreateDirectory(scratch.In("harnesses")).FullName;
 
         foreach (var file in new[] { "FakeHarness.dll", "FakeHarness.runtimeconfig.json", "FakeHarness.deps.json" })

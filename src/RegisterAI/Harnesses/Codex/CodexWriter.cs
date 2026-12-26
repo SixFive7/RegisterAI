@@ -27,8 +27,6 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     /// <returns>What was done.</returns>
     public async Task<HarnessResult> RewriteAsync(EntryView before)
     {
-        ArgumentNullException.ThrowIfNull(before);
-
         const string What = "writing the entry again";
 
         if (run.TooLate(What) is { } late)
@@ -36,8 +34,8 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
             return run.NotStarted(before, CodexAppServer.Arguments, late);
         }
 
-        var talked = await TalkAsync(What, [], new CodexAppServer.Entry(Request.Name, Request.Command!, Request.Arguments, Request.Environment)).ConfigureAwait(false);
-        var reading = await harness.ReadAsync(run).ConfigureAwait(false);
+        var talked = await TalkAsync(What, [], new CodexAppServer.Entry(Request.Name, Request.Command!, Request.Arguments, Request.Environment));
+        var reading = await harness.ReadAsync(run);
         var after = run.View(reading);
         var unlike = Engine.Unlike(reading, Request);
         var took = talked.Talk.Batch is { Written: true };
@@ -67,8 +65,6 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     /// <returns>The result.</returns>
     public async Task<HarnessResult> SettleAsync(HarnessResult result)
     {
-        ArgumentNullException.ThrowIfNull(result);
-
         var current = result.After.Held.Settings is null ? CodexSettings.None : result.After.Held;
         var target = CodexSetting.All
             .Where(setting => setting.Limit is { } limit && Request.Settings.ContainsKey(limit))
@@ -93,8 +89,8 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         }
 
         List<CodexAppServer.Edit> edits = [.. differing.SelectMany(setting => CodexAppServer.EditsFor(Request.Name, setting, target[setting.Key].Value))];
-        var talked = await TalkAsync("writing the settings", edits).ConfigureAwait(false);
-        var read = await CodexSettings.ReadAsync(run).ConfigureAwait(false);
+        var talked = await TalkAsync("writing the settings", edits);
+        var read = await CodexSettings.ReadAsync(run);
         var missing = CodexSetting.All
             .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Problem is not null || setting.In(read) != wish.Value))
             .Select(setting => new Missing(setting, target[setting.Key], read.Problem is not null ? "not known" : setting.In(read) ?? "not set", Why(setting, talked, read)))
@@ -261,7 +257,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     private async Task<Talked> TalkAsync(string what, List<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
     {
         var talk = new CodexAppServer(run.Redact, edits, entry);
-        var outcome = await run.ConverseAsync(CodexAppServer.Arguments, what, talk.TalkAsync).ConfigureAwait(false);
+        var outcome = await run.ConverseAsync(CodexAppServer.Arguments, what, talk.TalkAsync);
 
         run.Say(outcome.Output.Length > 0 ? talk.Transcript.Append(outcome.Output) : talk.Transcript);
 

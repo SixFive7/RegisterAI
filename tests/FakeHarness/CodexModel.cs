@@ -107,8 +107,6 @@ internal static class CodexModel
     /// <returns>The home.</returns>
     public static string? OpenHome(Func<string, string?> variable)
     {
-        ArgumentNullException.ThrowIfNull(variable);
-
         var forced = variable("CODEX_HOME");
         var home = forced ?? Path.Combine(variable("USERPROFILE") ?? ".", ".codex");
 
@@ -130,12 +128,8 @@ internal static class CodexModel
     /// <summary>What Codex says when <c>CODEX_HOME</c> names a folder that does not exist.</summary>
     /// <param name="variable">Reads the environment it runs with.</param>
     /// <returns>The refusal.</returns>
-    public static ModelOutcome HomeRefused(Func<string, string?> variable)
-    {
-        ArgumentNullException.ThrowIfNull(variable);
-
-        return new ModelOutcome(1, string.Empty, $"CODEX_HOME points to \"{variable("CODEX_HOME")}\", but that path does not exist\nError: failed to resolve CODEX_HOME\n");
-    }
+    public static ModelOutcome HomeRefused(Func<string, string?> variable) =>
+        new ModelOutcome(1, string.Empty, $"CODEX_HOME points to \"{variable("CODEX_HOME")}\", but that path does not exist\nError: failed to resolve CODEX_HOME\n");
 
     /// <summary>The servers the Codex model holds in a home.</summary>
     /// <param name="home">The home.</param>
@@ -152,8 +146,6 @@ internal static class CodexModel
     /// <param name="servers">The servers by name.</param>
     public static void SaveServers(string home, JsonObject servers)
     {
-        ArgumentNullException.ThrowIfNull(servers);
-
         File.WriteAllText(Path.Combine(home, StateFile), servers.ToJsonString(Indented));
     }
 
@@ -162,8 +154,6 @@ internal static class CodexModel
     /// <returns>The overrides, and the command after them.</returns>
     public static (List<(string Key, string Value)> Overrides, List<string> Command) Overrides(IReadOnlyList<string> arguments)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-
         var overrides = new List<(string Key, string Value)>();
         var index = 0;
 
@@ -179,20 +169,14 @@ internal static class CodexModel
     /// <summary>The keys the modelled version does not know.</summary>
     /// <param name="variable">Reads the environment it runs with.</param>
     /// <returns>The keys.</returns>
-    public static HashSet<string> Lacks(Func<string, string?> variable)
-    {
-        ArgumentNullException.ThrowIfNull(variable);
-
-        return [.. (variable(LacksVariable) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-    }
+    public static HashSet<string> Lacks(Func<string, string?> variable) =>
+        [.. (variable(LacksVariable) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
     /// <summary>The keys a layer above the user configuration sets, with their values.</summary>
     /// <param name="variable">Reads the environment it runs with.</param>
     /// <returns>The values by key, as JSON.</returns>
     public static Dictionary<string, JsonNode> Managed(Func<string, string?> variable)
     {
-        ArgumentNullException.ThrowIfNull(variable);
-
         var managed = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
 
         foreach (var pair in (variable(ManagedVariable) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

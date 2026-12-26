@@ -48,9 +48,6 @@ internal static class Report
     public static byte[] Document(Request request, EngineResult result) =>
         Json.Document(writer =>
         {
-            ArgumentNullException.ThrowIfNull(request);
-            ArgumentNullException.ThrowIfNull(result);
-
             writer.WriteStartObject();
             writer.WriteHeader(Name(request.Verb));
             writer.WriteBoolean("dryRun", request.DryRun);
@@ -134,9 +131,6 @@ internal static class Report
     /// <param name="request">What was asked.</param>
     public static void WriteServer(Utf8JsonWriter writer, Request request)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-        ArgumentNullException.ThrowIfNull(request);
-
         writer.WriteStartObject("server");
         writer.WriteString("name", request.Name);
         writer.WriteNullableString("command", request.Command);

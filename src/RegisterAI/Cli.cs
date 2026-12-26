@@ -16,9 +16,6 @@ internal static class Cli
     /// <returns>The exit code.</returns>
     public static async Task<int> RunAsync(IReadOnlyList<string> args, Terminal terminal, Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(terminal);
-        ArgumentNullException.ThrowIfNull(machine);
-
         Request? request = null;
         byte[] document;
         int exitCode;
@@ -28,7 +25,7 @@ internal static class Cli
             var parsed = CommandLine.Parse(args);
 
             request = parsed.Request;
-            (document, exitCode) = await DocumentAsync(parsed, machine).ConfigureAwait(false);
+            (document, exitCode) = await DocumentAsync(parsed, machine);
         }
 #pragma warning disable CA1031 // The run's boundary: a defect in this tool is reported as a document and exit code 1, never as a crash with nothing on stdout.
         catch (Exception failure)
@@ -80,7 +77,7 @@ internal static class Cli
                 return (Text(LicenseText.Read()), 0);
 
             default:
-                var result = await Engine.RunAsync(request, machine).ConfigureAwait(false);
+                var result = await Engine.RunAsync(request, machine);
 
                 return (Report.Document(request, result), result.ExitCode);
         }

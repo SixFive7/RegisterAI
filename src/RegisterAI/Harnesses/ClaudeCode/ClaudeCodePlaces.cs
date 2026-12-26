@@ -22,8 +22,6 @@ internal static class ClaudeCodePlaces
     /// <returns>The two places.</returns>
     public static IEnumerable<Place> All(Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-
         var packages = NpmPrefixes(machine).ConvertAll(prefix => Path.Combine(prefix, "node_modules", "@anthropic-ai", "claude-code"));
         var extensions = Path.Combine(machine.Profile, ".vscode", "extensions");
 

@@ -94,8 +94,6 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
     /// <returns>The edits.</returns>
     public static IEnumerable<Edit> EditsFor(string name, CodexSetting setting, string? value)
     {
-        ArgumentNullException.ThrowIfNull(setting);
-
         yield return new(setting, $"mcp_servers.{name}.{setting.Key}", value);
 
         foreach (var alias in setting.Aliases)
@@ -110,8 +108,6 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
     /// <returns>The conversation.</returns>
     public async Task TalkAsync(IConversation conversation, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(conversation);
-
         var hello = Message(Initialize, "initialize", writer =>
         {
             writer.WriteStartObject("clientInfo");
@@ -121,13 +117,13 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
             writer.WriteEndObject();
         });
 
-        if (!await conversation.SendAsync(hello, cancellationToken).ConfigureAwait(false))
+        if (!await conversation.SendAsync(hello, cancellationToken))
         {
             Failure = "it closed its input before initialize";
             return;
         }
 
-        switch (await ReplyAsync(conversation, Initialize, cancellationToken).ConfigureAwait(false))
+        switch (await ReplyAsync(conversation, Initialize, cancellationToken))
         {
             case null:
                 Failure = "it ended its output without answering initialize";
@@ -138,7 +134,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
                 return;
         }
 
-        if (!await conversation.SendAsync("{\"method\":\"initialized\"}", cancellationToken).ConfigureAwait(false))
+        if (!await conversation.SendAsync("{\"method\":\"initialized\"}", cancellationToken))
         {
             Failure = "it closed its input after initialize";
             return;
@@ -146,7 +142,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
 
         if (entry is not null)
         {
-            await RewriteAsync(conversation, entry, cancellationToken).ConfigureAwait(false);
+            await RewriteAsync(conversation, entry, cancellationToken);
             return;
         }
 
@@ -154,13 +150,13 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         {
             var edit = edits[index];
 
-            if (!await conversation.SendAsync(Write(FirstWrite + index, edit), cancellationToken).ConfigureAwait(false))
+            if (!await conversation.SendAsync(Write(FirstWrite + index, edit), cancellationToken))
             {
                 Failure = string.Create(CultureInfo.InvariantCulture, $"it closed its input after {index} of {edits.Count} writes");
                 return;
             }
 
-            if (await ReplyAsync(conversation, FirstWrite + index, cancellationToken).ConfigureAwait(false) is not { } reply)
+            if (await ReplyAsync(conversation, FirstWrite + index, cancellationToken) is not { } reply)
             {
                 Failure = string.Create(CultureInfo.InvariantCulture, $"it ended its output after answering {index} of {edits.Count} writes");
                 return;
@@ -174,7 +170,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
     /// <summary>Writes the entry's command, arguments and variables in one batch.</summary>
     private async Task RewriteAsync(IConversation conversation, Entry rewritten, CancellationToken cancellationToken)
     {
-        if (!await conversation.SendAsync(BatchWrite(rewritten), cancellationToken).ConfigureAwait(false))
+        if (!await conversation.SendAsync(BatchWrite(rewritten), cancellationToken))
         {
             Failure = "it closed its input before the write";
             return;
@@ -182,7 +178,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
 
         BatchSent = true;
 
-        if (await ReplyAsync(conversation, FirstWrite, cancellationToken).ConfigureAwait(false) is not { } reply)
+        if (await ReplyAsync(conversation, FirstWrite, cancellationToken) is not { } reply)
         {
             Failure = "it ended its output without answering the write";
             return;
@@ -281,7 +277,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
     /// <summary>The answer to one request; every other line, a notification included, is passed over.</summary>
     private async Task<Reply?> ReplyAsync(IConversation conversation, int id, CancellationToken cancellationToken)
     {
-        while (await conversation.ReceiveAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        while (await conversation.ReceiveAsync(cancellationToken) is { } line)
         {
             if (Parse(line, id) is { } reply)
             {

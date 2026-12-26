@@ -56,8 +56,6 @@ internal static class RealHarnesses
     /// <returns>Its program.</returns>
     public static string Installed(Harness harness)
     {
-        ArgumentNullException.ThrowIfNull(harness);
-
         if (Finder.Locate(harness, new Request { Verb = Verb.Status }, Machine.Real()) is { } program)
         {
             return program;
@@ -83,8 +81,6 @@ internal static class RealHarnesses
     /// <param name="sandbox">The sandbox from <see cref="Tool.Sandbox"/>.</param>
     public static void SeedClaude(IReadOnlyDictionary<string, string?> sandbox)
     {
-        ArgumentNullException.ThrowIfNull(sandbox);
-
         File.WriteAllText(
             Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, ".claude.json"),
             "{\"hasCompletedOnboarding\":true,\"autoUpdates\":false,\"bypassPermissionsModeAccepted\":false}");
@@ -140,12 +136,7 @@ internal static class RealHarnesses
     /// </summary>
     /// <param name="scratch">The test's scratch folder.</param>
     /// <returns>The name.</returns>
-    public static string ServerName(Scratch scratch)
-    {
-        ArgumentNullException.ThrowIfNull(scratch);
-
-        return Path.GetFileName(scratch.Folder);
-    }
+    public static string ServerName(Scratch scratch) => Path.GetFileName(scratch.Folder);
 
     /// <summary>Which of some files hold a test's scratch folder, by name alone.</summary>
     /// <param name="scratch">The test's scratch folder.</param>
@@ -157,9 +148,6 @@ internal static class RealHarnesses
     /// </remarks>
     public static async Task<string> FilesHoldingAsync(Scratch scratch, params string[] files)
     {
-        ArgumentNullException.ThrowIfNull(scratch);
-        ArgumentNullException.ThrowIfNull(files);
-
         var needle = Path.GetFileName(scratch.Folder);
         var holding = new List<string>();
 

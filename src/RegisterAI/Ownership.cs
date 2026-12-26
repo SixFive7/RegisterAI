@@ -39,8 +39,6 @@ internal static class Ownership
     /// <returns>Absent, ours, ours-stale or foreign.</returns>
     public static State Classify(Entry? entry, Request request, string? resolvesTo)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         if (entry is null)
         {
             return State.Absent;
@@ -73,14 +71,10 @@ internal static class Ownership
     /// <param name="entry">The entry.</param>
     /// <param name="request">The request.</param>
     /// <returns>Whether it does.</returns>
-    public static bool NamesCommand(Entry? entry, Request request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return entry?.Command is { } command
+    public static bool NamesCommand(Entry? entry, Request request) =>
+        entry?.Command is { } command
             && request.Command is { } wanted
             && (string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase) || SamePath(command, wanted));
-    }
 
     /// <summary>
     /// Whether two full paths are the same path once spelling is set aside: separators,
@@ -124,9 +118,6 @@ internal static class Ownership
     /// <returns>A full path, or null when the command names no file this tool can find.</returns>
     public static string? Resolve(string? command, Harness harness, Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(harness);
-        ArgumentNullException.ThrowIfNull(machine);
-
         if (command is not { Length: > 0 })
         {
             return null;

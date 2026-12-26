@@ -65,8 +65,6 @@ internal sealed class CodexHarness : Harness
     /// <returns>The places.</returns>
     public override IEnumerable<Place> Places(Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-
         yield return new($"in the Codex desktop app's package '{PackageFamily}'", machine.PackageFolders(PackageFamily).Select(folder => Path.Combine(folder, "app", "resources", "codex.exe")));
 
         var manifest = Path.Combine(machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
@@ -84,14 +82,12 @@ internal sealed class CodexHarness : Harness
     /// <inheritdoc/>
     public override async Task<Reading> ReadAsync(HarnessRun run)
     {
-        ArgumentNullException.ThrowIfNull(run);
-
         if (run.Program is null)
         {
             return Reading.Unknown;
         }
 
-        var listed = await run.RunAsync(["mcp", "list", "--json"]).ConfigureAwait(false);
+        var listed = await run.RunAsync(["mcp", "list", "--json"]);
 
         return listed.Answered
             ? FromList(listed.Printed, run.Request.Name)
@@ -103,7 +99,7 @@ internal sealed class CodexHarness : Harness
 
     /// <inheritdoc/>
     public override async Task<HarnessResult?> RewriteAsync(HarnessRun run, EntryView before) =>
-        await new CodexWriter(this, run).RewriteAsync(before).ConfigureAwait(false);
+        await new CodexWriter(this, run).RewriteAsync(before);
 
     /// <inheritdoc/>
     public override Task<HarnessResult> SettleAsync(HarnessRun run, HarnessResult result) => new CodexWriter(this, run).SettleAsync(result);

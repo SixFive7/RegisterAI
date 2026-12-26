@@ -67,9 +67,6 @@ internal sealed class ClaudeElsewhere
     /// <returns>What was found.</returns>
     public static ClaudeElsewhere Read(Machine machine, string config, string settings, string name, Func<bool> timeLeft)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-        ArgumentNullException.ThrowIfNull(timeLeft);
-
         var found = new ClaudeElsewhere();
 
         found.ReadOrganisation(machine, name);
@@ -144,22 +141,16 @@ internal sealed class ClaudeElsewhere
     /// <summary>How the server's tools are approved in every project: by the user's settings and the organisation's together.</summary>
     /// <param name="user">What the user's settings.json says.</param>
     /// <returns>The word, or null when the user's file could not be read and counts.</returns>
-    public string? Word(ClaudeApproval user)
-    {
-        ArgumentNullException.ThrowIfNull(user);
-
-        return _alone is not null ? _organisation?.Word ?? ApprovalWords.None
+    public string? Word(ClaudeApproval user) =>
+        _alone is not null ? _organisation?.Word ?? ApprovalWords.None
             : user.Word is not null && Rank(_organisation?.Word) > Rank(user.Word) ? _organisation!.Word
             : user.Word;
-    }
 
     /// <summary>What wins over the user's settings, and what was not read and could, as sentences, or null when there is neither.</summary>
     /// <param name="user">What the user's settings.json says.</param>
     /// <returns>The text.</returns>
     public string? Advice(ClaudeApproval user)
     {
-        ArgumentNullException.ThrowIfNull(user);
-
         var word = Word(user);
         var told = new List<string>();
 

@@ -101,8 +101,6 @@ internal static class HelpText
     /// <returns>The text, ending in a line feed.</returns>
     public static string For(VerbSpec verb)
     {
-        ArgumentNullException.ThrowIfNull(verb);
-
         var text = new StringBuilder();
 
         _ = text.Append("registerai ").Append(verb.Name);
@@ -137,14 +135,10 @@ internal static class HelpText
     /// <summary>An option's value as help shows it: <c>&lt;server&gt;</c>, <c>KEY=VALUE</c>, <c>&lt;id&gt;=&lt;path&gt;</c>.</summary>
     /// <param name="option">The option.</param>
     /// <returns>The placeholder, or an empty string for a flag.</returns>
-    public static string Placeholder(OptionSpec option)
-    {
-        ArgumentNullException.ThrowIfNull(option);
-
-        return option.Value is null
+    public static string Placeholder(OptionSpec option) =>
+        option.Value is null
             ? string.Empty
             : string.Join('=', option.Value.Split('=').Select(part => part.Any(char.IsLower) ? "<" + part + ">" : part));
-    }
 
     /// <summary>An argument vector as a PowerShell or bash line, single-quoting what a shell would change.</summary>
     /// <param name="arguments">The arguments after the tool's name.</param>
@@ -158,14 +152,10 @@ internal static class HelpText
     /// </summary>
     /// <param name="argument">The argument.</param>
     /// <returns>The quoted argument.</returns>
-    public static string Quote(string argument)
-    {
-        ArgumentNullException.ThrowIfNull(argument);
-
-        return argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "-_.:/=".Contains(character, StringComparison.Ordinal))
+    public static string Quote(string argument) =>
+        argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "-_.:/=".Contains(character, StringComparison.Ordinal))
             ? argument
             : "'" + argument.Replace("'", "''", StringComparison.Ordinal) + "'";
-    }
 
     private static void Options(StringBuilder text, IEnumerable<OptionSpec> options, bool withTail = true)
     {

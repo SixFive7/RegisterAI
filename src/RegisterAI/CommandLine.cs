@@ -266,8 +266,6 @@ internal static partial class CommandLine
     /// <returns>What they ask for.</returns>
     public static Parsed Parse(IReadOnlyList<string> args)
     {
-        ArgumentNullException.ThrowIfNull(args);
-
         if (args.Count is 0)
         {
             return new Parsed(Outcome.Help, ExitCode: 2);

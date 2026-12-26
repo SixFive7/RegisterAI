@@ -248,8 +248,6 @@ internal sealed class DeepSeekHarnessTests
     [Arguments("unregister", "-- @")]
     public async Task ALineTheHarnessBrokeUpIsChangedAndTakenOut(string action, string options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-
         using var bench = Installed("ds-broke");
         _ = await RunAsync(bench, "register", "--", bench.Server);
         var line = await File.ReadAllTextAsync(bench.DeepSeekFile);

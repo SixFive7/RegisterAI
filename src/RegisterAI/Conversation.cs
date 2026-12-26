@@ -56,8 +56,6 @@ internal sealed class ProcessConverser : IConverser
         TimeSpan budget,
         Func<IConversation, CancellationToken, Task> talk)
     {
-        ArgumentNullException.ThrowIfNull(talk);
-
         using var harness = HarnessProcess.Start(executable, arguments, workingDirectory, environment, out var failure);
 
         if (harness is null)
@@ -79,24 +77,24 @@ internal sealed class ProcessConverser : IConverser
                 // ends with it. The wait holds the budget over a talk that does not
                 // take its token as well.
                 talking = talk(conversation, limit.Token);
-                await talking.WaitAsync(limit.Token).ConfigureAwait(false);
+                await talking.WaitAsync(limit.Token);
                 conversation.End();
 
                 // Whatever it says after the last answer is read and dropped, so a full
                 // pipe never holds it up on its way out.
                 draining = conversation.DrainAsync();
-                exitCode = await harness.EndAsync(limit.Token).ConfigureAwait(false);
+                exitCode = await harness.EndAsync(limit.Token);
             }
             catch (OperationCanceledException)
             {
-                await harness.StopAsync().ConfigureAwait(false);
+                await harness.StopAsync();
             }
         }
 
-        await Settle(talking).ConfigureAwait(false);
-        await Settle(draining).ConfigureAwait(false);
+        await Settle(talking);
+        await Settle(draining);
 
-        var said = await HarnessProcess.CollectAsync(error).ConfigureAwait(false);
+        var said = await HarnessProcess.CollectAsync(error);
 
         return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !harness.OutputIsUtf8 };
     }
@@ -111,7 +109,7 @@ internal sealed class ProcessConverser : IConverser
 
         try
         {
-            await pending.WaitAsync(HarnessProcess.AfterTheEnd).ConfigureAwait(false);
+            await pending.WaitAsync(HarnessProcess.AfterTheEnd);
         }
         catch (Exception failure) when (failure is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException)
         {
@@ -130,8 +128,8 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                await harness.Input.WriteAsync((line + "\n").AsMemory(), cancellationToken).ConfigureAwait(false);
-                await harness.Input.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await harness.Input.WriteAsync((line + "\n").AsMemory(), cancellationToken);
+                await harness.Input.FlushAsync(cancellationToken);
 
                 return true;
             }
@@ -145,7 +143,7 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                return await harness.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                return await harness.ReadLineAsync(cancellationToken);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {
@@ -170,7 +168,7 @@ internal sealed class ProcessConverser : IConverser
         {
             try
             {
-                await harness.DrainAsync().ConfigureAwait(false);
+                await harness.DrainAsync();
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)
             {

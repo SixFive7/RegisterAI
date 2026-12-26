@@ -148,8 +148,6 @@ internal sealed class AppServerModel
     /// <returns>The app-server, or null.</returns>
     public static AppServerModel? Start(IReadOnlyList<string> arguments, Func<string, string?> variable, out ModelOutcome? refused)
     {
-        ArgumentNullException.ThrowIfNull(variable);
-
         var mode = variable(ModeVariable) ?? string.Empty;
 
         if (mode is not "" && !Modes.Contains(mode))

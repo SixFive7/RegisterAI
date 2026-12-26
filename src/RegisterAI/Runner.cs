@@ -104,19 +104,19 @@ internal sealed class ProcessRunner : IRunner
         {
             try
             {
-                exitCode = await harness.EndAsync(limit.Token).ConfigureAwait(false);
+                exitCode = await harness.EndAsync(limit.Token);
             }
             catch (OperationCanceledException)
             {
-                await harness.StopAsync().ConfigureAwait(false);
+                await harness.StopAsync();
             }
         }
 
-        var said = await HarnessProcess.CollectAsync(output, error).ConfigureAwait(false);
+        var said = await HarnessProcess.CollectAsync(output, error);
 
         // The output alone, which has come to its end also when a process the harness left
         // behind holds only its error.
-        var printed = output.IsCompletedSuccessfully ? (await output.ConfigureAwait(false)).Trim() : string.Empty;
+        var printed = output.IsCompletedSuccessfully ? (await output).Trim() : string.Empty;
 
         return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !harness.OutputIsUtf8, Held = !output.IsCompleted };
     }

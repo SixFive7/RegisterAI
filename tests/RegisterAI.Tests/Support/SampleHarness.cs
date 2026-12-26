@@ -24,8 +24,6 @@ internal sealed class SampleHarness : Harness
     /// <inheritdoc/>
     public override IEnumerable<Place> Places(Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-
         var folder = Path.Combine(machine.AppData, "npm", "node_modules", "sample", "bin");
 
         yield return new($"in '{folder}'", [Path.Combine(folder, Info.Executable)]);
@@ -35,18 +33,9 @@ internal sealed class SampleHarness : Harness
     public override string ConfigFile(Machine machine) => Path.Combine(Info.HomeFolder(machine), "settings.json");
 
     /// <inheritdoc/>
-    public override Task<Reading> ReadAsync(HarnessRun run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-
-        return Task.FromResult(Entries.FromJsonFile(run.Config, "mcpServers", run.Request.Name));
-    }
+    public override Task<Reading> ReadAsync(HarnessRun run) => Task.FromResult(Entries.FromJsonFile(run.Config, "mcpServers", run.Request.Name));
 
     /// <inheritdoc/>
-    public override IReadOnlyList<string> AddArguments(Request request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return ["mcp", "add", .. request.Environment.SelectMany(pair => new[] { "-e", pair.Key + "=" + pair.Value }), request.Name, "--", request.Command!, .. request.Arguments];
-    }
+    public override IReadOnlyList<string> AddArguments(Request request) =>
+        ["mcp", "add", .. request.Environment.SelectMany(pair => new[] { "-e", pair.Key + "=" + pair.Value }), request.Name, "--", request.Command!, .. request.Arguments];
 }

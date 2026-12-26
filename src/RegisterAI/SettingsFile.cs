@@ -90,8 +90,6 @@ internal static partial class SettingsFile
     /// <returns>How it ended.</returns>
     public static async Task<Wrote> WriteAsync(string path, Func<byte[]?, Planned> plan, TimeSpan budget, TimeSpan? lockWait = null, Func<string, TimeSpan, Task<IDisposable?>>? takeLock = null)
     {
-        ArgumentNullException.ThrowIfNull(plan);
-
         var clock = Stopwatch.StartNew();
 
         try
@@ -111,14 +109,14 @@ internal static partial class SettingsFile
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
 
                 var wait = Min(lockWait ?? LockWait, budget - clock.Elapsed);
-                using var other = takeLock is null ? null : await takeLock(path + ".lock", wait).ConfigureAwait(false);
+                using var other = takeLock is null ? null : await takeLock(path + ".lock", wait);
 
                 if (takeLock is not null && other is null)
                 {
                     return new Wrote(false, $"'{path}' was not written: another program is writing it, or left its lock '{path}.lock' behind");
                 }
 
-                var held = takeLock is null && await TakeLockAsync(path + ".lock", wait).ConfigureAwait(false);
+                var held = takeLock is null && await TakeLockAsync(path + ".lock", wait);
 
                 try
                 {
@@ -132,12 +130,10 @@ internal static partial class SettingsFile
 
                     // Write-through puts every write on the disk before it returns, which a
                     // flush of the stream cannot ask for.
-                    var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough | FileOptions.Asynchronous);
-
-                    await using (stream.ConfigureAwait(false))
+                    await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough | FileOptions.Asynchronous))
                     {
-                        await stream.WriteAsync(planned.Bytes).ConfigureAwait(false);
-                        await stream.FlushAsync().ConfigureAwait(false);
+                        await stream.WriteAsync(planned.Bytes);
+                        await stream.FlushAsync();
                     }
 
                     if (!Same(Read(path), current))
@@ -146,7 +142,7 @@ internal static partial class SettingsFile
                         continue;
                     }
 
-                    var moved = await MoveAsync(temporary, target, path, current, budget - clock.Elapsed).ConfigureAwait(false);
+                    var moved = await MoveAsync(temporary, target, path, current, budget - clock.Elapsed);
 
                     if (!moved.Done)
                     {
@@ -282,7 +278,7 @@ internal static partial class SettingsFile
                 return false;
             }
 
-            await Task.Delay(Pause).ConfigureAwait(false);
+            await Task.Delay(Pause);
         }
     }
 
@@ -346,7 +342,7 @@ internal static partial class SettingsFile
                 return new Move(false, false, problem);
             }
 
-            await Task.Delay(Pause).ConfigureAwait(false);
+            await Task.Delay(Pause);
 
             try
             {

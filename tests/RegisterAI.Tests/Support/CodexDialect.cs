@@ -33,8 +33,6 @@ internal static class CodexDialect
     /// <returns>The line.</returns>
     public static async Task<string> SettingsHeardAsync(string codex, Scratch scratch)
     {
-        ArgumentNullException.ThrowIfNull(scratch);
-
         var sandbox = Tool.Sandbox(scratch);
         var environment = sandbox.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
 

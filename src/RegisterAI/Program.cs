@@ -12,7 +12,7 @@ if (OwnJob.Enter() is { } refused)
 
 try
 {
-    return await Cli.RunAsync(args, terminal, Machine.Real()).ConfigureAwait(false);
+    return await Cli.RunAsync(args, terminal, Machine.Real());
 }
 finally
 {

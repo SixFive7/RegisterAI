@@ -38,14 +38,10 @@ internal sealed record CodexSetting(string Key, Setting? Limit, IReadOnlyList<st
     /// <summary>What an entry has for it, as it is written, or null when it is not set or not known.</summary>
     /// <param name="held">What goes with the entry.</param>
     /// <returns>The value.</returns>
-    public string? In(Held held)
-    {
-        ArgumentNullException.ThrowIfNull(held);
-
-        return Limit is { } limit ? held.Settings?[limit]?.ToString(CultureInfo.InvariantCulture)
+    public string? In(Held held) =>
+        Limit is { } limit ? held.Settings?[limit]?.ToString(CultureInfo.InvariantCulture)
             : held.ToolApproval is ApprovalWords.None ? null
             : held.ToolApproval;
-    }
 
     /// <summary>A number of seconds as Codex prints it, or null when it is not one.</summary>
     /// <param name="text">The text.</param>
@@ -65,8 +61,6 @@ internal static class CodexSettings
     /// <returns>What goes with it.</returns>
     public static Held Of(Func<CodexSetting, string?> value)
     {
-        ArgumentNullException.ThrowIfNull(value);
-
         return new(value(CodexSetting.Approval) ?? ApprovalWords.None, new EntrySettings(seconds(Setting.StartupTimeout), seconds(Setting.ToolTimeout)));
 
         double? seconds(Setting limit) => value(CodexSetting.All.Single(setting => setting.Limit == limit)) is { } text ? CodexSetting.Seconds(text) : null;
@@ -83,10 +77,8 @@ internal static class CodexSettings
     /// <returns>The settings, or why they could not be read.</returns>
     public static async Task<Held> ReadAsync(HarnessRun run)
     {
-        ArgumentNullException.ThrowIfNull(run);
-
         var name = run.Request.Name;
-        var got = await run.RunAsync(["-c", $"mcp_servers.{name}.enabled=true", "mcp", "get", name]).ConfigureAwait(false);
+        var got = await run.RunAsync(["-c", $"mcp_servers.{name}.enabled=true", "mcp", "get", name]);
 
         return got.Answered ? FromGet(got.Printed, name) : Unread($"'codex mcp get {name}' {got.Ending}{run.Saying(got.Beside)}.");
     }
@@ -111,8 +103,6 @@ internal static class CodexSettings
     /// </remarks>
     public static Held FromGet(string output, string name)
     {
-        ArgumentNullException.ThrowIfNull(output);
-
         var lines = output.ReplaceLineEndings("\n").Split('\n');
         var start = Array.FindIndex(lines, line => line.TrimEnd() == name);
 

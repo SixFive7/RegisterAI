@@ -81,7 +81,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <returns>What went wrong, as a sentence; null when nothing did.</returns>
     public async Task<string?> WriteAsync(IReadOnlyList<string> arguments, IReadOnlyList<string> shown, string doing)
     {
-        var outcome = await RunAsync(arguments, write: true, shown).ConfigureAwait(false);
+        var outcome = await RunAsync(arguments, write: true, shown);
 
         return outcome.Succeeded ? null
             : outcome.Failure is { } failure ? $"{harness.Info.Executable} could not be started for {doing} the entry: {failure.TrimEnd('.')}."
@@ -107,8 +107,6 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     public T Once<T>(Func<T> read)
         where T : class
     {
-        ArgumentNullException.ThrowIfNull(read);
-
         return (T)(_once ??= read());
     }
 
@@ -132,8 +130,6 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <returns>The view.</returns>
     public EntryView View(Reading reading)
     {
-        ArgumentNullException.ThrowIfNull(reading);
-
         if (reading.IsUnknown || reading.Unreadable is not null)
         {
             return new EntryView(reading.IsUnknown ? State.Unknown : State.Unreadable);
@@ -168,8 +164,6 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <returns>The result.</returns>
     public HarnessResult NotStarted(EntryView before, IReadOnlyList<string> shown, string late)
     {
-        ArgumentNullException.ThrowIfNull(before);
-
         if (!harness.Info.WritesFile)
         {
             _ran.Add(new Ran(Argv(shown), null, false));
@@ -204,7 +198,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
 
         try
         {
-            outcome = late is null ? await start().ConfigureAwait(false) : RunOutcome.NotStarted(late);
+            outcome = late is null ? await start() : RunOutcome.NotStarted(late);
         }
         catch (Exception failure) when (failure is IOException or InvalidOperationException or UnauthorizedAccessException)
         {

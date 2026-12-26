@@ -30,7 +30,7 @@ internal sealed class DeepSeekLock : IDisposable
     /// <summary>Takes the lock at a path, or gives null when it is still held after the wait.</summary>
     public static async Task<IDisposable?> TakeAsync(string path, TimeSpan wait)
     {
-        for (var clock = Stopwatch.StartNew(); ; await Task.Delay(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false))
+        for (var clock = Stopwatch.StartNew(); ; await Task.Delay(TimeSpan.FromMilliseconds(50)))
         {
             try
             {

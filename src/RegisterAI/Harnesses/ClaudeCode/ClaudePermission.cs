@@ -43,8 +43,6 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
     /// <returns>The result.</returns>
     public async Task<HarnessResult> ApproveAsync(HarnessResult result)
     {
-        ArgumentNullException.ThrowIfNull(result);
-
         // Without the option, a word the files have, the server's or its tools', stays.
         var option = run.Request.ToolApproval;
         var quiet = option is null && Now().Word is not ApprovalWords.None;
@@ -66,7 +64,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         }
         else
         {
-            var user = rule is null ? new Wrote(false, null) : await WriteAsync(rule).ConfigureAwait(false);
+            var user = rule is null ? new Wrote(false, null) : await WriteAsync(rule);
 
             read = Now();
             written = user.Written;
@@ -110,8 +108,6 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
     /// <returns>The result.</returns>
     public async Task<HarnessResult> ForgetAsync(HarnessResult result)
     {
-        ArgumentNullException.ThrowIfNull(result);
-
         // RegisterAI writes no rule for a name Claude Code reads as another server's as
         // well, and a rule of that form may be that server's: it stays.
         if (ClaudeSettings.ReadAsAnother(Name) is not null)
@@ -132,7 +128,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         {
             // In a dry run the entry is still there, and counts as one that uses the rule.
             var plan = ClaudeSettings.Unregister(settings, Name);
-            var wrote = dryRun ? default : await WriteAsync(plan, afterRemove: result.Action is Change.Removed).ConfigureAwait(false);
+            var wrote = dryRun ? default : await WriteAsync(plan, afterRemove: result.Action is Change.Removed);
             var left = Predicted(plan, ClaudeSettings.Load(settings));
 
             if ((left.Failed ?? (left.Written && !dryRun ? wrote.Problem ?? "it is there again" : null)) is { } problem)
@@ -161,7 +157,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
     private async Task<Wrote> WriteAsync(Func<byte[]?, Planned> plan, bool afterRemove = false) =>
         !afterRemove && run.TooLate($"writing '{settings}'") is { } late
             ? new Wrote(false, late)
-            : await SettingsFile.WriteAsync(settings, plan, run.Left).ConfigureAwait(false);
+            : await SettingsFile.WriteAsync(settings, plan, run.Left);
 
     /// <summary>What a plan would make of the file, without writing it.</summary>
     private static Prediction Predicted(Func<byte[]?, Planned>? plan, Loaded loaded)

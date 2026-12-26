@@ -12,23 +12,23 @@ var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 // inherited until the hold is over, and does nothing else.
 if (args is [AppServerModel.StandInArgument])
 {
-    await Task.Delay(AppServerModel.PluginSyncHold).ConfigureAwait(false);
+    await Task.Delay(AppServerModel.PluginSyncHold);
     return 0;
 }
 
 // A process the harness leaves behind. It looks once, and again when a test asks for it.
 if (args is [StandIn.Argument, var file])
 {
-    await lookAsync(file).ConfigureAwait(false);
+    await lookAsync(file);
 
     for (var left = StandIn.Hold; left > TimeSpan.Zero; left -= TimeSpan.FromMilliseconds(50))
     {
         if (File.Exists(file + StandIn.Ask) && !File.Exists(file + StandIn.Later))
         {
-            await lookAsync(file + StandIn.Later).ConfigureAwait(false);
+            await lookAsync(file + StandIn.Later);
         }
 
-        await Task.Delay(50).ConfigureAwait(false);
+        await Task.Delay(50);
     }
 
     return 0;
@@ -36,7 +36,7 @@ if (args is [StandIn.Argument, var file])
 
 if (Environment.GetEnvironmentVariable(FirstLook.Variable) is { Length: > 0 } look)
 {
-    await File.AppendAllTextAsync(look, FirstLook.Take(args)).ConfigureAwait(false);
+    await File.AppendAllTextAsync(look, FirstLook.Take(args));
 }
 
 if (StandIn.For(args, Environment.GetEnvironmentVariable) is { } standIn)
@@ -50,13 +50,13 @@ if (StandIn.For(args, Environment.GetEnvironmentVariable) is { } standIn)
 
     while (!File.Exists(standIn.File))
     {
-        await Task.Delay(20).ConfigureAwait(false);
+        await Task.Delay(20);
     }
 }
 
 if (AppServerModel.IsAppServer(executable, args))
 {
-    return await converseAsync().ConfigureAwait(false);
+    return await converseAsync();
 }
 
 var outcome = HarnessModel.Run(
@@ -71,7 +71,7 @@ if (outcome.ReadsInput)
     using var input = Console.OpenStandardInput();
 #pragma warning restore RS0030
     using var held = new MemoryStream();
-    await input.CopyToAsync(held).ConfigureAwait(false);
+    await input.CopyToAsync(held);
 
     if (held.Length > 0)
     {
@@ -83,17 +83,17 @@ var written = outcome.Latin1 ? Encoding.Latin1 : utf8;
 
 using (var output = Console.OpenStandardOutput())
 {
-    await writeAsync(output, outcome.OutputBytes, written.GetBytes(outcome.Output)).ConfigureAwait(false);
+    await writeAsync(output, outcome.OutputBytes, written.GetBytes(outcome.Output));
 }
 
 using (var error = Console.OpenStandardError())
 {
-    await writeAsync(error, outcome.ErrorBytes, written.GetBytes(outcome.Error)).ConfigureAwait(false);
+    await writeAsync(error, outcome.ErrorBytes, written.GetBytes(outcome.Error));
 }
 
 if (outcome.SleepMilliseconds > 0)
 {
-    await Task.Delay(outcome.SleepMilliseconds).ConfigureAwait(false);
+    await Task.Delay(outcome.SleepMilliseconds);
 }
 
 return outcome.ExitCode;
@@ -101,7 +101,7 @@ return outcome.ExitCode;
 // Its file appears whole, so whoever waits for it never reads half a line.
 async Task lookAsync(string into)
 {
-    await File.WriteAllTextAsync(into + ".partial", FirstLook.Take(args)).ConfigureAwait(false);
+    await File.WriteAllTextAsync(into + ".partial", FirstLook.Take(args));
     File.Move(into + ".partial", into);
 }
 
@@ -111,7 +111,7 @@ static async Task writeAsync(Stream stream, string? bytes, byte[] text)
 {
     if (bytes is null)
     {
-        await stream.WriteAsync(text).ConfigureAwait(false);
+        await stream.WriteAsync(text);
 
         return;
     }
@@ -120,11 +120,11 @@ static async Task writeAsync(Stream stream, string? bytes, byte[] text)
     {
         if (index > 0)
         {
-            await stream.FlushAsync().ConfigureAwait(false);
-            await Task.Delay(HarnessModel.BytesPause).ConfigureAwait(false);
+            await stream.FlushAsync();
+            await Task.Delay(HarnessModel.BytesPause);
         }
 
-        await stream.WriteAsync(Convert.FromHexString(part)).ConfigureAwait(false);
+        await stream.WriteAsync(Convert.FromHexString(part));
     }
 }
 
@@ -149,12 +149,12 @@ async Task<int> converseAsync()
     if (server.Warning is { } warning)
     {
         using var first = Console.OpenStandardError();
-        await first.WriteAsync(Encoding.Latin1.GetBytes(warning)).ConfigureAwait(false);
+        await first.WriteAsync(Encoding.Latin1.GetBytes(warning));
     }
 
     if (server.Stuck)
     {
-        await Task.Delay(StandIn.Hold).ConfigureAwait(false);
+        await Task.Delay(StandIn.Hold);
     }
 
     // A byte order mark in front of the first line is left in it, where it makes the
@@ -165,12 +165,12 @@ async Task<int> converseAsync()
     using var output = Console.OpenStandardOutput();
     var answers = server.Latin1 ? Encoding.Latin1 : utf8;
 
-    while (await input.ReadLineAsync().ConfigureAwait(false) is { } line)
+    while (await input.ReadLineAsync() is { } line)
     {
         foreach (var answer in server.Answer(line))
         {
-            await output.WriteAsync(answers.GetBytes(answer + "\n")).ConfigureAwait(false);
-            await output.FlushAsync().ConfigureAwait(false);
+            await output.WriteAsync(answers.GetBytes(answer + "\n"));
+            await output.FlushAsync();
         }
 
         if (server.Ended)

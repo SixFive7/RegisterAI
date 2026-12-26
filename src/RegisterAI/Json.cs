@@ -28,8 +28,6 @@ internal static class Json
     /// <returns>The bytes.</returns>
     public static byte[] Document(Action<Utf8JsonWriter> body)
     {
-        ArgumentNullException.ThrowIfNull(body);
-
         using var document = new MemoryStream();
 
         using (var writer = new Utf8JsonWriter(document, WriterOptions))
@@ -48,9 +46,10 @@ internal static class Json
     /// </summary>
     /// <param name="failure">What was thrown.</param>
     /// <returns>The words, without a full stop.</returns>
-    public static string Why(Exception failure) => failure is JsonException { LineNumber: { } line, BytePositionInLine: { } at }
-        ? $"reading stops at line {line + 1}, byte {at + 1}"
-        : failure.Message.TrimEnd('.');
+    public static string Why(Exception failure) =>
+        failure is JsonException { LineNumber: { } line, BytePositionInLine: { } at }
+            ? $"reading stops at line {line + 1}, byte {at + 1}"
+            : failure.Message.TrimEnd('.');
 
     /// <summary>A string, or null.</summary>
     /// <param name="writer">The writer.</param>
@@ -58,8 +57,6 @@ internal static class Json
     /// <param name="value">The value.</param>
     public static void WriteNullableString(this Utf8JsonWriter writer, string name, string? value)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-
         if (value is null)
         {
             writer.WriteNull(name);
@@ -76,9 +73,6 @@ internal static class Json
     /// <param name="values">The values.</param>
     public static void WriteStrings(this Utf8JsonWriter writer, string name, IEnumerable<string> values)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-        ArgumentNullException.ThrowIfNull(values);
-
         writer.WriteStartArray(name);
 
         foreach (var value in values)
@@ -94,8 +88,6 @@ internal static class Json
     /// <param name="verb">The verb, or null when none was recognised.</param>
     public static void WriteHeader(this Utf8JsonWriter writer, string? verb)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-
         writer.WriteString("tool", Vocabulary.Tool);
         writer.WriteString("version", ToolVersion.Text);
         writer.WriteNumber("schema", Vocabulary.Schema);

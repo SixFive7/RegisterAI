@@ -49,8 +49,6 @@ internal sealed class DeepSeekHarness : Harness
     /// <inheritdoc/>
     public override IEnumerable<Place> Places(Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-
         foreach (var folder in new[] { machine.RegistryText(false, Installed, "InstallLocation"), Path.Combine(machine.LocalAppData, "Programs", "DeepSeek Harness") }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
         {
             yield return new($"in the app's folder '{folder}'", [Path.Combine(folder, App)]);
@@ -62,12 +60,7 @@ internal sealed class DeepSeekHarness : Harness
     }
 
     /// <inheritdoc/>
-    public override string ConfigFile(Machine machine)
-    {
-        ArgumentNullException.ThrowIfNull(machine);
-
-        return Path.Combine(DeepSeekFile.Home(machine.Variable(Info.Home.Variable), machine.Profile), DeepSeekFile.FileName);
-    }
+    public override string ConfigFile(Machine machine) => Path.Combine(DeepSeekFile.Home(machine.Variable(Info.Home.Variable), machine.Profile), DeepSeekFile.FileName);
 
     /// <summary>The start that goes with the app's program, either batch file or the package's script. Node.js is taken from beside the batch file, as that does, and then from the PATH.</summary>
     /// <param name="file">The file, which exists.</param>
@@ -130,9 +123,6 @@ internal sealed class DeepSeekHarness : Harness
     /// <returns>The result with what this found and did.</returns>
     public override async Task<HarnessResult> SettleAsync(HarnessRun run, HarnessResult result)
     {
-        ArgumentNullException.ThrowIfNull(run);
-        ArgumentNullException.ThrowIfNull(result);
-
         var request = run.Request;
         var isKept = result.Action is Change.None;
         var has = (isKept ? result.After : result.Before).Held.Settings;
@@ -149,7 +139,7 @@ internal sealed class DeepSeekHarness : Harness
             return result;
         }
 
-        if (await (isKept ? Config(run).LimitAsync(result.After.Entry!) : Config(run).WriteAsync()).ConfigureAwait(false) is { } problem)
+        if (await (isKept ? Config(run).LimitAsync(result.After.Entry!) : Config(run).WriteAsync()) is { } problem)
         {
             return isKept ? result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, problem)], Error = problem } : Refused(result, problem);
         }
@@ -169,13 +159,8 @@ internal sealed class DeepSeekHarness : Harness
     /// <param name="run">The run.</param>
     /// <param name="result">What was done so far; in a dry run, what would be.</param>
     /// <returns>The result.</returns>
-    public override async Task<HarnessResult> ForgetAsync(HarnessRun run, HarnessResult result)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        ArgumentNullException.ThrowIfNull(result);
-
-        return run.Request.DryRun && result.Action is Change.Removed && await Config(run).RemoveAsync().ConfigureAwait(false) is { } problem ? Refused(result, problem) : result;
-    }
+    public override async Task<HarnessResult> ForgetAsync(HarnessRun run, HarnessResult result) =>
+        run.Request.DryRun && result.Action is Change.Removed && await Config(run).RemoveAsync() is { } problem ? Refused(result, problem) : result;
 
     /// <summary>What a dry run says of a write that would fail.</summary>
     private static HarnessResult Refused(HarnessResult result, string problem) =>

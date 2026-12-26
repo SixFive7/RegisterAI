@@ -38,13 +38,8 @@ internal sealed record StandIn(string File, bool HoldsThePipes)
     /// <param name="arguments">The call's argument vector.</param>
     /// <param name="variable">Reads the environment it runs with.</param>
     /// <returns>It, or null.</returns>
-    public static StandIn? For(IReadOnlyList<string> arguments, Func<string, string?> variable)
-    {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(variable);
-
-        return variable(Variable)?.Split('|') is [var word, var file, .. var rest] && arguments.Contains(word) && !System.IO.File.Exists(file)
+    public static StandIn? For(IReadOnlyList<string> arguments, Func<string, string?> variable) =>
+        variable(Variable)?.Split('|') is [var word, var file, .. var rest] && arguments.Contains(word) && !System.IO.File.Exists(file)
             ? new StandIn(file, rest is ["holding"])
             : null;
-    }
 }

@@ -340,8 +340,6 @@ internal sealed class FailureTests
     [Arguments("register --name demo --harness claude-code", 1, 0)]
     public async Task ADocumentNobodyReadsIsAFailure(string command, int exitCode, int own)
     {
-        ArgumentNullException.ThrowIfNull(command);
-
         using var scratch = Scratch.Create("closed");
         var sandbox = Tool.Sandbox(scratch);
         var arguments = command.Split(' ');

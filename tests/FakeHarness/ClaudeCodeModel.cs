@@ -21,9 +21,6 @@ internal static class ClaudeCodeModel
     /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(variable);
-
         if (arguments is ["--version"])
         {
             return new ModelOutcome(0, "2.1.999 (Claude Code)\n", string.Empty);

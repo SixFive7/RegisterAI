@@ -19,9 +19,7 @@ internal static partial class PersonText
     /// <returns>The run.</returns>
     public static async Task<EngineResult> CheckedAsync(Task<EngineResult> run)
     {
-        ArgumentNullException.ThrowIfNull(run);
-
-        var done = await run.ConfigureAwait(false);
+        var done = await run;
 
         foreach (var result in done.Results)
         {
@@ -36,8 +34,6 @@ internal static partial class PersonText
     /// <returns>The document.</returns>
     public static JsonDocument Checked(JsonDocument document)
     {
-        ArgumentNullException.ThrowIfNull(document);
-
         if (document.RootElement.TryGetProperty("results", out var results))
         {
             foreach (var result in results.EnumerateArray())

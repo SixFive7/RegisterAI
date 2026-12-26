@@ -40,12 +40,8 @@ internal abstract class Harness
     /// </summary>
     /// <param name="request">The name, the variables and the command line.</param>
     /// <returns>The arguments, one element each.</returns>
-    public virtual IReadOnlyList<string> AddArguments(Request request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return ["mcp", "add", request.Name, .. request.Environment.SelectMany(pair => new[] { "--env", pair.Key + "=" + pair.Value }), "--", request.Command!, .. request.Arguments];
-    }
+    public virtual IReadOnlyList<string> AddArguments(Request request) =>
+        ["mcp", "add", request.Name, .. request.Environment.SelectMany(pair => new[] { "--env", pair.Key + "=" + pair.Value }), "--", request.Command!, .. request.Arguments];
 
     /// <summary>The arguments that remove the entry.</summary>
     /// <param name="name">The server's name.</param>
@@ -55,20 +51,13 @@ internal abstract class Harness
     /// <summary>Writes the entry, over the one there is when <see cref="HarnessInfo.WritesFile"/>. The engine reads it back, whatever this gives.</summary>
     /// <param name="run">The run.</param>
     /// <returns>What went wrong, as a sentence; null when nothing did.</returns>
-    public virtual Task<string?> AddAsync(HarnessRun run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-
-        return run.WriteAsync(AddArguments(run.Request), AddArguments(run.Request.Masked(Redaction.Mark)), "writing");
-    }
+    public virtual Task<string?> AddAsync(HarnessRun run) => run.WriteAsync(AddArguments(run.Request), AddArguments(run.Request.Masked(Redaction.Mark)), "writing");
 
     /// <summary>Removes the entry. The engine reads that it is gone.</summary>
     /// <param name="run">The run.</param>
     /// <returns>What went wrong, as a sentence; null when nothing did.</returns>
     public virtual Task<string?> RemoveAsync(HarnessRun run)
     {
-        ArgumentNullException.ThrowIfNull(run);
-
         var arguments = RemoveArguments(run.Request.Name);
 
         return run.WriteAsync(arguments, arguments, "removing");
@@ -96,12 +85,7 @@ internal abstract class Harness
     /// <param name="run">The run.</param>
     /// <param name="entry">The entry as it was read.</param>
     /// <returns>What goes with it.</returns>
-    public virtual Task<Held> HeldAsync(HarnessRun run, Entry entry)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-
-        return Task.FromResult(entry.Held);
-    }
+    public virtual Task<Held> HeldAsync(HarnessRun run, Entry entry) => Task.FromResult(entry.Held);
 
     /// <summary>Writes the caller's own entry again where it stands, for a harness whose remove and add would lose something.</summary>
     /// <param name="run">The run.</param>
@@ -115,9 +99,6 @@ internal abstract class Harness
     /// <returns>The result with what this found and did.</returns>
     public virtual Task<HarnessResult> SettleAsync(HarnessRun run, HarnessResult result)
     {
-        ArgumentNullException.ThrowIfNull(run);
-        ArgumentNullException.ThrowIfNull(result);
-
         var told = $"RegisterAI knows no way to approve a server's tools in {Info.Name}, so it left that as it was.";
 
         return Task.FromResult(run.Request.ToolApproval is null ? result : result with
@@ -178,12 +159,7 @@ internal sealed record HarnessInfo(
     /// <summary>Its configuration folder.</summary>
     /// <param name="machine">The machine.</param>
     /// <returns>The folder.</returns>
-    public string HomeFolder(Machine machine)
-    {
-        ArgumentNullException.ThrowIfNull(machine);
-
-        return machine.Variable(Home.Variable) is { Length: > 0 } moved ? moved : Path.Combine(machine.Profile, Home.Folder);
-    }
+    public string HomeFolder(Machine machine) => machine.Variable(Home.Variable) is { Length: > 0 } moved ? moved : Path.Combine(machine.Profile, Home.Folder);
 }
 
 /// <summary>One place a harness's program can be in.</summary>

@@ -41,7 +41,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             return Reading.Unknown;
         }
 
-        var (server, problem) = await ComposeAsync(null, dump => dump.Server(Request.Name)).ConfigureAwait(false);
+        var (server, problem) = await ComposeAsync(null, dump => dump.Server(Request.Name));
 
         problem ??= server is { Entry: null } ? $"the row '{server.Row}' of '{server.File}' has a value of a form RegisterAI does not read" : null;
 
@@ -85,7 +85,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         {
             var before = SettingsFile.Read(run.Config);
             var planned = DeepSeekFile.Edit(before, Request.Name, change);
-            var (wrong, unknown) = planned.Bytes is { } bytes ? await ComposeAsync(bytes, dump => Wrong(dump, wanted)).ConfigureAwait(false) : default;
+            var (wrong, unknown) = planned.Bytes is { } bytes ? await ComposeAsync(bytes, dump => Wrong(dump, wanted)) : default;
             var unchanged = $"'{run.Config}' was not changed: ";
 
             if ((planned.Problem ?? wrong ?? unknown) is { } problem)
@@ -102,7 +102,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
                 run.Config,
                 now => SettingsFile.Same(now, before) ? planned : Planned.Refused($"'{run.Config}' was left as it is: another program changed it while DeepSeek Harness tried the new one, so try again"),
                 run.Left,
-                takeLock: DeepSeekLock.TakeAsync).ConfigureAwait(false);
+                takeLock: DeepSeekLock.TakeAsync);
 
             return wrote.Problem is null ? null : wrote.Problem + ".";
         }
@@ -144,7 +144,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             copy?.Write(candidate);
 
             string[] files = [.. new[] { _app, file }.Where(Path.Exists)];
-            var outcome = await run.RunAsync(["--profile", "web", .. files.SelectMany(each => new[] { "--patch", each }), "--dump-config"], variables: new Dictionary<string, string> { ["DSH_HOME"] = folder }).ConfigureAwait(false);
+            var outcome = await run.RunAsync(["--profile", "web", .. files.SelectMany(each => new[] { "--patch", each }), "--dump-config"], variables: new Dictionary<string, string> { ["DSH_HOME"] = folder });
 
             // While the copy is open: once it is closed, its name stays for as long as another program has it open.
             Clear(folder);

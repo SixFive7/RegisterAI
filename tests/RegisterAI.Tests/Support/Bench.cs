@@ -81,9 +81,6 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         TimeSpan budget,
         Func<IConversation, CancellationToken, Task> talk)
     {
-        ArgumentNullException.ThrowIfNull(environment);
-        ArgumentNullException.ThrowIfNull(talk);
-
         Calls.Add((executable, [.. arguments], workingDirectory, new Dictionary<string, string>(environment, StringComparer.OrdinalIgnoreCase)));
 
         if (Throws)
@@ -369,8 +366,6 @@ internal sealed class Bench : IDisposable
     /// <param name="settings">The keys and their values.</param>
     public static void SetCodexKeys(string home, params (string Key, JsonNode? Value)[] settings)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-
         var servers = CodexModel.LoadServers(home);
         var server = servers["demo"]!.AsObject();
 

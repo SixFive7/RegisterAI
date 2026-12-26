@@ -29,7 +29,6 @@ internal sealed partial class DeepSeekDump
     /// <summary>Reads a dump, or throws a <see cref="FormatException"/> whose message names the line and holds none of its text.</summary>
     public DeepSeekDump(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
         _lines = text.Split('\n');
 
         for (string? file = null; _at < _lines.Length;)

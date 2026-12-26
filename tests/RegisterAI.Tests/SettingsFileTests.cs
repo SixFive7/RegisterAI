@@ -176,7 +176,7 @@ internal sealed class SettingsFileTests
             return Plus("b")(current);
         }
 
-        await using (holder.ConfigureAwait(false))
+        await using (holder)
         {
             writing = SettingsFile.WriteAsync(file, plan, Budget);
 

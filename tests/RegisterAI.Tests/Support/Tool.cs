@@ -24,8 +24,6 @@ internal static class Tool
     /// <returns>The variables.</returns>
     public static Dictionary<string, string?> Sandbox(Scratch scratch)
     {
-        ArgumentNullException.ThrowIfNull(scratch);
-
         var profile = Directory.CreateDirectory(scratch.In("profile")).FullName;
         var temp = Directory.CreateDirectory(scratch.In("profile", "AppData", "Local", "Temp")).FullName;
 
@@ -71,8 +69,6 @@ internal static class Tool
     /// <returns>The document.</returns>
     public static JsonDocument Document(ChildResult result)
     {
-        ArgumentNullException.ThrowIfNull(result);
-
         var bytes = result.OutputBytes;
 
         if (bytes is [0xEF, 0xBB, 0xBF, ..])

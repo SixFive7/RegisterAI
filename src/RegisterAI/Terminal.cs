@@ -57,8 +57,6 @@ internal sealed partial class Terminal : IDisposable
     /// <param name="text">The text.</param>
     public void WriteDiagnostic(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
-
         _ = Write(_error, Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));
     }
 

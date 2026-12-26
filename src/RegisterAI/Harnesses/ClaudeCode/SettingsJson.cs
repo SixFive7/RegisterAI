@@ -47,8 +47,6 @@ internal static class SettingsJson
     /// <exception cref="InvalidOperationException">It holds an escaped half of a surrogate pair, which UTF-8 cannot hold.</exception>
     public static byte[] Write(JsonObject root)
     {
-        ArgumentNullException.ThrowIfNull(root);
-
         using var stream = new MemoryStream();
 
         using (var writer = new Utf8JsonWriter(stream, Format))

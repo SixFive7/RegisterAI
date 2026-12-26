@@ -65,20 +65,13 @@ internal sealed class ClaudeCodeHarness : Harness
     /// <returns>The file.</returns>
     public override string ConfigFile(Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(machine);
-
         var preferred = Path.Combine(Info.HomeFolder(machine), ".config.json");
 
         return File.Exists(preferred) ? preferred : Path.Combine(machine.Variable(Info.Home.Variable) is { Length: > 0 } moved ? moved : machine.Profile, ".claude.json");
     }
 
     /// <inheritdoc/>
-    public override Task<Reading> ReadAsync(HarnessRun run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-
-        return Task.FromResult(Entries.FromJsonFile(run.Config, "mcpServers", run.Request.Name));
-    }
+    public override Task<Reading> ReadAsync(HarnessRun run) => Task.FromResult(Entries.FromJsonFile(run.Config, "mcpServers", run.Request.Name));
 
     /// <summary>
     /// The general arguments with the scope named, so that the entry is the user's. The
@@ -87,12 +80,7 @@ internal sealed class ClaudeCodeHarness : Harness
     /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The arguments.</returns>
-    public override IReadOnlyList<string> AddArguments(Request request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return ["mcp", "add", request.Name, "--scope", "user", .. base.AddArguments(request).Skip(3)];
-    }
+    public override IReadOnlyList<string> AddArguments(Request request) => ["mcp", "add", request.Name, "--scope", "user", .. base.AddArguments(request).Skip(3)];
 
     /// <summary>The scope is named, so that a remove never reaches a project's entry.</summary>
     /// <param name="name">The server's name.</param>
@@ -105,9 +93,6 @@ internal sealed class ClaudeCodeHarness : Harness
     /// </summary>
     public override string Expand(string command, Func<string, string?> variable)
     {
-        ArgumentNullException.ThrowIfNull(command);
-        ArgumentNullException.ThrowIfNull(variable);
-
         if (!command.Contains("${", StringComparison.Ordinal))
         {
             return command;

@@ -100,18 +100,15 @@ internal static class Engine
     /// <returns>The results and the exit code.</returns>
     public static async Task<EngineResult> RunAsync(Request request, Machine machine)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(machine);
-
         var started = machine.Clock.GetTimestamp();
         var results = new List<HarnessResult>();
 
         // One that the call leaves out is read last, so that it takes no time from the others.
         foreach (var harness in request.Harnesses.Except(request.Excepted).Concat(request.Excepted))
         {
-            using var turn = await TurnAsync(harness, request, machine, started).ConfigureAwait(false);
+            using var turn = await TurnAsync(harness, request, machine, started);
 
-            results.Add(await ExecuteAsync(harness, new HarnessRun(harness, request, machine, started)).ConfigureAwait(false));
+            results.Add(await ExecuteAsync(harness, new HarnessRun(harness, request, machine, started)));
         }
 
         return new EngineResult([.. request.Harnesses.Select(harness => results.Single(result => result.Harness == harness))], ExitCode(request, results));
@@ -127,9 +124,6 @@ internal static class Engine
     /// <returns>The exit code.</returns>
     public static int ExitCode(Request request, IReadOnlyList<HarnessResult> results)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(results);
-
         var codes = results.Select(result => CodeOf(request.Verb, result)).ToList();
 
         foreach (var code in Vocabulary.ExitCodeOrder)
@@ -153,8 +147,6 @@ internal static class Engine
     /// <returns>1, 3, 4, 5, 6 or 0.</returns>
     public static int CodeOf(Verb verb, HarnessResult result)
     {
-        ArgumentNullException.ThrowIfNull(result);
-
         var settings = result.Error is null ? 0 : 6;
 
         if (verb is Verb.Status)
@@ -187,46 +179,35 @@ internal static class Engine
     /// <param name="state">The entry's state.</param>
     /// <param name="namesCommand">Whether the entry names exactly the caller's command.</param>
     /// <returns>The action.</returns>
-    public static Change Decide(Request request, State state, bool namesCommand)
+    public static Change Decide(Request request, State state, bool namesCommand) => (request.Verb, state) switch
     {
-        ArgumentNullException.ThrowIfNull(request);
+        (_, State.Unknown) => Change.HarnessNotFound,
+        (_, State.Unreadable) => Change.RefusedUnreadable,
+        (Verb.Register, State.Foreign) => request.TakeOver ? Change.Replaced : Change.RefusedForeign,
+        (Verb.Register, State.Absent) => Change.Added,
+        (Verb.Register, State.Ours) => request.Replace ? Change.Replaced : Change.None,
 
-        return (request.Verb, state) switch
-        {
-            (_, State.Unknown) => Change.HarnessNotFound,
-            (_, State.Unreadable) => Change.RefusedUnreadable,
-            (Verb.Register, State.Foreign) => request.TakeOver ? Change.Replaced : Change.RefusedForeign,
-            (Verb.Register, State.Absent) => Change.Added,
-            (Verb.Register, State.Ours) => request.Replace ? Change.Replaced : Change.None,
-
-            // Own and stale: rewritten, unless it already names the command and only the
-            // file is missing, which a rewrite would not change.
-            (Verb.Register, State.OursStale) => namesCommand && !request.Replace ? Change.None : Change.Replaced,
-            (Verb.Unregister, State.Foreign) => Change.RefusedForeign,
-            (Verb.Unregister, State.Absent) => Change.None,
-            (Verb.Unregister, State.Ours or State.OursStale) => Change.Removed,
-            _ => Change.None,
-        };
-    }
+        // Own and stale: rewritten, unless it already names the command and only the
+        // file is missing, which a rewrite would not change.
+        (Verb.Register, State.OursStale) => namesCommand && !request.Replace ? Change.None : Change.Replaced,
+        (Verb.Unregister, State.Foreign) => Change.RefusedForeign,
+        (Verb.Unregister, State.Absent) => Change.None,
+        (Verb.Unregister, State.Ours or State.OursStale) => Change.Removed,
+        _ => Change.None,
+    };
 
     /// <summary>How an entry reads back where it is not as asked, as a clause without a value, or null when it is. A variable's value is compared where the harness shows it.</summary>
     /// <param name="reading">What was read.</param>
     /// <param name="request">What was asked.</param>
     /// <returns>The clause, or null.</returns>
-    public static string? Unlike(Reading reading, Request request)
+    public static string? Unlike(Reading reading, Request request) => reading switch
     {
-        ArgumentNullException.ThrowIfNull(reading);
-        ArgumentNullException.ThrowIfNull(request);
-
-        return reading switch
-        {
-            { Unreadable: { } unreadable } => "the entry could not be read afterwards. " + unreadable.TrimEnd('.'),
-            { Entry: null } => $"there is no entry named '{request.Name}' afterwards",
-            { Entry: var entry } => !entry.Reads(request.Command, request.Arguments, request.Environment.Select(pair => pair.Key))
-                ? $"the entry is now '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), which is not what was written"
-                : Differs(entry, request) is { } differs ? "the entry is not as it was written: " + differs : null,
-        };
-    }
+        { Unreadable: { } unreadable } => "the entry could not be read afterwards. " + unreadable.TrimEnd('.'),
+        { Entry: null } => $"there is no entry named '{request.Name}' afterwards",
+        { Entry: var entry } => !entry.Reads(request.Command, request.Arguments, request.Environment.Select(pair => pair.Key))
+            ? $"the entry is now '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), which is not what was written"
+            : Differs(entry, request) is { } differs ? "the entry is not as it was written: " + differs : null,
+    };
 
     /// <summary>What an entry that names the command has otherwise than asked, as clauses without a value, or null when nothing. A variable's value is compared where the harness shows it.</summary>
     /// <param name="entry">The entry.</param>
@@ -234,9 +215,6 @@ internal static class Engine
     /// <returns>The clauses, or null.</returns>
     public static string? Differs(Entry entry, Request request)
     {
-        ArgumentNullException.ThrowIfNull(entry);
-        ArgumentNullException.ThrowIfNull(request);
-
         var asked = request.Environment;
         var names = asked.Select(pair => pair.Key).ToList();
         var others = asked.Where(pair => entry.EnvironmentNames.Contains(pair.Key, StringComparer.OrdinalIgnoreCase) && entry.HasValue?.Invoke(pair.Key, pair.Value) is false).Select(pair => pair.Key);
@@ -273,7 +251,7 @@ internal static class Engine
             return null;
         }
 
-        for (var refused = 0; ; await Task.Delay(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false))
+        for (var refused = 0; ; await Task.Delay(TimeSpan.FromMilliseconds(50)))
         {
             try
             {
@@ -297,8 +275,8 @@ internal static class Engine
     private static async Task<HarnessResult> ExecuteAsync(Harness harness, HarnessRun run)
     {
         var request = run.Request;
-        var reading = await harness.ReadAsync(run).ConfigureAwait(false);
-        var before = await HoldingAsync(harness, run, run.View(reading)).ConfigureAwait(false);
+        var reading = await harness.ReadAsync(run);
+        var before = await HoldingAsync(harness, run, run.View(reading));
 
         if (request.Verb is Verb.Status)
         {
@@ -334,16 +312,16 @@ internal static class Engine
                 },
             }
             : request.DryRun ? Predicted(harness, run, before, change)
-            : await WriteAsync(harness, run, before, change).ConfigureAwait(false);
+            : await WriteAsync(harness, run, before, change);
 
         result = result with { Manual = Manual(harness, request) };
 
         if (request.Verb is Verb.Register)
         {
-            return result is { Action: Change.None or Change.Added or Change.Replaced, After.IsOwn: true } ? WithLacking(harness, request, await harness.SettleAsync(run, result).ConfigureAwait(false)) : result;
+            return result is { Action: Change.None or Change.Added or Change.Replaced, After.IsOwn: true } ? WithLacking(harness, request, await harness.SettleAsync(run, result)) : result;
         }
 
-        return result.Action is Change.Removed || result is { Action: Change.None, Before.State: State.Absent } ? await harness.ForgetAsync(run, result).ConfigureAwait(false) : result;
+        return result.Action is Change.Removed || result is { Action: Change.None, Before.State: State.Absent } ? await harness.ForgetAsync(run, result) : result;
     }
 
     /// <summary>
@@ -374,9 +352,9 @@ internal static class Engine
         var request = run.Request;
         var info = harness.Info;
 
-        if (change is Change.Replaced && before.IsOwn && await harness.RewriteAsync(run, before).ConfigureAwait(false) is { } rewritten)
+        if (change is Change.Replaced && before.IsOwn && await harness.RewriteAsync(run, before) is { } rewritten)
         {
-            return rewritten.Action is Change.Failed ? rewritten : await WrittenAsync(harness, run, before, change, rewritten.After).ConfigureAwait(false);
+            return rewritten.Action is Change.Failed ? rewritten : await WrittenAsync(harness, run, before, change, rewritten.After);
         }
 
         // Two commands are started only with what one needs left for each. Once the old entry
@@ -396,16 +374,16 @@ internal static class Engine
         }
 
         var removes = change is Change.Removed || (change is Change.Replaced && !info.WritesFile);
-        var error = removes ? await harness.RemoveAsync(run).ConfigureAwait(false) : null;
+        var error = removes ? await harness.RemoveAsync(run) : null;
         var removed = removes && error is null;
 
         // The last step counts: an entry that is written makes up for a remove that failed.
         if (change is not Change.Removed)
         {
-            error = await harness.AddAsync(run).ConfigureAwait(false);
+            error = await harness.AddAsync(run);
         }
 
-        var reading = await harness.ReadAsync(run).ConfigureAwait(false);
+        var reading = await harness.ReadAsync(run);
         var after = run.View(reading);
 
         if (error is not null)
@@ -418,7 +396,7 @@ internal static class Engine
         }
 
         return error is null
-            ? await WrittenAsync(harness, run, before, change, after).ConfigureAwait(false)
+            ? await WrittenAsync(harness, run, before, change, after)
             : run.Result(before, Change.Failed, after) with { Error = error };
     }
 
@@ -430,14 +408,14 @@ internal static class Engine
     /// <summary>The result of a write that reads back as asked.</summary>
     private static async Task<HarnessResult> WrittenAsync(Harness harness, HarnessRun run, EntryView before, Change change, EntryView after)
     {
-        var held = await HoldingAsync(harness, run, after).ConfigureAwait(false);
+        var held = await HoldingAsync(harness, run, after);
 
         return run.Result(before, change, held) with { Advice = Changed(harness, run, change, held) };
     }
 
     /// <summary>An entry with what goes with it, when it is the caller's own. Unregister compares and reports nothing of that, so it costs no read there.</summary>
     private static async Task<EntryView> HoldingAsync(Harness harness, HarnessRun run, EntryView view) =>
-        view is { IsOwn: true, Entry: { } entry } && run.Request.Verb is not Verb.Unregister ? view with { Held = await harness.HeldAsync(run, entry).ConfigureAwait(false) } : view;
+        view is { IsOwn: true, Entry: { } entry } && run.Request.Verb is not Verb.Unregister ? view with { Held = await harness.HeldAsync(run, entry) } : view;
 
     /// <summary>
     /// What a dry run says a write would leave. An entry of the caller's own keeps what goes
@@ -469,9 +447,10 @@ internal static class Engine
     /// <c>&lt;value&gt;</c>; null where no command does. The <c>--</c> is quoted: npm puts a
     /// harness on the PATH as a script, and PowerShell keeps a bare one from a script.
     /// </summary>
-    private static string? Manual(Harness harness, Request request) => harness.Info.WritesFile
-        ? null
-        : Path.GetFileNameWithoutExtension(harness.Info.Executable) + " " + string.Join(' ', (request.Verb is Verb.Register ? harness.AddArguments(request.Masked("<value>")) : harness.RemoveArguments(request.Name)).Select(argument => argument is "--" ? "'--'" : HelpText.Quote(argument)));
+    private static string? Manual(Harness harness, Request request) =>
+        harness.Info.WritesFile
+            ? null
+            : Path.GetFileNameWithoutExtension(harness.Info.Executable) + " " + string.Join(' ', (request.Verb is Verb.Register ? harness.AddArguments(request.Masked("<value>")) : harness.RemoveArguments(request.Name)).Select(argument => argument is "--" ? "'--'" : HelpText.Quote(argument)));
 
     private static bool Writes(Change change) => change is Change.Added or Change.Replaced or Change.Removed;
 

@@ -80,8 +80,6 @@ internal sealed class DeepSeekDumpTests
     [Arguments("a other first true", null)]
     public async Task TheServerThatStartsIsTheOneRead(string rows, string? command)
     {
-        ArgumentNullException.ThrowIfNull(rows);
-
         var text = string.Concat(rows.Split(';').Select(row => row.Split(' ')).Select(row => $"- id: {row[0]}\n  name: x\n{(row[3] is "true" ? "" : "  disabled: true\n")}  config:\n    serverName: {row[1]}\n    command: {row[2]}\n"));
 
         await Assert.That(new DeepSeekDump(Head + text.TrimEnd()).Server("demo")?.Entry!.Command).IsEqualTo(command);

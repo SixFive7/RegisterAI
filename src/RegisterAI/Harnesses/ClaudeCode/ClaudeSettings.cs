@@ -80,13 +80,7 @@ internal static class ClaudeSettings
     /// <param name="entry">The name in the file.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>Whether it names it.</returns>
-    public static bool Names(string entry, string name)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        ArgumentNullException.ThrowIfNull(name);
-
-        return Normal(entry) == Normal(name);
-    }
+    public static bool Names(string entry, string name) => Normal(entry) == Normal(name);
 
     /// <summary>The rule register writes for a server.</summary>
     /// <param name="name">The server's name.</param>
@@ -109,8 +103,6 @@ internal static class ClaudeSettings
     /// </remarks>
     public static string? ReadAsAnother(string name)
     {
-        ArgumentNullException.ThrowIfNull(name);
-
         var tail = name + "__*";
         var end = tail.IndexOf("__", StringComparison.Ordinal);
 
@@ -137,12 +129,8 @@ internal static class ClaudeSettings
     /// <param name="user">What it holds.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>The word, or why it is not known.</returns>
-    public static ClaudeApproval View(string userFile, Loaded user, string name)
-    {
-        ArgumentNullException.ThrowIfNull(user);
-
-        return user.Problem is { } unread ? new ClaudeApproval(null, unread) : Of(user.Bytes, userFile, name);
-    }
+    public static ClaudeApproval View(string userFile, Loaded user, string name) =>
+        user.Problem is { } unread ? new ClaudeApproval(null, unread) : Of(user.Bytes, userFile, name);
 
     /// <summary>How a settings file's bytes say the server's tools are approved; a file that does not exist says nothing.</summary>
     /// <param name="bytes">The bytes, or null when there is no file.</param>
@@ -169,17 +157,11 @@ internal static class ClaudeSettings
     /// <param name="deny">The deny rules.</param>
     /// <param name="name">The server's name.</param>
     /// <returns>The word and the rule.</returns>
-    public static ClaudeApproval Winner(IReadOnlyList<string> allow, IReadOnlyList<string> ask, IReadOnlyList<string> deny, string name)
-    {
-        ArgumentNullException.ThrowIfNull(allow);
-        ArgumentNullException.ThrowIfNull(ask);
-        ArgumentNullException.ThrowIfNull(deny);
-
-        return deny.FirstOrDefault(rule => Covers(rule, name)) is { } denied ? new ClaudeApproval(Deny, null, denied)
+    public static ClaudeApproval Winner(IReadOnlyList<string> allow, IReadOnlyList<string> ask, IReadOnlyList<string> deny, string name) =>
+        deny.FirstOrDefault(rule => Covers(rule, name)) is { } denied ? new ClaudeApproval(Deny, null, denied)
             : ask.FirstOrDefault(rule => Covers(rule, name)) is { } asked ? new ClaudeApproval(Ask, null, asked)
             : allow.FirstOrDefault(rule => Approves(rule, name)) is { } approved ? new ClaudeApproval(ApprovalWords.Approve, null, approved)
             : new ClaudeApproval(ApprovalWords.None, null);
-    }
 
     /// <summary>
     /// Whether an <c>allow</c> rule approves every tool of the server: <c>mcp__&lt;name&gt;__*</c>,
@@ -210,9 +192,6 @@ internal static class ClaudeSettings
     /// </remarks>
     public static bool Covers(string rule, string name)
     {
-        ArgumentNullException.ThrowIfNull(rule);
-        ArgumentNullException.ThrowIfNull(name);
-
         if (rule.EndsWith('*'))
         {
             var tools = "mcp__" + name + "__";

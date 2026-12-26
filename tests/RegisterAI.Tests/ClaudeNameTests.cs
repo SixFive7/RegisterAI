@@ -34,8 +34,6 @@ internal sealed class ClaudeNameTests
     [Arguments("a__b__c", "a", "b__c__*")]
     public async Task ANameClaudeCodeReadsAsAnotherServersGetsNoRule(string name, string server, string tools)
     {
-        ArgumentNullException.ThrowIfNull(name);
-
         using var bench = Bench.Create("claude-name");
         var settings = bench.ClaudeSettingsFile;
         var why = $"Claude Code reads the rule mcp__{name}__* as one for the tools of the server '{server}' whose names match '{tools}' as well";

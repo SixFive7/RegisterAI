@@ -126,6 +126,10 @@ dotnet_style_parentheses_in_other_operators = never_if_unnecessary:error
 # bugs, is on at error through AnalysisMode=All.
 dotnet_diagnostic.IDE0058.severity = suggestion
 
+# CA2007 asks for ConfigureAwait(false) on every await. None of these programs has a
+# SynchronizationContext, so it would change nothing.
+dotnet_diagnostic.CA2007.severity = none
+
 #### Formatting ####
 dotnet_diagnostic.IDE0055.severity = error
 csharp_new_line_before_open_brace = all
@@ -237,7 +241,3 @@ dotnet_naming_rule.parameters_and_locals_are_camel_case.severity = error
 # An assertion that is not awaited compiles, runs and passes. Per rule and not by
 # category, because AnalysisMode set in MSBuild overrides category entries here.
 dotnet_diagnostic.TUnitAssertions0002.severity = error
-
-# CA2007 (ConfigureAwait) is off in the suite only. The test host has no
-# SynchronizationContext, so it buys nothing there and costs a call on every line.
-dotnet_diagnostic.CA2007.severity = none
