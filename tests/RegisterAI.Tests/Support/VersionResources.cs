@@ -24,15 +24,28 @@ internal static partial class VersionResources
     private const int VersionType = 16;
     private const int FirstName = 1;
 
-    private static readonly Lazy<byte[]> Placeholder = new(() =>
+    // Open for the whole run, so that a write through any of its links fails.
+    private static readonly Lazy<FileStream> Placeholder = new(() =>
     {
-        using var scratch = Scratch.Create("claudecode");
+        var scratch = Scratch.Create("claudecode");
+        var file = new FileStream(Write(scratch.In("made", "claude.exe"), "Claude Code"), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 
-        return File.ReadAllBytes(Write(scratch.In("made", "claude.exe"), "Claude Code"));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            file.Dispose();
+            scratch.Dispose();
+        };
+
+        return file;
     });
 
-    /// <summary>The bytes of an executable that names the product Claude Code, made once for the whole run.</summary>
-    public static byte[] ClaudeCode => Placeholder.Value;
+    /// <summary>
+    /// Puts an executable that names the product Claude Code at a path. It is one file for the
+    /// whole run, made once, and each path is a hard link to it: a virus scanner looks at every
+    /// new program, and hundreds of tests have one that is read and never started.
+    /// </summary>
+    /// <param name="path">The path, where nothing is yet.</param>
+    public static void LinkClaudeCode(string path) => _ = File.CreateHardLink(path, Placeholder.Value.Name);
 
     /// <summary>
     /// Writes a copy of the fake harness's executable whose version resource names a product,

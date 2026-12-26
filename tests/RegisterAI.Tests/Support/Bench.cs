@@ -207,7 +207,7 @@ internal sealed class Bench : IDisposable
         Root = Directory.CreateDirectory(Scratch.In("apps", "Demo")).FullName;
         Server = Path.Combine(Root, "demo-mcp.exe");
         File.WriteAllText(Server, "a server");
-        File.WriteAllBytes(Path.Combine(Harnesses, "claude.exe"), VersionResources.ClaudeCode);
+        VersionResources.LinkClaudeCode(Path.Combine(Harnesses, "claude.exe"));
         File.WriteAllText(Path.Combine(Harnesses, "codex.exe"), "the model answers for it");
 
         Variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
