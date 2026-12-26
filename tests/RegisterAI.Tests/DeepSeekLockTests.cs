@@ -33,13 +33,15 @@ internal sealed class DeepSeekLockTests
     }
 
     /// <summary>A lock that is held, or of which nobody can say that its process is gone, is waited for, and the file is not written past it.</summary>
-    /// <param name="held">What the lock holds, null for a folder in its place, with <c>own</c> for a process that runs.</param>
+    /// <param name="held">What the lock holds, null for a folder in its place, with <c>own</c> for a process that runs; 4 is Windows' own process, which may not be asked.</param>
     /// <returns>The test.</returns>
     [Test]
     [Arguments("own\n")]
     [Arguments("own")]
     [Arguments("")]
     [Arguments("0\n")]
+    [Arguments("4\n")]
+    [Arguments("2147483644")]
     [Arguments("4294967295\n")]
     [Arguments("999999999 \n")]
     [Arguments(null)]

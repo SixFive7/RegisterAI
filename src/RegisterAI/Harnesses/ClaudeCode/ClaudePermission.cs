@@ -137,7 +137,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
 
             if ((left.Failed ?? (left.Written && !dryRun ? wrote.Problem ?? "it is there again" : null)) is { } problem)
             {
-                told = $"The approval {rule} could not be taken out of '{settings}': {problem}. Claude Code runs the tools of a server named '{Name}' without asking until it goes.";
+                told = $"RegisterAI could not make sure that the approval {rule} is out of '{settings}': {problem}. While it is there, Claude Code runs the tools of a server named '{Name}' without asking.";
             }
         }
 

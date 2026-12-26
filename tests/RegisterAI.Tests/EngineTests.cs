@@ -278,6 +278,10 @@ internal sealed class EngineTests
             var status = await bench.RunAsync("status", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
 
             await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Foreign);
+
+            var refused = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
+
+            await Assert.That(refused.Results[0].Error).IsEqualTo("The entry named 'demo' is not a local command (it has a URL, another transport or no command), so it is not the caller's. Nothing was changed.");
         }
 
         // With no owned root and no command, every entry is foreign.
@@ -438,6 +442,19 @@ internal sealed class EngineTests
 
         await Assert.That(thrown.Results[0].Action).IsEqualTo(Change.Failed);
         await Assert.That(thrown.Results[0].Error!).Contains("could not be started");
+
+        // Exit 0, and a variable with another value than asked: neither value is shown.
+        bench.Runner.Throws = false;
+        bench.Runner.Answer = arguments =>
+        {
+            Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: new JsonObject { ["env"] = new JsonObject { ["TOKEN"] = "hush-old" } });
+
+            return new RunOutcome(0, "Added", false, null) { Printed = "Added" };
+        };
+        var other = await bench.RunAsync([.. register[..^2], "--env", "TOKEN=hush-new", "--", bench.Server]);
+
+        await Assert.That(other.Results[0].Action).IsEqualTo(Change.Failed);
+        await Assert.That(other.Results[0].Error).IsEqualTo("claude.exe exited 0, but the entry does not read back as written: variables with another value: TOKEN.");
     }
 
     /// <summary>

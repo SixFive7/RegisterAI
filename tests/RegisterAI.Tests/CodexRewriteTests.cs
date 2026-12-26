@@ -116,28 +116,33 @@ internal sealed class CodexRewriteTests
     }
 
     /// <summary>
-    /// An app-server that stopped after the write in place was sent, for a rewrite that
-    /// changes nothing Codex prints back, leaves it unknown whether the write was taken: the
-    /// run fails, and the error says why.
+    /// Where only a variable's value is new, that value says whether the write was taken: one
+    /// Codex says it took and did not write fails, and so does one it was stopped before,
+    /// while one it wrote and never answered counts. No value is shown.
     /// </summary>
+    /// <param name="mode">How the app-server misbehaves.</param>
+    /// <param name="had">The value before.</param>
+    /// <param name="error">What the error says after its first words, null for none.</param>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AWriteInPlaceNobodyCanTellWasTakenFails()
+    [Arguments("ignore-batch", "hush-old", "took the entry's command, arguments and variables in place, but the entry does not read back as written: variables with another value: TOKEN.")]
+    [Arguments("crash", "hush-old", "stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry is as it was.")]
+    [Arguments("crash", "hush-new", "stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry is as it was.")]
+    [Arguments("crash-after-batch", "hush-old", null)]
+    public async Task AWriteInPlaceOfANewValueIsKnownByThatValue(string mode, string had, string? error)
     {
-        using var bench = Bench.Create("codexunknown");
+        using var bench = Bench.Create("codexvalue");
 
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-        Bench.SetCodexKeys(bench.CodexHome, [.. PersonsKeys(), ("env", new JsonObject { ["NEW"] = "1" })]);
-        bench.Variables[AppServerModel.ModeVariable] = "crash";
+        Bench.SetCodexKeys(bench.CodexHome, [.. PersonsKeys(), ("env", new JsonObject { ["TOKEN"] = had })]);
+        bench.Variables[AppServerModel.ModeVariable] = mode;
 
-        var before = CodexModel.LoadServers(bench.CodexHome).ToJsonString();
-        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "NEW=2"]))).Results[0];
+        var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "TOKEN=hush-new"]))).Results[0];
 
-        await Assert.That(result.Action).IsEqualTo(Change.Failed);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
-        await Assert.That(result.Error).IsEqualTo(
-            "Codex's app-server stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry reads back the same either way, because RegisterAI compares a variable by its name alone, so whether it was written is not known. Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
-        await Assert.That(CodexModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
+        await Assert.That(result.Action).IsEqualTo(error is null ? Change.Replaced : Change.Failed);
+        await Assert.That(result.Error).IsEqualTo(error is null ? null : $"Codex's app-server {error} Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
+        await Assert.That(string.Join(' ', [result.Error, result.Said, .. result.Advice.Select(advice => advice.Text)])).DoesNotContain("hush");
+        await Assert.That(CodexModel.LoadServers(bench.CodexHome)["demo"]!["env"]!.ToJsonString()).IsEqualTo($"{{\"TOKEN\":\"{(error is null ? "hush-new" : had)}\"}}");
     }
 
     /// <summary>

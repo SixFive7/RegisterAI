@@ -389,6 +389,22 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": []\n  }\n}\n");
     }
 
+    /// <summary>An unregister that cannot read settings.json does not say that a rule is there: nobody knows.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ARuleThatCannotBeLookedForIsNotSaidToBeThere()
+    {
+        using var bench = Bench.Create("claude-unknown");
+        var settings = bench.ClaudeSettingsFile;
+        await File.WriteAllTextAsync(settings, "{");
+
+        var run = await bench.RunAsync(Unregister(bench));
+
+        await Assert.That((run.ExitCode, run.Results[0].Action)).IsEqualTo((6, Change.None));
+        await Assert.That(run.Results[0].Error!).StartsWith($"RegisterAI could not make sure that the approval mcp__demo__* is out of '{settings}': ");
+        await Assert.That(run.Results[0].Error!).EndsWith(". While it is there, Claude Code runs the tools of a server named 'demo' without asking.");
+    }
+
     /// <summary>A dry run predicts the approval and writes no file.</summary>
     /// <returns>The test.</returns>
     [Test]

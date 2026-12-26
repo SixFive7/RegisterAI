@@ -598,4 +598,23 @@ internal sealed class DeepSeekHarnessTests
 
     /// <summary>What is in the home folder and in the folder for temporary files.</summary>
     private static string Left(Bench bench) => string.Join(' ', new[] { bench.Variables["DSH_HOME"]!, bench.Machine.Temporary }.SelectMany(Directory.GetFileSystemEntries).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+    /// <summary>A second row with the id of RegisterAI's own keeps the entry there without RegisterAI's line: nothing is taken out, and a dry run says so as well.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ASecondRowOfTheSameIdKeepsTheEntryAndIsSaid()
+    {
+        using var bench = Installed("ds-twice");
+        _ = await RunAsync(bench, "register", "--", bench.Server);
+        await File.AppendAllTextAsync(bench.DeepSeekFile, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
+        var before = await File.ReadAllTextAsync(bench.DeepSeekFile);
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var removed = await RunAsync(bench, "unregister", options);
+
+            await Assert.That((removed.Action, removed.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: DeepSeek Harness still has the entry without it."));
+            await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(before);
+        }
+    }
 }

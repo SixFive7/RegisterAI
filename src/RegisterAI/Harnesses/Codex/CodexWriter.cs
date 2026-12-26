@@ -19,9 +19,9 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     /// Writes the caller's own entry again in place: its command, arguments and variables in
     /// one <c>config/batchWrite</c>, which leaves every other key of its table and the file's
     /// comments as they were. The entry is then read back, and the write counts when it reads
-    /// as asked and Codex said it took the write, or stopped before it said so and the entry
-    /// no longer reads as before. Otherwise the run fails: removing the entry and adding it
-    /// again would drop every other key of its table.
+    /// as asked and Codex said it took the write, or the entry did not read so before.
+    /// Otherwise the run fails: removing the entry and adding it again would drop every other
+    /// key of its table.
     /// </summary>
     /// <param name="before">The entry as it was found.</param>
     /// <returns>What was done.</returns>
@@ -40,17 +40,16 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         var reading = await harness.ReadAsync(run).ConfigureAwait(false);
         var after = run.View(reading);
         var unlike = Engine.Unlike(reading, Request);
-        var asBefore = reading.Entry is { } found && before.Entry is { } old && found.Reads(old.Command, old.Arguments, old.EnvironmentNames);
         var took = talked.Talk.Batch is { Written: true };
 
-        if (unlike is null && (took || !asBefore))
+        if (unlike is null && (took || Engine.Unlike(new Reading(before.Entry, null), Request) is not null))
         {
             return run.Result(before, Change.Replaced, after);
         }
 
         var what = took
             ? $"Codex's app-server took the entry's command, arguments and variables in place, but {unlike}."
-            : NotTaken(talked, reading, asBefore, asAsked: unlike is null);
+            : NotTaken(talked, reading, reading.Entry is { } found && before.Entry is { } old && found.Reads(old.Command, old.Arguments, old.EnvironmentNames));
         var again = talked.Outcome.TimedOut ? "Run it again with a larger --timeout." : "Run it again, after an update of Codex if it keeps failing.";
 
         return run.Result(before, Change.Failed, after) with
@@ -186,8 +185,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     /// <param name="talked">The conversation.</param>
     /// <param name="reading">The entry as it reads back.</param>
     /// <param name="asBefore">Whether it reads as it did before the write.</param>
-    /// <param name="asAsked">Whether it reads as asked, which it can do both ways when only a variable's value is new.</param>
-    private string NotTaken(Talked talked, Reading reading, bool asBefore, bool asAsked)
+    private string NotTaken(Talked talked, Reading reading, bool asBefore)
     {
         var untold = talked.Talk is { BatchSent: true, Batch: null };
         var why = talked.Talk.Batch?.Refusal is { } refusal ? "Codex refused the write: " + refusal : Stopped(talked);
@@ -197,7 +195,6 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
             { Unreadable: { } unread } => "The entry could not be read back, so whether it was written is not known: " + OneLine(unread),
             { Entry: null } => $"No entry named '{Request.Name}' reads back",
             _ when !asBefore => "The entry reads back neither as it was nor as asked",
-            _ when untold && asAsked => "The entry reads back the same either way, because RegisterAI compares a variable by its name alone, so whether it was written is not known",
             _ => "The entry is as it was",
         };
 

@@ -64,7 +64,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(server.ToString()).DoesNotContain("hidden");
 
         // The last is of a form that is not read, so nobody can say that it is another value.
-        await Assert.That(string.Join(' ', new[] { ("A B", "1"), ("A B", "2"), ("x: y", string.Empty), ("MULTI", "2") }.Select(asked => server.Entry.HasValue!(asked.Item1, asked.Item2)))).IsEqualTo("True False True True");
+        await Assert.That(string.Join(' ', new[] { ("A B", "1"), ("a b", "1"), ("A B", "2"), ("a b", "2"), ("x: y", string.Empty), ("MULTI", "2") }.Select(asked => server.Entry.HasValue!(asked.Item1, asked.Item2)))).IsEqualTo("True True False False True True");
     }
 
     /// <summary>The server under a name is the one the harness starts: in a row of either kind, in a group, or on the Settings page's own row; the later of two rows with one id, and the first that is on of two with one name.</summary>
@@ -105,6 +105,9 @@ internal sealed class DeepSeekDumpTests
                   remote:
                     transport: streamable-http
                     url: https://mcp.example.com/mcp
+                  unsaid:
+                    command: npx
+                    url: https://mcp.example.com/mcp
             - id: g
               name: cordis:group
               group: true
@@ -124,6 +127,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(dump.Server("managed")!.Entry is { Command: "npx", Enabled: false }).IsTrue();
         await Assert.That(dump.Server("managed")!.File).IsEqualTo("@deepseek-ai/dsh-web-app");
         await Assert.That(dump.Server("remote")!.Entry is { Command: null, IsStdio: false }).IsTrue();
+        await Assert.That(dump.Server("unsaid")!.Entry is { Command: "npx", IsStdio: false }).IsTrue();
         await Assert.That(dump.Server("grouped")!.Entry is { Command: "!!js process.env.X", Enabled: null }).IsTrue();
         await Assert.That(dump.Server("grouped")!.Entry!.Held is { ToolApproval: "approve", Settings: { StartupTimeout: null, ToolTimeout: null, Error: not null }, Problem: not null }).IsTrue();
         await Assert.That(dump.HoldsOther("g", "demo")).IsTrue();

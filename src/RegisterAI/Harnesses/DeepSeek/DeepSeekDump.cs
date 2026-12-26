@@ -93,7 +93,7 @@ internal sealed partial class DeepSeekDump
                 Held = Limits(config),
 
                 // A value of a form that is not read is not said to be another one.
-                HasValue = (variable, value) => Text(variables, variable) is not { } held || held == value,
+                HasValue = (key, value) => variables.Any(variable => variable.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && (variable.Value as string ?? value) == value),
             }
             : null;
 

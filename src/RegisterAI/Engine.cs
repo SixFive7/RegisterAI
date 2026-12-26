@@ -202,7 +202,7 @@ internal static class Engine
         };
     }
 
-    /// <summary>How an entry reads back where it is not as asked, as a clause, or null when it is.</summary>
+    /// <summary>How an entry reads back where it is not as asked, as a clause without a value, or null when it is. A variable's value is compared where the harness shows it.</summary>
     /// <param name="reading">What was read.</param>
     /// <param name="request">What was asked.</param>
     /// <returns>The clause, or null.</returns>
@@ -215,9 +215,9 @@ internal static class Engine
         {
             { Unreadable: { } unreadable } => "the entry could not be read back: " + unreadable.TrimEnd('.'),
             { Entry: null } => $"no entry named '{request.Name}' reads back",
-            { Entry: var entry } => entry.Reads(request.Command, request.Arguments, request.Environment.Select(pair => pair.Key))
-                ? null
-                : $"the entry reads back as '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), not as written",
+            { Entry: var entry } => !entry.Reads(request.Command, request.Arguments, request.Environment.Select(pair => pair.Key))
+                ? $"the entry reads back as '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), not as written"
+                : Differs(entry, request) is { } differs ? "the entry does not read back as written: " + differs : null,
         };
     }
 
@@ -387,7 +387,7 @@ internal static class Engine
     }
 
     private static string Foreign(EntryView before, Request request) =>
-        before.Entry?.Command is { } command
+        before.Entry is { IsStdio: true, Command: { } command }
             ? $"The entry names '{command}', which is not under an owned root and is not the command given. Nothing was changed."
             : $"The entry named '{request.Name}' is not a local command (it has a URL, another transport or no command), so it is not the caller's. Nothing was changed.";
 

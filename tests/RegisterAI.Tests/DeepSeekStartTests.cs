@@ -45,6 +45,23 @@ internal sealed class DeepSeekStartTests
         await Assert.That(Bench.DeepSeek.Launch(App(bench.Scratch, batch), bench.Machine).Problem!).Contains("in a way RegisterAI does not know");
     }
 
+    /// <summary>An app whose own batch file cannot be read is not started and says why, and the harness beside it gets its entry.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task AnAppWhoseBatchFileCannotBeReadIsNotStarted()
+    {
+        using var bench = Bench.Create("ds-held");
+        var app = App(bench.Scratch);
+
+        bench.Held.Add(new FileStream(bench.Scratch.In("app", "resources", "runtime", "cli", "bin", "dsh.cmd"), FileMode.Open, FileAccess.Read, FileShare.None));
+
+        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--harness", "deepseek-harness", "--harness-exe", "deepseek-harness=" + app, "--", bench.Server);
+
+        await Assert.That(string.Join(' ', run.Results.Select(result => result.Action))).IsEqualTo("Added HarnessNotFound");
+        await Assert.That(run.Results[1].Error!).StartsWith($"--harness-exe names '{app}', whose command line could not be read: ");
+        await Assert.That(run.Results[1].Error!).EndsWith(", so nothing was run for DeepSeek Harness.");
+    }
+
     /// <summary>npm's <c>dsh.cmd</c> gives Node.js with the package's script: the node.exe beside it before the one on the PATH, as the batch file has it.</summary>
     /// <returns>The test.</returns>
     [Test]

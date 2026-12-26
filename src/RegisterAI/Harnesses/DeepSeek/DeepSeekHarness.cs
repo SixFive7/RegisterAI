@@ -95,7 +95,16 @@ internal sealed class DeepSeekHarness : Harness
 
         var resources = Path.Combine(Path.GetDirectoryName(app)!, "resources");
         var own = Path.Combine(resources, @"runtime\cli\bin", Info.Executable);
-        var text = File.Exists(own) ? File.ReadAllText(own) : string.Empty;
+        string text;
+
+        try
+        {
+            text = File.Exists(own) ? File.ReadAllText(own) : string.Empty;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return new(file) { Problem = "whose command line could not be read: " + failure.Message.TrimEnd('.') };
+        }
 
         return text.Contains(AsNode + "=1", StringComparison.Ordinal) && text.Contains(AppScript, StringComparison.Ordinal)
             ? new(app) { Leading = ["--expose-internals", Path.Combine(resources, AppScript)], Variables = new Dictionary<string, string> { [AsNode] = "1" } }
