@@ -45,7 +45,8 @@ registerai register --name demo --harness all -- 'C:\Tools\node\node.exe' 'C:\Ap
 ```
 
 Give `status` and `unregister` the same program after `--`, because `--owned-root` looks at the
-program and not at its arguments. When the script moves, add `--replace` to `register`.
+program and not at its arguments. When the script moves, add `--replace` to `register`, and name
+every argument and variable again.
 
 Every entry of that name that starts the same `node.exe` counts as yours then, whoever wrote it.
 Look at its `args` with `status` before you use `--replace` or `unregister`.

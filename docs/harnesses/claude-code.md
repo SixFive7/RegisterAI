@@ -48,7 +48,8 @@ Claude Code keeps a command as it is given and replaces `${NAME}` and `${NAME:-d
 when it starts the server. RegisterAI does the same when it works out whose entry it is.
 
 **A project's own entry**, in its `.mcp.json`, takes the place of yours in that project once
-the person has trusted the folder and approved that entry.
+the person has trusted the folder and approved that entry, or without a question in a
+`claude -p` run.
 
 ## Tool approval
 

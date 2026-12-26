@@ -47,6 +47,7 @@ The page of each [harness](docs/harnesses/README.md) has the details, under "Too
 RegisterAI leaves the value of an `--env` variable
 [out of its output](docs/reference/output.md#values-that-are-kept-out). The value does reach
 the harness, which stores it in its own configuration as plain text, and it can be on a command
-line on the way there. Where RegisterAI writes the harness's file itself, the value is also in a
-temporary copy of that file while the harness tries it. Windows deletes that copy, also when
-RegisterAI is ended.
+line on the way there. Where RegisterAI writes the entry itself, the value is also in a temporary
+copy of the harness's file while the harness tries it. Windows deletes that copy, also when
+RegisterAI is ended. When it is ended while it puts the new file in place, a file with
+`.registerai-` in its name can stay beside the harness's own. The next change takes it away.

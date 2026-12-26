@@ -33,8 +33,9 @@ When its folder is not on your PATH, write `.\RegisterAI.exe` in that folder in 
 3. **Look at `enabled`.** False means that somebody switched the entry off in the harness. The
    advice `entry-disabled` says how to switch it on, or why it is off.
 4. **Look at `resolvesTo`.** Null means that no file was found for the command. A full path
-   stands there also when it has no file, and `state` is then `ours-stale`. Not every harness
-   replaces a variable such as `${LOCALAPPDATA}`; a full path works in all of them.
+   stands there also when it has no file, and the `state` of your own entry is then
+   `ours-stale`. Not every harness replaces a variable such as `${LOCALAPPDATA}`; a full path
+   works in all of them.
 5. **Look in the project.** It can have an entry of the same name, which the harness uses there
    in place of yours. RegisterAI does not read it.
 6. **Start the server yourself**, with the `command` and `args` that `status` shows. RegisterAI
@@ -106,8 +107,9 @@ approval can still be there.
 
 Look at `toolApproval` and at the `advice`.
 
-- **`toolApproval` is `none`.** Nothing approves the tools: the entry was made by hand, or the
-  last `register` had `--tool-approval unset`. Run `register` without that option.
+- **`toolApproval` is `none`.** Nothing approves the tools: the entry was made by hand or by an
+  older version of RegisterAI, or the last `register` had `--tool-approval unset`. Run
+  `register` without that option.
 - **You, or somebody else, set a rule or a mode that asks or refuses.** RegisterAI leaves it.
   `--tool-approval approve` writes over a setting that asks for this server alone. One that
   covers other servers too stays, as does one that refuses, and the advice says so.

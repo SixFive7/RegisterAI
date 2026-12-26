@@ -62,12 +62,15 @@ such as the length of a name, it is `failed`. A dry run decides the same and wri
 
 ## A write counts when it reads back
 
-After every write RegisterAI reads the entry again. An entry that `register` wrote counts when
-the harness's command succeeded and the entry has the command, the arguments and the variables
-you asked for, with their values where the harness shows them; an `unregister` counts when your
-entry is gone. One that somebody made in
-another place of the harness can show then, as `foreign`. A change that does not count is
-`failed`, with exit code 1, whatever the harness said.
+After every write RegisterAI reads the entry again. The write counts when the harness's command
+succeeded and the entry reads back as it should. After `register` it has the command, the
+arguments and the variables you asked for, with their values where the harness shows them. After
+`unregister` your entry is gone. One that somebody made in another place of the harness can show
+then, as `foreign`. A change that does not count is `failed`, with exit code 1, whatever the
+harness said.
+
+There is one exception. When a harness stops while it changes your own entry in place, before it
+says whether it did, the write counts if the entry is as you asked and was not so before.
 
 An approval or a time limit is read back as well. When one of them is not as asked, the entry
 stays and the exit code is 6, unless a rule that a person or an organisation chose is why: then
@@ -78,14 +81,13 @@ the advice says so.
 `--timeout` is the time for the whole run. A write that is cut off half way can leave a lock
 file of the harness behind, which makes the next change wait. So RegisterAI starts one only
 while 3 seconds are left, or half of `--timeout` when that is less. Before an entry is removed
-and added again, twice that has to be left: with a `--timeout` of 6 or less that is never so. A
-time limit alone, in a line RegisterAI writes itself, is written with whatever is left: that file
-is replaced in one step.
+and added again, twice that has to be left: with a `--timeout` of 6 or less that is never so.
 
 When too little is left, that write is not started, and `error` says how much was needed. What
 was written before it stays. Pass a longer `--timeout` then. A read starts while anything is
 left, and what follows a remove starts with whatever is left, because stopping there would lose
-the entry.
+the entry. A time limit alone, in a line RegisterAI writes itself, is written with whatever is
+left too: that file is replaced in one step.
 
 ## Tool approval
 

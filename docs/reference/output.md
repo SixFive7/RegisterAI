@@ -55,7 +55,7 @@ A `status` result carries the entry's keys itself, in place of `before` and `aft
 | `state` | Whose entry it is and whether it is right. See [states](#states). |
 | `command`, `args` | The command line in the entry. |
 | `env` | The names of its variables, never their values. |
-| `resolvesTo` | The full path the command names, as the harness would find it, also when that file is gone. Null for a file name that is not found on the PATH, for a path that is not full, and where there is no entry. |
+| `resolvesTo` | The full path the command names, as the harness would find it, also when that file is gone. Null for a file name that is not found on the PATH, for a path that is not full, and where `command` is null. |
 | `enabled` | Whether the entry is switched on, true or false. Null where the harness has no such switch or does not say, and where there is no entry. |
 | `toolApproval` | Whether the harness runs the server's tools without asking: `approve` when it does, `none` when the entry says nothing, or the harness's own word, which its page explains. A rule for one tool is not looked at. |
 | `settings` | The entry's time limits in seconds, `startupTimeout` and `toolTimeout`, each null when it is not set, and `error`, which says why they could not be read. Null for a harness without time limits. |
@@ -83,7 +83,7 @@ the PC is then `absent` and not `unknown`, and `harnessPath` is null.
 
 | Action | Meaning |
 |---|---|
-| `none` | Nothing was written: the entry named your command already or, for `unregister`, was not there. `unregister` can then still take out an approval that was left behind. Also when only a time limit or the approval was wrong and could not be set; the exit code is then 6. |
+| `none` | The entry was not written: it named your command already or, for `unregister`, was not there. `unregister` can then still take out an approval that was left behind. Also when only a time limit or the approval was wrong and could not be set; the exit code is then 6. |
 | `added` | The entry was written where there was none. |
 | `replaced` | Your entry, or one you took over, was written again. |
 | `updated` | The entry was kept, and its approval or a time limit was written and reads back. |
@@ -123,8 +123,8 @@ With more than one harness there is still one code: the first of 1, 4, 3, 5, 6 a
 applies. One harness can fail while another is done, so look at each result. With `--harness
 all`, a harness that was not found has an `error` as well, and does not change the code. For
 `status` a foreign entry is an answer and not a refusal, so it gives 0. A dry run gives 1
-when it finds that the change would fail, and 6 when the approval could not be written or taken
-out.
+when it finds that the change would fail, and 6 when it finds that the approval or a time limit
+could not be set, or the approval not taken out.
 
 ## Values that are kept out
 
