@@ -88,7 +88,7 @@ internal static class CodexSettings
         var name = run.Request.Name;
         var got = await run.RunAsync(["-c", $"mcp_servers.{name}.enabled=true", "mcp", "get", name]).ConfigureAwait(false);
 
-        return got.Answered ? FromGet(got.Printed, name) : Unread($"'codex mcp get {name}' {got.Ending}{run.Saying(got)}.");
+        return got.Answered ? FromGet(got.Printed, name) : Unread($"'codex mcp get {name}' {got.Ending}{run.Saying(got.Beside)}.");
     }
 
     /// <summary>

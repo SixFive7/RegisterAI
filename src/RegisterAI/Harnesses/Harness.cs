@@ -118,7 +118,7 @@ internal abstract class Harness
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(result);
 
-        var told = $"RegisterAI knows no way to approve a server's tools in {Info.Name}, so {ApprovalWords.Option} changed nothing there.";
+        var told = $"RegisterAI knows no way to approve a server's tools in {Info.Name}, so it left that as it was.";
 
         return Task.FromResult(run.Request.ToolApproval is null ? result : result with
         {

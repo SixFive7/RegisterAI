@@ -169,8 +169,8 @@ internal static class Report
     /// <summary>
     /// The time limits of the caller's own entry: each a number of seconds, null where it is
     /// not set or could not be read, and why they could not be. Null as a whole where they
-    /// were not read: for a harness that has none, a foreign entry, no entry, unregister, and
-    /// after a write that failed.
+    /// were not read: for a harness in which RegisterAI sets none, a foreign entry, no entry,
+    /// unregister, and after a write that failed.
     /// </summary>
     private static void WriteSettings(Utf8JsonWriter writer, EntrySettings? settings)
     {

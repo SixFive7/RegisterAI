@@ -218,11 +218,11 @@ internal static class Engine
 
         return reading switch
         {
-            { Unreadable: { } unreadable } => "the entry could not be read back: " + unreadable.TrimEnd('.'),
-            { Entry: null } => $"no entry named '{request.Name}' reads back",
+            { Unreadable: { } unreadable } => "the entry could not be read afterwards. " + unreadable.TrimEnd('.'),
+            { Entry: null } => $"there is no entry named '{request.Name}' afterwards",
             { Entry: var entry } => !entry.Reads(request.Command, request.Arguments, request.Environment.Select(pair => pair.Key))
-                ? $"the entry reads back as '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), not as written"
-                : Differs(entry, request) is { } differs ? "the entry does not read back as written: " + differs : null,
+                ? $"the entry is now '{entry.Command}' with {entry.Arguments.Count} argument(s) and {entry.EnvironmentNames.Count} variable(s), which is not what was written"
+                : Differs(entry, request) is { } differs ? "the entry is not as it was written: " + differs : null,
         };
     }
 
@@ -241,8 +241,8 @@ internal static class Engine
         (string What, string Names)[] variables =
         [
             ("variables with another value", string.Join(", ", others)),
-            ("variables not in it", string.Join(", ", names.Except(entry.EnvironmentNames, StringComparer.OrdinalIgnoreCase))),
-            ("variables not asked for", string.Join(", ", entry.EnvironmentNames.Except(names, StringComparer.OrdinalIgnoreCase))),
+            ("variables not in the entry", string.Join(", ", names.Except(entry.EnvironmentNames, StringComparer.OrdinalIgnoreCase))),
+            ("variables only in the entry", string.Join(", ", entry.EnvironmentNames.Except(names, StringComparer.OrdinalIgnoreCase))),
         ];
         var differs = variables.Where(each => each.Names.Length > 0).Select(each => $"{each.What}: {each.Names}").ToList();
 
@@ -317,10 +317,10 @@ internal static class Engine
         var result = !Writes(change)
             ? run.Result(before, change, before) with
             {
-                Advice = change is Change.None ? [.. Kept(before, request), .. Standing(harness, run, before)] : [],
+                Advice = change is Change.None ? [.. Kept(harness, before, request), .. Standing(harness, run, before)] : [],
                 Error = change switch
                 {
-                    Change.RefusedForeign => Foreign(before, request),
+                    Change.RefusedForeign => Foreign(harness, before, request),
                     Change.RefusedUnreadable => reading.Unreadable + " Nothing was changed.",
                     Change.HarnessNotFound => Finder.NotFound(harness, request, run.Machine),
                     _ => null,
@@ -340,25 +340,25 @@ internal static class Engine
     }
 
     /// <summary>
-    /// The result with an advice that names each time limit of the call the harness has none
-    /// for. Only a call for every harness comes here with one, because the command line refuses
+    /// The result with an advice that names each time limit of the call that RegisterAI does
+    /// not set in the harness. Only a call for every harness comes here with one, because the command line refuses
     /// it for a harness that is named. It is no error: the caller did not ask it of this one.
     /// </summary>
     private static HarnessResult WithLacking(Harness harness, Request request, HarnessResult result)
     {
         var lacking = new List<string>();
 
-        foreach (var (option, setting) in CommandLine.Limits)
+        foreach (var (_, setting, what) in CommandLine.Limits)
         {
             if (request.Settings.TryGetValue(setting, out var asked) && asked is not null && !harness.Info.Settings.Contains(setting))
             {
-                lacking.Add(option);
+                lacking.Add(what);
             }
         }
 
         return lacking.Count is 0 ? result : result with
         {
-            Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, $"{harness.Info.Name} has no such time limit in an entry, so {string.Join(" and ", lacking)} changed nothing there.")],
+            Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, $"RegisterAI sets no time limit in {harness.Info.Name} for {string.Join(" or for ", lacking)}.")],
         };
     }
 
@@ -403,11 +403,11 @@ internal static class Engine
 
         if (error is not null)
         {
-            error += change is Change.Replaced && removed && reading.Entry is null ? " The old entry was removed before that, and no new one reads back; the line in 'manual' adds it." : string.Empty;
+            error += change is Change.Replaced && removed && reading.Entry is null ? " The old entry was removed before that, and no new one was found." : string.Empty;
         }
         else if ((change is Change.Removed && reading.Unreadable is null ? Remains(after) : Unlike(reading, request)) is { } unlike)
         {
-            error = $"{(info.WritesFile ? $"'{run.Config}' was written" : $"{info.Executable} exited 0")}, but {unlike}.";
+            error = $"{(info.WritesFile ? $"'{run.Config}' was written" : $"{info.Executable} ended without an error")}, but {unlike}.";
         }
 
         return error is null
@@ -418,7 +418,7 @@ internal static class Engine
     /// <summary>How the caller's entry is still there after it was removed, as a clause, or null when it is gone. A harness that has another place for entries can show somebody else's of that name now.</summary>
     private static string? Remains(EntryView after) =>
         after.State is State.Absent or State.Foreign ? null
-        : $"the entry still reads as {after.State.Word()}{(after.Entry?.Command is { } left ? " naming '" + left + "'" : string.Empty)}";
+        : $"{(after.Entry?.File is { } file ? $"the entry is still in '{file}'" : "the entry is still there")}{(after.Entry?.Command is { } left ? ", naming '" + left + "'" : string.Empty)}";
 
     /// <summary>The result of a write that reads back as asked.</summary>
     private static async Task<HarnessResult> WrittenAsync(Harness harness, HarnessRun run, EntryView before, Change change, EntryView after)
@@ -452,10 +452,10 @@ internal static class Engine
         return run.Result(before, change, after) with { Advice = Changed(harness, run, change, after) };
     }
 
-    private static string Foreign(EntryView before, Request request) =>
-        before.Entry is { IsStdio: true, Command: { } command }
-            ? $"The entry names '{command}', which is not under an owned root and is not the command given. Nothing was changed."
-            : $"The entry named '{request.Name}' is not a local command (it has a URL, another transport or no command), so it is not the caller's. Nothing was changed.";
+    private static string Foreign(Harness harness, EntryView before, Request request) =>
+        before.Entry is { IsStdio: true, Command: { Length: > 0 } command }
+            ? $"{harness.Info.Name} has an entry named '{request.Name}' that starts '{command}'. It is not known to belong to this server. Nothing was changed."
+            : $"{harness.Info.Name} has an entry named '{request.Name}' that is not for a program on this PC: it has a URL, another transport or no command. Nothing was changed.";
 
     /// <summary>
     /// The PowerShell line that makes the same change by hand, with variables' values as
@@ -477,9 +477,9 @@ internal static class Engine
     /// person may have added to it, so only <c>--replace</c> writes over that. Unregister keeps
     /// none.
     /// </summary>
-    private static AdviceItem[] Kept(EntryView before, Request request) =>
+    private static AdviceItem[] Kept(Harness harness, EntryView before, Request request) =>
         before.Entry is { } entry && Differs(entry, request) is { } differs
-            ? [new("entry-differs", $"The caller's own entry is kept, and it differs from what was asked: {differs}. --replace writes what was asked.")]
+            ? [new("entry-differs", $"The entry in {harness.Info.Name} is kept, though a new one would be different: {differs}.")]
             : [];
 
     /// <summary>

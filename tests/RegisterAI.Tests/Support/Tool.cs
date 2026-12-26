@@ -64,7 +64,8 @@ internal static class Tool
 
     /// <summary>
     /// Reads stdout as exactly one JSON document: UTF-8 with no byte order mark, LF
-    /// line ends, one trailing line feed, and nothing before or after it.
+    /// line ends, one trailing line feed, and nothing before or after it. What its results say
+    /// to a person is checked as well.
     /// </summary>
     /// <param name="result">The run.</param>
     /// <returns>The document.</returns>
@@ -91,6 +92,6 @@ internal static class Tool
 
         // JsonDocument refuses anything after the first document, so a second
         // document or a stray line is an exception here and not a pass.
-        return JsonDocument.Parse(bytes);
+        return PersonText.Checked(JsonDocument.Parse(bytes));
     }
 }

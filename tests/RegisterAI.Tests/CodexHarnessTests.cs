@@ -110,7 +110,7 @@ internal sealed class CodexHarnessTests
         await Assert.That(refusal).Contains("in the Codex desktop app's package 'OpenAI.Codex_2p2nqsd0c76g0'");
         await Assert.That(refusal).Contains(manifest);
         await Assert.That(refusal).Contains(Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex"));
-        await Assert.That(refusal).Contains("--harness-exe codex=<path>");
+        await Assert.That(refusal).EndsWith(", so what Codex has registered is not known.");
     }
 
     /// <summary>

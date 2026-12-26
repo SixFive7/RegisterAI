@@ -98,8 +98,9 @@ DeepSeek Harness: harness-not-found
 ```
 
 - **Show every result by its `harnessName`**, also one you have never heard of: its `error` when it
-  has one, and each `advice`. With `harness-not-found` RegisterAI did not find that harness on this
-  PC, which is no problem as long as it found another. When it found none, the exit code is 5.
+  has one, and each `advice`, as they are. They can name RegisterAI, so tell the person that your
+  program uses it. With `harness-not-found` RegisterAI did not find that harness on this PC, which
+  is no problem as long as it found another. When it found none, the exit code is 5.
 - **At a silent start, show nothing** when the exit code is 0 or 5, every action is `none` or
   `harness-not-found`, and no entry with the action `none` is `ours-stale`. Show any other problem
   once and not at every start: somebody else's entry, for example, gives exit code 3 each time.

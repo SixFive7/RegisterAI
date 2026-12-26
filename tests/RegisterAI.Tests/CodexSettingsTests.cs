@@ -174,7 +174,7 @@ internal sealed class CodexSettingsTests
         _ = await bench.RunAsync(Register(bench, "--tool-approval", "prompt"));
         bench.Runner.Calls.Clear();
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
+            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = string.Empty }
             : null;
 
         var kept = (await bench.RunAsync(Register(bench))).Results[0];
@@ -335,7 +335,7 @@ internal sealed class CodexSettingsTests
         _ = await bench.RunAsync(Register(bench, "--tool-approval", "prompt"));
         bench.Runner.Calls.Clear();
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && !bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" }
+            ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = string.Empty }
             : null;
 
         var unset = (await bench.RunAsync(Register(bench, "--tool-approval", "unset"))).Results[0];
@@ -386,7 +386,7 @@ internal sealed class CodexSettingsTests
         // A dry run predicts it, and leaves it unknown where the settings cannot be read.
         await Assert.That((await bench.RunAsync(Register(bench, "--dry-run"))).Results[0].After.Held.ToolApproval).IsEqualTo("approve");
 
-        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = string.Empty } : null;
 
         var unread = (await bench.RunAsync(Status(bench))).Results[0];
         var predicted = (await bench.RunAsync(Register(bench, "--dry-run", "--tool-timeout", "700"))).Results[0];
@@ -502,7 +502,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(codex.After.State).IsEqualTo(State.Ours);
         await Assert.That(Values(codex.After.Held)).IsEqualTo("- - 700");
 
-        await Assert.That(advice.Text).Contains("default_tools_approval_mode asked approve, reads not set: Codex took the write, and 'codex mcp get' does not show it back");
+        await Assert.That(advice.Text).Contains("default_tools_approval_mode should be approve and is not set: Codex took the write and does not show it afterwards");
         await Assert.That(advice.Text).DoesNotContain("tool_timeout_sec");
 
         // Asked again, it is tried again and reported again, and the entry is kept.
@@ -521,11 +521,11 @@ internal sealed class CodexSettingsTests
     /// <param name="why">What the advice says about it.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("absent", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 1, saying: Error: stdin is not a terminal")]
-    [Arguments("no-value-write", "tool_timeout_sec asked 700, reads not set: Codex refused the write: Invalid request: unknown variant `config/value/write`")]
-    [Arguments("crash", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 101, and it ended its output after answering 0 of 2 writes, saying: thread 'main' panicked")]
-    [Arguments("refuse-initialize", "tool_timeout_sec asked 700, reads not set: 'codex app-server' exited 0, and it refused initialize: This client is not supported, saying: The client was refused.")]
-    [Arguments("silent", "tool_timeout_sec asked 700, reads not known: 'codex app-server' did not answer in time and was stopped")]
+    [Arguments("absent", "tool_timeout_sec should be 700 and is not set: 'codex app-server' exited 1, saying: Error: stdin is not a terminal")]
+    [Arguments("no-value-write", "tool_timeout_sec should be 700 and is not set: Codex refused the write: Invalid request: unknown variant `config/value/write`")]
+    [Arguments("crash", "tool_timeout_sec should be 700 and is not set: 'codex app-server' exited 101, and it ended its output after answering 0 of 2 writes, saying: thread 'main' panicked")]
+    [Arguments("refuse-initialize", "tool_timeout_sec should be 700 and is not set: 'codex app-server' exited 0, and it refused initialize: This client is not supported, saying: The client was refused.")]
+    [Arguments("silent", "tool_timeout_sec should be 700 and is not known: 'codex app-server' did not answer in time and was stopped")]
     public async Task AnAppServerThatCannotWriteKeepsTheEntryAndSaysWhy(string mode, string why)
     {
         using var bench = Bench.Create("appserver");
@@ -619,7 +619,7 @@ internal sealed class CodexSettingsTests
         using var bench = Bench.Create("readback");
 
         bench.Runner.Answer = arguments => arguments is ["-c", ..] && bench.Runner.Verbs.Contains("app-server")
-            ? new RunOutcome(1, "Error: the read failed.", false, null) { Printed = "Error: the read failed." }
+            ? new RunOutcome(1, "Error: the read failed.", false, null) { Printed = string.Empty }
             : null;
 
         var result = await bench.RunAsync(Register(bench, "--tool-timeout", "700"));
@@ -630,7 +630,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(codex.After.Held.Settings!.Error).IsEqualTo("'codex mcp get demo' exited 1, saying: Error: the read failed.");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(codex.Error);
         await Assert.That(codex.Error)
-            .IsEqualTo("RegisterAI could not confirm these settings for the entry, which is registered as it reads: default_tools_approval_mode by default approve, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed; tool_timeout_sec asked 700, reads not known: it could not be read back: 'codex mcp get demo' exited 1, saying: Error: the read failed.");
+            .IsEqualTo("RegisterAI could not confirm these settings for the entry: default_tools_approval_mode should be approve and is not known: it could not be read afterwards: 'codex mcp get demo' exited 1, saying: Error: the read failed; tool_timeout_sec should be 700 and is not known: it could not be read afterwards: 'codex mcp get demo' exited 1, saying: Error: the read failed. The server itself is registered.");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
     }
 
@@ -714,7 +714,7 @@ internal sealed class CodexSettingsTests
 
         _ = await bench.RunAsync(Register(bench, "--tool-timeout", "700"));
         bench.Runner.Calls.Clear();
-        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = string.Empty } : null;
 
         var replaced = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
 
@@ -779,7 +779,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(own.Before.State).IsEqualTo(State.Ours);
         await Assert.That(Values(own.Before.Held)).IsEqualTo("approve 60 700");
 
-        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = "Error: the read failed" } : null;
+        bench.Runner.Answer = arguments => arguments is ["-c", ..] ? new RunOutcome(1, "Error: the read failed", false, null) { Printed = string.Empty } : null;
 
         var unread = await bench.RunAsync(Status(bench));
 
@@ -929,7 +929,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(codex.Action).IsEqualTo(Change.Added);
         await Assert.That(Values(codex.After.Held)).IsEqualTo("prompt - 700");
         await Assert.That(codex.Advice.Single(item => item.Code == NotSet).Text)
-            .Contains("default_tools_approval_mode asked approve, reads prompt: Codex reports that a layer above the user configuration overrides it");
+            .Contains("default_tools_approval_mode should be approve and is prompt: Codex reports that a setting above the user's own, such as an organisation's, wins");
 
         // Beside a setting that did fail, the error names that one alone.
         bench.Variables[CodexModel.LacksVariable] = "startup_timeout_sec";
@@ -937,7 +937,7 @@ internal sealed class CodexSettingsTests
         var both = await bench.RunAsync(Register(bench, "--tool-approval", "approve", "--startup-timeout", "60"));
 
         await Assert.That(both.ExitCode).IsEqualTo(6);
-        await Assert.That(both.Results[0].Error!).StartsWith("Codex did not take this setting for the entry, which is registered as it reads: startup_timeout_sec asked 60, reads not set: ");
+        await Assert.That(both.Results[0].Error!).StartsWith("Codex did not take this setting for the entry: startup_timeout_sec should be 60 and is not set: ");
     }
 
     /// <summary>A setting is compared with what is asked by one spelling: seconds as their number, words as they are.</summary>
@@ -1041,7 +1041,7 @@ internal sealed class CodexSettingsTests
                 var all = harnesses is [] or ["all"];
 
                 await Assert.That(parsed.Outcome).IsEqualTo(all ? Outcome.Run : Outcome.Usage);
-                await Assert.That(parsed.Error).IsEqualTo(all ? null : $"{option} is not an option for Claude Code, which has no such setting. Leave --harness out, and every harness that has it gets it, or name only those.");
+                await Assert.That(parsed.Error).IsEqualTo(all ? null : $"{option} is not an option for Claude Code, where RegisterAI sets no such limit. Leave --harness out, and it goes to every harness RegisterAI sets it in, or name only those.");
             }
         }
     }

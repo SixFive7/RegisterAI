@@ -82,7 +82,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         var told = another is not null && !quiet
             ? option is ApprovalWords.Unset
                 ? $"RegisterAI took no rule out of '{settings}': {another}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI."
-                : $"RegisterAI wrote no approval of this server's tools into '{settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule; with a name without them it gets one."
+                : $"RegisterAI wrote no approval of this server's tools into '{settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule."
             : taken ? null : NotTaken(read, failed, written && !run.Request.DryRun);
 
         // A rule of a person that wins over the one written is their choice, and no error.
@@ -191,12 +191,12 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
     {
         if (failed is not null)
         {
-            return $"Claude Code's approval of this server's tools was not written: {failed}. The entry is registered as it reads.";
+            return $"Claude Code's approval of this server's tools was not written: {failed}. The server's entry is not affected by that.";
         }
 
         if (read.Problem is { } unread)
         {
-            return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The entry is registered as it reads.";
+            return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The server's entry is not affected by that.";
         }
 
         var rule = ClaudeSettings.Rule(Name);
@@ -209,8 +209,8 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
             ClaudeSettings.Ask when ruleWritten => $"{wrote}, and an ask rule there that covers other servers as well covers this one and wins over it, so Claude Code asks before each of its tools. {own}",
             ClaudeSettings.Deny => $"A deny rule in '{settings}' covers this server, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.",
             ClaudeSettings.Ask => $"An ask rule in '{settings}' that covers other servers as well covers this one, so Claude Code asks before each of its tools. {own}",
-            ApprovalWords.Approve => $"'{settings}' still approves this server's tools: the rule did not go.",
-            _ => $"'{settings}' does not approve this server's tools: the rule {rule} does not read back.",
+            ApprovalWords.Approve => $"'{settings}' still approves this server's tools: the rule is still there.",
+            _ => $"'{settings}' does not approve this server's tools: the rule {rule} is not in it.",
         };
     }
 

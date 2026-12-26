@@ -18,6 +18,12 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
     public required string Printed { get; init; }
 
     /// <summary>
+    /// What it said beside its standard output. A reading that fails repeats this alone: what
+    /// it was to read can hold the variables of every server with their values.
+    /// </summary>
+    public string Beside => Output.StartsWith(Printed, StringComparison.Ordinal) ? Output[Printed.Length..].TrimStart() : string.Empty;
+
+    /// <summary>
     /// Whether its standard output was not UTF-8, which makes it a command that failed
     /// whatever its exit code: what it printed cannot be read as it was meant. Its standard
     /// error decides nothing. Each byte that is not UTF-8 is U+FFFD in <see cref="Output"/>,

@@ -142,7 +142,7 @@ More of `Info`, each left out when it does not hold:
 
 | In `Info` | What it says |
 |---|---|
-| `Settings` | The time limits it has |
+| `Settings` | The time limits RegisterAI can set in its entry |
 | `ApprovalWords` | Its own words for `--tool-approval` |
 | `ExpandsVariables` | The spellings of a variable it replaces in a command |
 | `KeepsStartPath` | It finds a bare command only on the PATH it was started with |
@@ -156,6 +156,10 @@ the registry and the PATH, which the tests replace. The time that is left, the r
 ran and the hiding of values are kept there, so they hold for your harness without a line of
 yours. The class itself keeps nothing between runs; what one run reads once goes through
 `run.Once`, which keeps one object, so put all you need in it.
+
+**Write every error and advice for a person** who sees it in the window of some program: say what
+happened in your harness, name it, and name no option of RegisterAI and no key of the document. The
+tests look for those in every result they get.
 
 ## 3. Teach the fake harness
 

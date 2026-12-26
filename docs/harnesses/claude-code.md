@@ -47,6 +47,10 @@ In this order, unless `--harness-exe claude-code=<path>` names the file:
 Claude Code keeps a command as it is given and replaces `${NAME}` and `${NAME:-default}`
 when it starts the server. RegisterAI does the same when it works out whose entry it is.
 
+**An entry that is written again is a new one.** What a person added to it, such as a `timeout`, is
+then gone. That happens when your entry names another program than the call, with `--replace` and
+with `--take-over`. A `register` that finds your entry right leaves all of it.
+
 **A project's own entry**, in its `.mcp.json`, takes the place of yours in that project once
 the person has trusted the folder and approved that entry. A `claude -p` run uses it in place of
 yours also when the person did neither, unless they refused it or switched it off, or the run
@@ -111,9 +115,10 @@ something: one with a comment, one that is not UTF-8, one that names a key twice
 
 None that RegisterAI sets. In a call for every harness, `--startup-timeout` and `--tool-timeout`
 change nothing here, and the advice `settings-not-set` says so. With `--harness claude-code` they are
-usage errors. By its documentation, read on 2026-12-25, Claude Code gives a server 30 seconds to
+usage errors. By its documentation, read on 2026-12-26, Claude Code gives a server 30 seconds to
 start (`MCP_TIMEOUT` changes that) and ends a call after 30 minutes without an answer or progress
-(`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`). Both are environment variables, in milliseconds.
+(`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`). Both are environment variables, in milliseconds. For one
+server a person can put `"timeout"` in its entry, also in milliseconds: the most one call may take.
 
 ## What a person does next
 
@@ -159,6 +164,7 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 |---|---|---|
 | `mcp add` keeps the command, the arguments and the variables, values included, exactly as given | 2.1.358, test | 2026-12-25 |
 | The entry lives in `.claude.json`, or in `.config.json` where that exists | 2.1.358, test | 2026-12-25 |
+| `claude mcp get` shows a `timeout` that a person put in an entry; `mcp remove` and `mcp add` leave none | 2.1.358 | 2026-12-26 |
 | `mcp add` and `mcp remove` take 0.5 to 1.75 seconds on a PC in normal use | 2.1.353 | 2026-12-21 |
 | An add that was cut off left the lock in 3 of 13 tries | Version not noted | 2026-12-15 |
 | The rule in `permissions.allow` lets the server's tools run, except one the server marks with `anthropic/requiresUserInteraction`, and a rule that asks or refuses wins over it | 2.1.353 | 2026-12-21 |

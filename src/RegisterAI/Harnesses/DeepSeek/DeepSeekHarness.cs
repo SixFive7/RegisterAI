@@ -7,7 +7,7 @@ namespace RegisterAI.Harnesses.DeepSeek;
 /// DeepSeek Harness, <c>dsh</c>. It has no command that adds a server, so RegisterAI keeps a
 /// line of its own in the person's file (<see cref="DeepSeekFile"/>) and has the harness read
 /// that file, before and after a change (<see cref="DeepSeekConfig"/>). It runs a server's tools
-/// without asking and has no setting for that, so every entry reads as approved.
+/// without asking and has no setting per server for that, so every entry reads as approved.
 /// </summary>
 /// <remarks>
 /// Its command line is a script, run by the desktop app's own program or by <c>node.exe</c> for
@@ -40,7 +40,7 @@ internal sealed class DeepSeekHarness : Harness
         "A DeepSeek Harness that is running picks this change up within seconds. Start a new session to use it.")
     {
         WritesFile = true,
-        Writing = "DeepSeek Harness has no command that adds a server, so RegisterAI writes one line of its own into cordis.patch.yml, once DeepSeek Harness has read a copy of the changed file as asked. It runs a server's tools without asking, and no setting changes that.",
+        Writing = "DeepSeek Harness has no command that adds a server, so RegisterAI writes one line of its own into cordis.patch.yml, once DeepSeek Harness has read a copy of the changed file as asked. It runs a server's tools without asking, and has no setting per server for that.",
         Settings = [Setting.StartupTimeout, Setting.ToolTimeout],
         KeepsStartPath = true,
         SwitchOn = "take \"disabled\": true or \"enabled\": false out of its row",
@@ -141,7 +141,7 @@ internal sealed class DeepSeekHarness : Harness
 
         if (request.ToolApproval is ApprovalWords.Unset)
         {
-            result = result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, $"DeepSeek Harness runs a server's tools without asking and has no setting for that, so {ApprovalWords.Option} {ApprovalWords.Unset} changes nothing there.")] };
+            result = result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, "DeepSeek Harness runs a server's tools without asking, and has no setting per server for that.")] };
         }
 
         if (isKept ? request.Settings.All(limit => has?[limit.Key] == limit.Value) : !request.DryRun)

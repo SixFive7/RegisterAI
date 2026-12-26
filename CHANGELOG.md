@@ -68,7 +68,7 @@ lines in this file.
 
 - ✨ **A server that needs it can get more time, with `--startup-timeout` and `--tool-timeout`.**
   They say how long the harness waits for the server to start and for one call of a tool. Codex and
-  DeepSeek Harness have such limits. Claude Code has none in an entry: in a call for every harness its
+  DeepSeek Harness get them. RegisterAI sets none in Claude Code: in a call for every harness its
   result says so in an advice, and the others get theirs. With `--harness claude-code` it is a usage
   error.
 
@@ -84,6 +84,7 @@ lines in this file.
   [Exit codes](docs/reference/output.md#exit-codes) has them all.
 
 - ✨ **The answer is one JSON document, made for installers and scripts.**
+  The errors and advice in its results are sentences that a program can show to a person as they are.
   `describe` prints the commands, the words and the document's schema as JSON, and `help` the commands
   and the words as text. RegisterAI asks nothing and reads no input.
 
@@ -122,6 +123,7 @@ lines in this file.
 
 - 🔒 **The value of a variable is kept out of the output.**
   The answer names the variables alone, and what a harness prints is searched for their values.
+  When reading what a harness has registered fails, nothing that was read is repeated.
   [Values that are kept out](docs/reference/output.md#values-that-are-kept-out) says where that ends.
 
 - 🔒 **RegisterAI changes no project's files, no PATH and nothing in the registry.**

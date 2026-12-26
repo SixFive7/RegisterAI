@@ -72,12 +72,13 @@ internal sealed class HarnessTests
         await Assert.That(run.ExitCode).IsEqualTo(exitCode);
         await Assert.That(run.Results[0].Action).IsEqualTo(Change.Added);
         await Assert.That(told.Count).IsEqualTo(option is null ? 0 : 1);
-        await Assert.That(run.Results[0].Error).IsEqualTo(exitCode is 6 ? "RegisterAI knows no way to approve a server's tools in Sample, so --tool-approval changed nothing there." : null);
+        await Assert.That(run.Results[0].Error).IsEqualTo(exitCode is 6 ? "RegisterAI knows no way to approve a server's tools in Sample, so it left that as it was." : null);
     }
 
     /// <summary>
-    /// A harness without a time limit says so in a call for all that asks for one, and the
-    /// entry without it is a success, because the caller cannot know which harness has none.
+    /// Where RegisterAI sets no time limit in a harness, the result says so in a call for all
+    /// that asks for one, and the entry without it is a success, because the caller cannot know
+    /// which harness that is.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -93,7 +94,7 @@ internal sealed class HarnessTests
 
             await Assert.That(run.ExitCode).IsEqualTo(0);
             await Assert.That(run.Results[0].Error).IsNull();
-            await Assert.That(run.Results[0].Advice.Single(advice => advice.Code is "settings-not-set").Text).IsEqualTo("Sample has no such time limit in an entry, so --tool-timeout changed nothing there.");
+            await Assert.That(run.Results[0].Advice.Single(advice => advice.Code is "settings-not-set").Text).IsEqualTo("RegisterAI sets no time limit in Sample for one call of a tool.");
         }
     }
 
@@ -118,12 +119,12 @@ internal sealed class HarnessTests
         await Assert.That(status.Results[0].Before.State).IsEqualTo(State.Absent);
         await Assert.That(register.ExitCode).IsEqualTo(5);
         await Assert.That(register.Results[0].Error).IsEqualTo(
-            $"sample.exe was not found on PATH, in '{Path.Combine(bench.Profile, ".local", "bin")}' or in '{folder}', so nothing was run for Sample. Install it, or name it with --harness-exe sample=<path>.");
+            $"sample.exe was not found on PATH, in '{Path.Combine(bench.Profile, ".local", "bin")}' or in '{folder}', so nothing was run for Sample.");
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
     private static Task<EngineResult> RunAsync(Bench bench, Harness harness, string verb, params string[] rest) =>
-        Engine.RunAsync(Bench.Parse([verb, "--name", "demo", .. rest]) with { Harnesses = [harness] }, bench.Machine);
+        PersonText.CheckedAsync(Engine.RunAsync(Bench.Parse([verb, "--name", "demo", .. rest]) with { Harnesses = [harness] }, bench.Machine));
 
     /// <summary>The sample harness, installed on the bench's PATH, with a stand-in for its two commands.</summary>
     private static SampleHarness Sample(Bench bench)

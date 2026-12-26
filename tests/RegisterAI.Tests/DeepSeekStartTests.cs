@@ -58,7 +58,7 @@ internal sealed class DeepSeekStartTests
         var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--harness", "deepseek-harness", "--harness-exe", "deepseek-harness=" + app, "--", bench.Server);
 
         await Assert.That(string.Join(' ', run.Results.Select(result => result.Action))).IsEqualTo("Added HarnessNotFound");
-        await Assert.That(run.Results[1].Error!).StartsWith($"--harness-exe names '{app}', whose command line could not be read: ");
+        await Assert.That(run.Results[1].Error!).StartsWith($"The program given for DeepSeek Harness is '{app}', whose command line could not be read: ");
         await Assert.That(run.Results[1].Error!).EndsWith(", so nothing was run for DeepSeek Harness.");
     }
 
@@ -150,7 +150,7 @@ internal sealed class DeepSeekStartTests
         var named = Bench.Parse("status", "--name", "demo", "--harness-exe", "deepseek-harness=" + other);
 
         await Assert.That(Finder.Locate(Bench.DeepSeek, named, bench.Machine)).IsNull();
-        await Assert.That(Finder.NotFound(Bench.DeepSeek, named, bench.Machine)).StartsWith($"--harness-exe names '{other}', which is not DeepSeek Harness: ");
+        await Assert.That(Finder.NotFound(Bench.DeepSeek, named, bench.Machine)).StartsWith($"The program given for DeepSeek Harness is '{other}', which is not DeepSeek Harness: ");
 
         FakeHarnesses.LayOutDeepSeek(npm);
         _ = Made(bench.Scratch, Path.Combine(npm, "node.exe"));

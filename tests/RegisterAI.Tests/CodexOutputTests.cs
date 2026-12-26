@@ -199,6 +199,32 @@ internal sealed class CodexOutputTests
     }
 
     /// <summary>
+    /// A list that fails after Codex printed it holds the variables of every server with their
+    /// values, of which RegisterAI was given none, so nothing of it is repeated. What Codex
+    /// wrote beside it is.
+    /// </summary>
+    /// <param name="how">How it fails.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("exit")]
+    [Arguments("time")]
+    [Arguments("not-utf8")]
+    public async Task AListThatFailsAfterItWasPrintedIsNotRepeated(string how)
+    {
+        using var bench = Bench.Create("codexlistfails");
+        const string List = "[{\"name\":\"other\",\"transport\":{\"type\":\"stdio\",\"command\":\"x.exe\",\"env\":{\"OTHER_TOKEN\":\"Wq7-Zx9\"}}}]";
+
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "list", ..]
+            ? new RunOutcome(how is "exit" ? 1 : how is "time" ? null : 0, List + "\nError: it broke", how is "time", null) { Printed = List, NotUtf8 = how is "not-utf8" }
+            : null;
+
+        var result = (await bench.RunAsync(["status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root])).Results[0];
+
+        await Assert.That(result.Error!).DoesNotContain("OTHER_TOKEN");
+        await Assert.That(result.Error!).EndsWith(", saying: Error: it broke.");
+    }
+
+    /// <summary>
     /// The other shape of Codex's error, for a value of a wrong kind, names the value in the
     /// sentence. It is left out there as well, and its kind and its key stay. A message
     /// without a value in it is not touched.
@@ -208,12 +234,12 @@ internal sealed class CodexOutputTests
     /// <returns>The test.</returns>
     /// <remarks>The first three as codex-cli 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed them, measured 2026-12-25; the third is its app-server's warning, a line of JSON.</remarks>
     [Test]
-    [Arguments("invalid type: string \"TOKEN=Wq7\", expected a map\n    in `mcp_servers.other.env`", "invalid type: string <redacted>, expected a map\n    in `mcp_servers.other.env`")]
-    [Arguments("invalid type: integer `987654321`, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: integer <redacted>, expected a string\n    in `mcp_servers.other.env.TOKEN`")]
+    [Arguments("invalid type: string \"TOKEN=Wq7\", expected a map\n    in `mcp_servers.other.env`", "invalid type: string <redacted>, expected a map in `mcp_servers.other.env`")]
+    [Arguments("invalid type: integer `987654321`, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: integer <redacted>, expected a string in `mcp_servers.other.env.TOKEN`")]
     [Arguments("{\"details\":\"3:7: invalid type: string \\\"TOKEN=Wq7\\\", expected a map\"}", "{\"details\":\"3:7: invalid type: string <redacted>, expected a map\"}")]
     [Arguments("invalid value: string \"a\\\"Wq7, expected b\", expected a path", "invalid value: string <redacted>, expected a path")]
     [Arguments("invalid type: floating point `1.5`", "invalid type: floating point <redacted>")]
-    [Arguments("invalid type: map, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: map, expected a string\n    in `mcp_servers.other.env.TOKEN`")]
+    [Arguments("invalid type: map, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: map, expected a string in `mcp_servers.other.env.TOKEN`")]
     public async Task AValueOfAWrongKindIsNotRepeated(string message, string shown)
     {
         using var bench = Bench.Create("codexwrongkind");
@@ -224,6 +250,6 @@ internal sealed class CodexOutputTests
 
         var result = (await bench.RunAsync(["status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root])).Results[0];
 
-        await Assert.That(result.Error!).Contains("saying: " + shown + ", so what Codex has registered is not known.");
+        await Assert.That(result.Error!).EndsWith(", saying: " + shown + ".");
     }
 }

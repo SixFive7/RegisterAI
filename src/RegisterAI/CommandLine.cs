@@ -178,8 +178,8 @@ internal static partial class CommandLine
     /// <summary>The longest time limit an entry is given, in seconds: a day.</summary>
     public const int MaximumLimitSeconds = 86400;
 
-    /// <summary>The option that sets each time limit.</summary>
-    public static readonly (string Option, Setting Setting)[] Limits = [("--startup-timeout", Setting.StartupTimeout), ("--tool-timeout", Setting.ToolTimeout)];
+    /// <summary>The option that sets each time limit, and what the harness then waits for.</summary>
+    public static readonly (string Option, Setting Setting, string What)[] Limits = [("--startup-timeout", Setting.StartupTimeout, "the server to start"), ("--tool-timeout", Setting.ToolTimeout, "one call of a tool")];
 
     private static readonly string[] HarnessWords = [.. HarnessList.All.Select(harness => harness.Info.Id), "all"];
 
@@ -194,8 +194,7 @@ internal static partial class CommandLine
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
         new("--timeout", "seconds", "Budget for the whole run. Default 30."),
-        new("--startup-timeout", "seconds|unset", LimitText("the server to start", Setting.StartupTimeout)),
-        new("--tool-timeout", "seconds|unset", LimitText("one call of a tool", Setting.ToolTimeout)),
+        .. Limits.Select(limit => new OptionSpec(limit.Option, "seconds|unset", LimitText(limit.What, limit.Setting))),
         new("--harness", "id", $"Seldom needed: without it the call is for every harness, also those a later version adds. For some alone: {Either(HarnessWords)}. Repeatable.", Repeatable: true, Values: HarnessWords),
         new("--harness-exe", "id=path", "Seldom needed: use this executable for a harness, in place of the search. Not a batch file, unless the harness is looked for as one. Repeatable.", Repeatable: true),
     ];
@@ -251,7 +250,7 @@ internal static partial class CommandLine
         + string.Concat(HarnessList.All.Select(harness => harness.Info).Where(harness => harness.ApprovalWords.Count > 0).Select(harness => $" {harness.Name} also takes {Either(harness.ApprovalWords)}, in a call with --harness {harness.Id} and no other harness."));
 
     private static string LimitText(string what, Setting setting) =>
-        $"Seldom needed: how long the harness waits for {what}, a whole number of seconds from 1 to {MaximumLimitSeconds}, or unset for the harness's own limit. Not given, it is left as it is. {string.Join(" and ", HarnessList.All.Where(harness => harness.Info.Settings.Contains(setting)).Select(harness => harness.Info.Name))} have it; in a call for every harness, the result of another says in an advice that it has none.";
+        $"Seldom needed: how long the harness waits for {what}, a whole number of seconds from 1 to {MaximumLimitSeconds}, or unset for the harness's own limit. Not given, it is left as it is. {string.Join(" and ", HarnessList.All.Where(harness => harness.Info.Settings.Contains(setting)).Select(harness => harness.Info.Name))} get it; in a call for every harness, the result of another says in an advice that RegisterAI sets none there.";
 
     /// <summary>An option's row.</summary>
     /// <param name="name">The option, with its dashes.</param>
@@ -479,7 +478,7 @@ internal static partial class CommandLine
 
         var settings = new Dictionary<Setting, int?>();
 
-        foreach (var (option, setting) in Limits)
+        foreach (var (option, setting, _) in Limits)
         {
             if (one(option) is not { } value)
             {
@@ -488,7 +487,7 @@ internal static partial class CommandLine
 
             if (!all && harnesses.Find(harness => !harness.Info.Settings.Contains(setting))?.Info is { } lacking)
             {
-                return Usage(spec, $"{option} is not an option for {lacking.Name}, which has no such setting. Leave --harness out, and every harness that has it gets it, or name only those.");
+                return Usage(spec, $"{option} is not an option for {lacking.Name}, where RegisterAI sets no such limit. Leave --harness out, and it goes to every harness RegisterAI sets it in, or name only those.");
             }
 
             if (value is ApprovalWords.Unset)

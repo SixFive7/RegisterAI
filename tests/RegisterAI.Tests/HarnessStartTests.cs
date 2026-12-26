@@ -225,7 +225,7 @@ internal sealed class HarnessStartTests
         await Assert.That(run.ExitCode).IsEqualTo(4);
         await Assert.That(ResultText.Ran(result)).IsEqualTo("list");
         await Assert.That(result.GetProperty("error").GetString())
-            .IsEqualTo("'codex mcp list --json' exited 0, saying: (its output could not be read to its end, because a process it started still holds it), so what Codex has registered is not known. Nothing was changed.");
+            .IsEqualTo("What Codex has registered is not known: 'codex mcp list --json' exited 0, saying: (its output could not be read to its end, because a process it started still holds it). Nothing was changed.");
     }
 
     /// <summary>
@@ -428,8 +428,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That(listed).IsEqualTo(4);
         await Assert.That(list.GetProperty("state").GetString()).IsEqualTo("unreadable");
-        await Assert.That(list.GetProperty("error").GetString()!).StartsWith("'codex mcp list --json' printed output that is not UTF-8, saying: D\uFFFDmo D\uFFFDmo");
-        await Assert.That(list.GetProperty("error").GetString()!).EndsWith(", so what Codex has registered is not known.");
+        await Assert.That(list.GetProperty("error").GetString()).IsEqualTo("What Codex has registered is not known: 'codex mcp list --json' printed output that is not UTF-8, saying: caf\uFFFD.");
 
         foreach (var (harness, arguments) in new[] { ("codex.exe", codex), ("claude.exe", [.. codex.Select(part => part is "codex" ? "claude-code" : part)]) })
         {
@@ -437,7 +436,7 @@ internal sealed class HarnessStartTests
 
             await Assert.That(wrote).IsEqualTo(1);
             await Assert.That(add.GetProperty("action").GetString()).IsEqualTo("failed");
-            await Assert.That(add.GetProperty("error").GetString()).IsEqualTo($"{harness} printed output that is not UTF-8 while writing the entry. What it printed is in 'said'.");
+            await Assert.That(add.GetProperty("error").GetString()).IsEqualTo($"{harness} printed output that is not UTF-8 while writing the entry, saying: {add.GetProperty("said").GetString()![..300]} (cut).");
             await Assert.That(add.GetProperty("said").GetString() == many.Replace('\u00EB', '\uFFFD').Trim() + "\ncaf\uFFFD").IsTrue();
         }
 
@@ -453,7 +452,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That(read).IsEqualTo(6);
         await Assert.That(get.GetProperty("state").GetString()).IsEqualTo("ours");
-        await Assert.That(ResultText.Settings(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: D\uFFFDmo");
+        await Assert.That(ResultText.Settings(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: caf\uFFFD.");
 
         sandbox.Remove(HarnessModel.ScriptVariable);
         sandbox[AppServerModel.ModeVariable] = "latin1";
@@ -465,7 +464,7 @@ internal sealed class HarnessStartTests
         await Assert.That(ResultText.Ran(talk)).IsEqualTo("list get app-server get");
         await Assert.That(ResultText.Settings(talk.GetProperty("after"))).IsEqualTo("approve - -");
         await Assert.That(ResultText.Advice(talk, "settings-not-set")).IsEqualTo(
-            "Codex did not take this setting for the entry, which is registered as it reads: tool_timeout_sec asked 700, reads not set: 'codex app-server' printed output that is not UTF-8.");
+            "Codex did not take this setting for the entry: tool_timeout_sec should be 700 and is not set: 'codex app-server' printed output that is not UTF-8. The server itself is registered.");
     }
 
     /// <summary>
@@ -647,7 +646,7 @@ internal sealed class HarnessStartTests
         var (talked, talk) = await run(["register", .. codex, "--tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
 
         seen.Add(Quoted(["app-server", ResultText.Advice(talk, "settings-not-set") ?? "no advice", $"exit {talked}"]));
-        meant.Add(Quoted(["app-server", "RegisterAI could not confirm this setting for the entry, which is registered as it reads: tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD.", "exit 6"]));
+        meant.Add(Quoted(["app-server", "RegisterAI could not confirm this setting for the entry: tool_timeout_sec should be 800 and is not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD. The server itself is registered.", "exit 6"]));
 
         await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
     }
@@ -839,7 +838,7 @@ internal sealed class HarnessStartTests
 
         await Assert.That(result.GetProperty("state").GetString()).IsEqualTo("unreadable");
         await Assert.That(result.GetProperty("error").GetString())
-            .IsEqualTo($"'codex mcp list --json' could not be started: An error occurred trying to start process '{fakes.Codex}' with working directory '{Profile}'. {Marshal.GetPInvokeErrorMessage(5).TrimEnd('.')}, so what Codex has registered is not known.");
+            .IsEqualTo($"What Codex has registered is not known: 'codex mcp list --json' could not be started: An error occurred trying to start process '{fakes.Codex}' with working directory '{Profile}'. {Marshal.GetPInvokeErrorMessage(5).TrimEnd('.')}.");
     }
 
     /// <summary>Takes a right on a file away from everybody, this account included.</summary>

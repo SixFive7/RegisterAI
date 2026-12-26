@@ -73,9 +73,9 @@ There is one exception. When a harness stops while it changes your own entry in 
 says whether it did, the write counts if the entry is as you asked and was not so before.
 
 An approval or a time limit is read back as well. When one of them is not as asked, the entry
-stays and the exit code is 6. Two things are no failure, and an advice names them: a rule that a
-person or an organisation chose and that wins, and a time limit that a harness does not have, in a
-call for every harness.
+stays and the exit code is 6. Three things are no failure, and an advice names them: a rule that a
+person or an organisation chose and that wins; a time limit that RegisterAI does not set in a harness,
+in a call for every harness; and `--tool-approval unset` in a harness that does not ask.
 
 ## A write starts only while there is time
 
@@ -120,8 +120,8 @@ whoever registers a server has chosen to use it.
   over a setting that asks.
 - **`unset` has to be passed every time.** An entry without an approval looks like one that
   never had it, so the next `register` without the option approves it.
-- **Every harness takes the option**, so one call can be for all of them. A harness that never
-  asks has nothing to write. `unset` cannot make it ask, and the advice says so.
+- **Every harness takes the option**, so one call can be for all of them. For a harness that
+  does not ask there is nothing to write. `unset` cannot make it ask, and the advice says so.
 - **`unregister` takes the approval out** that `register` wrote, unless another entry there
   needs the same rule.
 

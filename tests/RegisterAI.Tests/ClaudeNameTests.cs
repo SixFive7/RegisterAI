@@ -48,7 +48,7 @@ internal sealed class ClaudeNameTests
         await Assert.That(added.After.Held.ToolApproval).IsEqualTo("none");
         await Assert.That(File.Exists(settings)).IsFalse();
         await Assert.That(added.Advice.Single(item => item.Code is NotSet).Text).IsEqualTo(
-            $"RegisterAI wrote no approval of this server's tools into '{settings}': {why}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule; with a name without them it gets one.");
+            $"RegisterAI wrote no approval of this server's tools into '{settings}': {why}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule.");
         await Assert.That(added.Error).IsEqualTo(added.Advice.Single(item => item.Code is NotSet).Text);
 
         var text = $"{{\n  \"permissions\": {{\n    \"allow\": [\n      \"mcp__{name}__*\"\n    ],\n    \"ask\": [\n      \"mcp__{name}\"\n    ]\n  }}\n}}\n";

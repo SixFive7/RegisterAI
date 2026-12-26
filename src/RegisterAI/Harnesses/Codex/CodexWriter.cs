@@ -11,7 +11,7 @@ namespace RegisterAI.Harnesses.Codex;
 /// <remarks>A Codex too old for a key, or one whose app-server cannot write it, still gets its entry.</remarks>
 internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 {
-    private const string Overriding = "Codex reports that a layer above the user configuration overrides it";
+    private const string Overriding = "Codex reports that a setting above the user's own, such as an organisation's, wins";
 
     private Request Request => run.Request;
 
@@ -50,11 +50,11 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         var what = took
             ? $"Codex's app-server took the entry's command, arguments and variables in place, but {unlike}."
             : NotTaken(talked, reading, reading.Entry is { } found && before.Entry is { } old && found.Reads(old.Command, old.Arguments, old.EnvironmentNames));
-        var again = talked.Outcome.TimedOut ? "Run it again with a larger --timeout." : "Run it again, after an update of Codex if it keeps failing.";
+        var again = talked.Outcome.TimedOut ? "Try again." : "Try again, after an update of Codex if it keeps failing.";
 
         return run.Result(before, Change.Failed, after) with
         {
-            Error = $"{what} {again} To write the entry afresh, run unregister and then register; every other key of its table is then gone.",
+            Error = $"{what} {again}",
         };
     }
 
@@ -147,7 +147,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         }
         else if (word is null)
         {
-            target[approval.Key] = new(ApprovalWords.Approve, ByDefault: true);
+            target[approval.Key] = new(ApprovalWords.Approve);
         }
 
         return null;
@@ -192,13 +192,13 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         var stands = reading switch
         {
             { Unreadable: not null } when !untold => "Nothing was written",
-            { Unreadable: { } unread } => "The entry could not be read back, so whether it was written is not known: " + OneLine(unread),
-            { Entry: null } => $"No entry named '{Request.Name}' reads back",
-            _ when !asBefore => "The entry reads back neither as it was nor as asked",
+            { Unreadable: { } unread } => "The entry could not be read afterwards, so whether it was written is not known. " + unread.TrimEnd('.'),
+            { Entry: null } => $"There is no entry named '{Request.Name}' now",
+            _ when !asBefore => "The entry is now neither as it was nor as it should be",
             _ => "The entry is as it was",
         };
 
-        return $"Codex's app-server {(untold ? "stopped before it said whether it took" : "did not take")} the entry's command, arguments and variables in place: {OneLine(why)}. {stands}.";
+        return $"Codex's app-server {(untold ? "stopped before it said whether it took" : "did not take")} the entry's command, arguments and variables in place: {why.TrimEnd('.')}. {stands}.";
     }
 
     /// <summary>Why one setting does not read as it was written.</summary>
@@ -218,12 +218,12 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
         if (read.Settings?.Error is { } unread)
         {
-            return "it could not be read back: " + unread;
+            return "it could not be read afterwards: " + unread;
         }
 
         return answers.Any(answer => answer.Status is "okOverridden")
             ? Overriding
-            : "Codex took the write, and 'codex mcp get' does not show it back, which is how a Codex that does not know the key answers";
+            : "Codex took the write and does not show it afterwards, as a Codex does that does not know the setting";
     }
 
     /// <summary>How a conversation ended before it answered a write.</summary>
@@ -240,21 +240,21 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         // why nothing after it was answered.
         if (outcome.NotUtf8)
         {
-            return "'codex app-server' printed output that is not UTF-8" + run.Saying(outcome);
+            return "'codex app-server' printed output that is not UTF-8" + run.Saying(outcome.Output);
         }
 
         return outcome.TimedOut
-            ? $"'codex app-server' did not answer in time and was stopped{(talk.Failure is { } how ? " (" + how + ")" : string.Empty)}{run.Saying(outcome)}"
-            : $"'codex app-server' exited {outcome.ExitCode}{(talk.Failure is { } why ? ", and " + why : string.Empty)}{run.Saying(outcome)}";
+            ? $"'codex app-server' did not answer in time and was stopped{(talk.Failure is { } how ? " (" + how + ")" : string.Empty)}{run.Saying(outcome.Output)}"
+            : $"'codex app-server' exited {outcome.ExitCode}{(talk.Failure is { } why ? ", and " + why : string.Empty)}{run.Saying(outcome.Output)}";
     }
 
     private static AdviceItem NotSet(List<Missing> missing)
     {
-        var items = missing.Select(item => $"{item.Setting.Key} {(item.Wanted.ByDefault ? "by default" : "asked")} {item.Wanted.Value ?? "not set"}, reads {item.Reads}: {item.Why.TrimEnd('.')}");
+        var items = missing.Select(item => $"{item.Setting.Key} should be {item.Wanted.Value ?? "not set"} and is {item.Reads}: {item.Why.TrimEnd('.')}");
 
         return new(
             Vocabulary.SettingsNotSet,
-            $"{(missing[0].Reads is "not known" ? "RegisterAI could not confirm" : "Codex did not take")} {(missing.Count is 1 ? "this setting" : "these settings")} for the entry, which is registered as it reads: {string.Join("; ", items)}.");
+            $"{(missing[0].Reads is "not known" ? "RegisterAI could not confirm" : "Codex did not take")} {(missing.Count is 1 ? "this setting" : "these settings")} for the entry: {string.Join("; ", items)}. The server itself is registered.");
     }
 
     /// <summary>One conversation with <c>codex app-server</c>, in the user's Codex home: it writes the settings, or with an entry that entry again.</summary>
@@ -268,14 +268,9 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         return new Talked(talk, outcome);
     }
 
-    /// <summary>Words on one line, without a full stop at the end.</summary>
-    private static string OneLine(string text) =>
-        string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).TrimEnd('.');
-
     /// <summary>What a setting has to read.</summary>
     /// <param name="Value">The value, or null for not set.</param>
-    /// <param name="ByDefault">Whether RegisterAI wants it on its own, and the call did not name it.</param>
-    private sealed record Wish(string? Value, bool ByDefault = false);
+    private sealed record Wish(string? Value);
 
     /// <summary>A setting that does not read as it was wanted, and why.</summary>
     /// <param name="Setting">The setting.</param>

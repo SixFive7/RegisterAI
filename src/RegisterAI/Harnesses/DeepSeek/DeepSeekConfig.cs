@@ -100,7 +100,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
 
             var wrote = await SettingsFile.WriteAsync(
                 run.Config,
-                now => SettingsFile.Same(now, before) ? planned : Planned.Refused(unchanged + "it changed while the harness tried the new one, so try again"),
+                now => SettingsFile.Same(now, before) ? planned : Planned.Refused($"'{run.Config}' was left as it is: another program changed it while DeepSeek Harness tried the new one, so try again"),
                 run.Left,
                 takeLock: DeepSeekLock.TakeAsync).ConfigureAwait(false);
 
@@ -108,7 +108,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            return $"'{run.Config}' could not be read: {failure.Message}";
+            return $"'{run.Config}' could not be read: {failure.Message.TrimEnd('.')}.";
         }
     }
 

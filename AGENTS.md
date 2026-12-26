@@ -16,6 +16,7 @@ Keep it small: one product project, one test project, one fake harness.
 | Every process start hides its window with `CreateNoWindow`, and reads output as UTF-8 | `HouseRuleTests.EveryProcessLaunchHidesItsWindowAndReadsUtf8` |
 | General code names no harness: in `src/` a harness's folder, name, id and program stand in its own folder in `Harnesses/` and in `HarnessList.cs` alone, comments included | `HouseRuleTests.GeneralCodeNamesNoHarness` |
 | Every folder in `Harnesses/` is a harness in `HarnessList.All`, and every harness there has a page in `docs/harnesses` with its name as the title | `HouseRuleTests.EveryHarnessHasItsFolderItsLineAndItsPage` |
+| The `error` of a result and the `text` of an advice are for a person: no option of RegisterAI, no key of the document, no word for the caller | `PersonText`, for every result a test gets from the engine or from the published executable |
 | No test is switched off; one that needs a real harness skips itself where that is not installed | `HouseRuleTests.NoTestIsSkipped` |
 | No en or em dash, ellipsis character, curly quote, no-break space, zero-width space or byte order mark in any text file | `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
 | No user name, machine name, profile path, account SID, foreign e-mail address or drive path outside `C:\Apps\`, `C:\Tools\`, `C:\src\`, `D:\Other\`, `C:\Users\<you>\` and `X:\` in any tracked file, commit or published executable | `build/Find-MachineDetails.ps1`, run by `MachineDetailsTests` and by `build/hooks/pre-commit` |

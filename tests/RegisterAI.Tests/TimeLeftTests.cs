@@ -32,14 +32,14 @@ internal sealed class TimeLeftTests
     /// <param name="refusal">What the refusal says about the time.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("add", "30", 3.0, "writing the entry needs 3 s, and 2.9 s of the run's --timeout of 30 s was left")]
-    [Arguments("add", "5", 2.5, "writing the entry needs 2.5 s, and 2.4 s of the run's --timeout of 5 s was left")]
-    [Arguments("remove", "3600", 3.0, "removing the entry needs 3 s, and 2.9 s of the run's --timeout of 3600 s was left")]
-    [Arguments("remove", "1", 0.5, "removing the entry needs 0.5 s, and 0.4 s of the run's --timeout of 1 s was left")]
-    [Arguments("rewrite", "30", 3.0, "writing the entry again needs 3 s, and 2.9 s of the run's --timeout of 30 s was left")]
-    [Arguments("rewrite", "5", 2.5, "writing the entry again needs 2.5 s, and 2.4 s of the run's --timeout of 5 s was left")]
-    [Arguments("take-over", "30", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the run's --timeout of 30 s was left")]
-    [Arguments("take-over", "5", 5.0, "removing the entry and writing it again needs 5 s, and 4.9 s of the run's --timeout of 5 s was left")]
+    [Arguments("add", "30", 3.0, "writing the entry needs 3 s, and 2.9 s of the 30 s allowed was left")]
+    [Arguments("add", "5", 2.5, "writing the entry needs 2.5 s, and 2.4 s of the 5 s allowed was left")]
+    [Arguments("remove", "3600", 3.0, "removing the entry needs 3 s, and 2.9 s of the 3600 s allowed was left")]
+    [Arguments("remove", "1", 0.5, "removing the entry needs 0.5 s, and 0.4 s of the 1 s allowed was left")]
+    [Arguments("rewrite", "30", 3.0, "writing the entry again needs 3 s, and 2.9 s of the 30 s allowed was left")]
+    [Arguments("rewrite", "5", 2.5, "writing the entry again needs 2.5 s, and 2.4 s of the 5 s allowed was left")]
+    [Arguments("take-over", "30", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the 30 s allowed was left")]
+    [Arguments("take-over", "5", 5.0, "removing the entry and writing it again needs 5 s, and 4.9 s of the 5 s allowed was left")]
     public async Task AWriteIsStartedOnlyWithTheTimeItNeeds(string write, string timeout, double needed, string refusal)
     {
         var all = double.Parse(timeout, CultureInfo.InvariantCulture);
@@ -86,7 +86,7 @@ internal sealed class TimeLeftTests
         var refused = late.Results[0];
         var first = refused.Ran[^1];
 
-        await Assert.That(refused.Error).IsEqualTo($"codex.exe was not started: {refusal}. Nothing was changed. Run it again with a larger --timeout.");
+        await Assert.That(refused.Error).IsEqualTo($"Nothing was changed in Codex: {refusal}.");
         await Assert.That(refused.Action).IsEqualTo(Change.Failed);
         await Assert.That(late.ExitCode).IsEqualTo(1);
         await Assert.That(read).IsEqualTo(write is "rewrite" ? "list get" : "list");
@@ -146,7 +146,7 @@ internal sealed class TimeLeftTests
         await Assert.That(talk.TimedOut).IsFalse();
         await Assert.That(late.Advice.Single().Code).IsEqualTo("settings-not-set");
         await Assert.That(late.Advice.Single().Text).Contains(
-            "tool_timeout_sec asked 700, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
+            "tool_timeout_sec should be 700 and is not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the 30 s allowed was left.");
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ internal sealed class TimeLeftTests
         await Assert.That(added.Ran.Single(ran => ran.Argv[^1] is "app-server").ExitCode).IsNull();
         await Assert.That(added.After.Held.ToolApproval).IsEqualTo("none");
         await Assert.That(added.Advice.Single(advice => advice.Code is "settings-not-set").Text).Contains(
-            "default_tools_approval_mode by default approve, reads not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left.");
+            "default_tools_approval_mode should be approve and is not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the 30 s allowed was left.");
     }
 
     /// <summary>
@@ -226,7 +226,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Ran[1].ExitCode).IsNull();
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(nothing.After.State).IsEqualTo(State.Absent);
-        await Assert.That(nothing.Error!).StartsWith("claude.exe could not be started: the run's --timeout of 30 s was spent before it started");
+        await Assert.That(nothing.Error!).StartsWith("claude.exe could not be started for writing the entry: the 30 s allowed were over");
     }
 
     /// <summary>
@@ -258,8 +258,8 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(run.ExitCode).IsEqualTo(1);
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
-        await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started: the run's --timeout of 30 s was spent before it started");
-        await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one reads back; the line in 'manual' adds it.");
+        await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started for writing the entry: the 30 s allowed were over");
+        await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one was found.");
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 
@@ -292,7 +292,7 @@ internal sealed class TimeLeftTests
         await Assert.That(one).IsEqualTo("list");
         await Assert.That(nothing.Ran.Count).IsEqualTo(2);
         await Assert.That(nothing.Ran[1].ExitCode).IsNull();
-        await Assert.That(nothing.Before.Held.Settings!.Error!).Contains("could not be started: the run's --timeout of 30 s was spent before it started");
+        await Assert.That(nothing.Before.Held.Settings!.Error!).Contains("could not be started: the 30 s allowed were over");
     }
 
     /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>

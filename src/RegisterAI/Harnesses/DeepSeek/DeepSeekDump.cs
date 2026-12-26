@@ -111,7 +111,7 @@ internal sealed partial class DeepSeekDump
 
         var (startup, tool) = (limit(Setting.StartupTimeout), limit(Setting.ToolTimeout));
 
-        var problem = startup is double.NaN || tool is double.NaN ? "A time limit of the entry is no number, so RegisterAI cannot tell what its time limits are." : null;
+        var problem = startup is double.NaN || tool is double.NaN ? "A time limit of the entry in DeepSeek Harness is no number, so RegisterAI cannot tell what its time limits are." : null;
 
         return new(ApprovalWords.Approve, problem is null ? new(startup, tool) : new(null, null, problem)) { Problem = problem };
     }

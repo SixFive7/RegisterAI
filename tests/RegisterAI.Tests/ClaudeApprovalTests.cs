@@ -503,7 +503,7 @@ internal sealed class ClaudeApprovalTests
 
         await Assert.That(late.ExitCode).IsEqualTo(6);
         await Assert.That(late.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(late.Results[0].Error!).Contains("needs 3 s, and 2.9 s of the run's --timeout of 30 s was left");
+        await Assert.That(late.Results[0].Error!).Contains("needs 3 s, and 2.9 s of the 30 s allowed was left");
         await Assert.That(noRule).IsFalse();
         await Assert.That(late.Results[0].Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(late.Results[0].Error);
 

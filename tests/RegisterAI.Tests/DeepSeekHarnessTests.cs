@@ -47,7 +47,7 @@ internal sealed class DeepSeekHarnessTests
         var kept = await RunAsync(bench, "register", ["--tool-timeout", "600", "--env", "TOKEN=x", "--env", "DEMO_HOME=x", "--", server, .. Awkward]);
 
         await Assert.That((kept.Action, kept.Error, kept.Ran.Count)).IsEqualTo((Change.None, null, 1));
-        await Assert.That(string.Join('|', kept.Advice.Select(advice => advice.Text))).IsEqualTo("The caller's own entry is kept, and it differs from what was asked: variables with another value: TOKEN. --replace writes what was asked.");
+        await Assert.That(string.Join('|', kept.Advice.Select(advice => advice.Text))).IsEqualTo("The entry in DeepSeek Harness is kept, though a new one would be different: variables with another value: TOKEN.");
 
         var replaced = await RunAsync(bench, "register", "--replace", "--", bench.Server);
 
@@ -174,12 +174,12 @@ internal sealed class DeepSeekHarnessTests
     public async Task TheCallersServerThatIsInTheAppAsWellIsNotGone()
     {
         using var bench = Installed("ds-twice");
-        _ = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
+        var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
         _ = await RunAsync(bench, "register", "--replace", "--", bench.Server, "--stdio");
 
         var removed = await RunAsync(bench, "unregister");
 
-        await Assert.That((removed.Action, removed.After.State, removed.Error)).IsEqualTo((Change.Failed, State.Ours, $"'{bench.DeepSeekFile}' was written, but the entry still reads as ours naming '{bench.Server}'."));
+        await Assert.That((removed.Action, removed.After.State, removed.Error)).IsEqualTo((Change.Failed, State.Ours, $"'{bench.DeepSeekFile}' was written, but the entry is still in '{app}', naming '{bench.Server}'."));
     }
 
     /// <summary>A write that did not happen is a failure also when the entry reads as asked, because only the names of its variables are compared; and one that has too little time left is not begun.</summary>
@@ -211,7 +211,7 @@ internal sealed class DeepSeekHarnessTests
 
         var late = await RunAsync(bench, "register", "--replace", "--env", "TOKEN=two", "--", bench.Server);
 
-        await Assert.That(late.Error).IsEqualTo($"'{bench.DeepSeekFile}' was not written: writing the entry again needs 3 s, and 2 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
+        await Assert.That(late.Error).IsEqualTo($"Nothing was changed in DeepSeek Harness: writing the entry again needs 3 s, and 2 s of the 30 s allowed was left.");
         await Assert.That((late.Action, late.Ran.Count)).IsEqualTo((Change.Failed, 1));
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(written);
     }
@@ -509,7 +509,7 @@ internal sealed class DeepSeekHarnessTests
 
         var result = await RunAsync(bench, "register", "--", bench.Server);
 
-        await Assert.That((result.Action, result.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: it changed while the harness tried the new one, so try again."));
+        await Assert.That((result.Action, result.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was left as it is: another program changed it while DeepSeek Harness tried the new one, so try again."));
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo("- id: theirs\n");
         await Assert.That(Left(bench)).IsEqualTo("cordis.patch.yml");
     }
@@ -570,7 +570,7 @@ internal sealed class DeepSeekHarnessTests
         foreach (var run in new[] { await RunAsync(bench, "status"), await RunAsync(bench, "register", "--", bench.Server) })
         {
             await Assert.That((run.Action, run.Error, run.After.Held.Settings!.Error)).IsEqualTo((Change.None, run.After.Held.Problem, run.After.Held.Problem));
-            await Assert.That(run.Error!).StartsWith("A time limit of the entry is no number");
+            await Assert.That(run.Error!).StartsWith("A time limit of the entry in DeepSeek Harness is no number");
         }
     }
 
@@ -590,7 +590,7 @@ internal sealed class DeepSeekHarnessTests
             var told = run.Results[0].Advice.Where(advice => advice.Code is "settings-not-set").Select(advice => advice.Text).ToList();
 
             await Assert.That((run.ExitCode, run.Results[0].Error, run.Results[0].After.Held.ToolApproval)).IsEqualTo((0, null, "approve"));
-            await Assert.That(string.Join(' ', told)).IsEqualTo(word is "approve" ? string.Empty : "DeepSeek Harness runs a server's tools without asking and has no setting for that, so --tool-approval unset changes nothing there.");
+            await Assert.That(string.Join(' ', told)).IsEqualTo(word is "approve" ? string.Empty : "DeepSeek Harness runs a server's tools without asking, and has no setting per server for that.");
         }
     }
 

@@ -317,7 +317,7 @@ internal sealed class ClaudeCodeSearchTests
         File.Delete(Extension(bench, ActiveFolder));
 
         await Assert.That(Locate(bench)).IsNull();
-        await Assert.That(NotFound(bench)).Contains($" Passed over: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'. ");
+        await Assert.That(NotFound(bench)).Contains($" Passed over: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'.");
         await Assert.That(Finder.Locate(Bench.Claude, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
     }
 
@@ -345,7 +345,7 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(refusal).StartsWith("claude.exe was not found on PATH, in ");
         await Assert.That(refusal).Contains($"'{Path.Combine(bench.Profile, ".local", "bin")}'");
         await Assert.That(refusal).Contains($"'{Path.Combine(bench.Profile, ".vscode", "extensions")}'");
-        await Assert.That(refusal).EndsWith("Install it, or name it with --harness-exe claude-code=<path>.");
+        await Assert.That(refusal).EndsWith(", so what Claude Code has registered is not known.");
 
         foreach (var package in new[] { Package(shimA), Package(defaultPrefix), Package(shimB) })
         {

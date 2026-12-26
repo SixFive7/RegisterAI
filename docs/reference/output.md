@@ -27,7 +27,7 @@ other stays, and standard error says why. What the run did is done by then: `sta
 | `verb` | The command, or null when a usage error named none. |
 | `dryRun` | Whether this was a dry run. |
 | `exitCode` | The [exit code](#exit-codes). |
-| `error` | Why the whole run failed, or null. |
+| `error` | Why the whole run failed, or null. For a usage error it names options: that text is for you, and not for a person. |
 | `server` | What you asked for: `name`, `command`, `args` and the names in `env`. Null in a usage error. |
 | `results` | One result for each harness, in a fixed order. Empty in a usage error, and when RegisterAI stopped on an error of its own: exit code 1, with the reason in the `error` above. |
 
@@ -40,11 +40,11 @@ other stays, and standard error says why. What the run did is done by then: `sta
 | `harnessPath` | all | The harness's program that was used, or null when none was found. |
 | `config` | all | The file the entry lives in, or would. |
 | `advice` | all | What a person still has to do or know. See [advice](#advice). |
-| `error` | all | What went wrong in this harness, or null. |
+| `error` | all | What went wrong in this harness, as a text to show a person, or null. |
 | `before`, `after` | `register`, `unregister` | [The entry](#an-entry) before the change, and as it was read back after it. In a dry run `after` is what is expected. |
 | `action` | `register`, `unregister` | What was done. See [actions](#actions). |
 | `ran` | `register`, `unregister` | Every harness command that was run: `argv`, `exitCode` and `timedOut`. One that was not started because too little time was left has no exit code. |
-| `said` | `register`, `unregister` | What the harness printed while it wrote. |
+| `said` | `register`, `unregister` | What the harness printed while it wrote. When the last command that adds or removes the entry fails, `error` has the first 300 characters of what it printed. |
 | `manual` | `register`, `unregister` | The PowerShell line that writes or removes the entry by hand, without its approval and time limits. When an entry of that name is still there, remove it before you add one. `<value>` stands for each variable's value. Null for a harness that has no command for it. |
 
 A `status` result carries the entry's keys itself, in place of `before` and `after`.
@@ -59,7 +59,7 @@ A `status` result carries the entry's keys itself, in place of `before` and `aft
 | `resolvesTo` | The full path the command names, as the harness would find it, also when that file is gone. Null for a file name that is not found on the PATH, for a path that is not full, and where `command` is null. |
 | `enabled` | Whether the entry is switched on, true or false. Null where the harness has no such switch or does not say, and where there is no entry. |
 | `toolApproval` | Whether the harness runs the server's tools without asking: `approve` when it does, `none` when the entry says nothing, or the harness's own word, which its page explains. A rule for one tool is not looked at. |
-| `settings` | The entry's time limits in seconds, `startupTimeout` and `toolTimeout`, each null when it is not set, and `error`, which says why they could not be read. Null for a harness without time limits. |
+| `settings` | The entry's time limits in seconds, `startupTimeout` and `toolTimeout`, each null when it is not set, and `error`, which says why they could not be read. Null for a harness in which RegisterAI sets no time limits. |
 
 `toolApproval` and `settings` are also null for an entry that is not yours, where there is
 no entry, for `unregister`, and after a write that failed. `toolApproval` is null as well
@@ -99,11 +99,15 @@ the PC is then `absent` and not `unknown`, and `harnessPath` is null.
 Each item in `advice` has a `code` to match on and a `text` to show a person. An advice alone
 does not change the exit code.
 
+In a `text`, and in the `error` of a result, RegisterAI's own words name no option of RegisterAI
+and no key of this document, so a program can show each text as it is. It can also repeat the
+harness's words, mostly after `saying:`. What the program itself can do is in the tables below.
+
 | Code | When |
 |---|---|
 | `restart-session` | After any change to the entry. A session or thread that is open does not see it until a new one is started; the text says what to do in this harness. |
 | `restart-for-path` | In a harness that looks only on the PATH it was started with: the entry names a bare command found on the PATH. A harness started before that folder was on the PATH has to be started again. |
-| `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. It says which, what it reads and why. `status` says it in `error` alone. Also, without an error, where a call for every harness names a time limit that this harness does not have. |
+| `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. It says which, what it reads and why. `status` says it in `error` alone. Also, without an error, where a call for every harness names a time limit that RegisterAI does not set in this one, and for `--tool-approval unset` in a harness that does not ask. |
 | `approval-overridden` | A rule outside the user's own settings, an organisation's or a project's, wins over the approval, or a settings file of theirs could not be read, so whether one wins is not known. It names the rule and its file, or that file. RegisterAI leaves both. |
 | `entry-differs` | `register` kept your entry, which names your command and has other arguments or variables than the call. It names what differs. `--replace` writes what you asked. |
 | `entry-disabled` | Your entry is switched off in the harness, so the server is not started. RegisterAI leaves it off, and says how to switch it on or gives the harness's reason. |
@@ -113,12 +117,12 @@ does not change the exit code.
 | Code | Meaning | What a caller does |
 |---|---|---|
 | 0 | Every change was made and read back, or none was needed. | Show the `advice`. |
-| 1 | A change failed, ran out of time or could not be confirmed, or the document could not be written. | Show `error` and `manual`. Without a document, standard error says why. |
+| 1 | A change failed, ran out of time or could not be confirmed, or the document could not be written. | Show `error` and `manual`. When time ran out, call again with a longer `--timeout`. Without a document, standard error says why. |
 | 2 | A usage error: the command line was not understood. Nothing was run. | Correct the call. |
 | 3 | Refused: the entry belongs to somebody else. | Ask the person before you pass `--take-over`. |
-| 4 | A harness's configuration could not be read, so nothing was written there. | Show `error`. |
+| 4 | A harness's configuration could not be read, so nothing was written there. | Show `error`. When time ran out, call again with a longer `--timeout`. |
 | 5 | The harness's program was needed and not found. In a call for all harnesses, only when that is so for every one. `status` and `unregister` for all harnesses give 0 even then, because some are read from a file. | Say so, or name its program with `--harness-exe`. |
-| 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins gives no 6: `toolApproval` or an advice shows it. A time limit that a harness does not have gives no 6 either, in a call for all of them. | The entry itself is done. Show `error`. |
+| 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins gives no 6: `toolApproval` or an advice shows it. A time limit that RegisterAI does not set in a harness gives no 6 either, in a call for all of them. | The entry itself is done. Show `error`. When time ran out, call again with a longer `--timeout`. |
 
 With more than one harness there is still one code: the first of 1, 4, 3, 5, 6 and 0 that
 applies. One harness can fail while another is done, so look at each result. In a call for
@@ -137,6 +141,8 @@ A variable's value can be a secret, so RegisterAI keeps it out of the document:
   `<redacted>`, and so does what it quotes from a configuration file it cannot read. Where two
   values overlap in what it printed, a part of one can stay;
 - RegisterAI's own error about such a file gives the place in it, and no value from it;
+- when reading what a harness has registered fails, `error` repeats nothing of what was read so
+  far, because that can hold the variables of other servers;
 - `entry-differs` names a variable that has another value, and shows neither value;
 - an unquoted value with a blank is cut by your shell, and a usage error can then repeat the rest
   of it, so put quotes around it.

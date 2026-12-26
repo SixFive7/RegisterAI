@@ -76,8 +76,8 @@ takes it.
 
 - **`error` mentions time.** A write was not started, or it was cut off, and then `timedOut` in
   `ran` is true. Run `status` to see what is there, and try again with `--timeout 60`.
-- **The harness refused it.** `said` holds what it printed, and `ran` every command with its
-  exit code.
+- **The harness refused it.** `error` has the beginning of what it printed, `said` more of it, and
+  `ran` every command with its exit code.
 - **The old entry is gone and the new one is not there.** `error` says so when the harness
   removed the entry and could not add it again. Run the line in `manual`, or `register` again.
 - **There is no document.** It could not be written, and standard error says why. Run `status`.
@@ -93,7 +93,7 @@ The entry is as you asked. Its approval or a time limit is not, and `error` says
 reads now and why: a settings file could not be written, for example, the harness is too old to
 know the setting, or the server's name gets no approval in this harness. For `status` it means
 that they could not be read. After an `unregister` it means that the entry is gone and its
-approval can still be there.
+approval can still be there. When `error` mentions time, run it again with `--timeout 60`.
 
 ## The command line was not understood
 
@@ -129,8 +129,8 @@ Run `register` with `--tool-approval unset`, and pass that every time. A program
 its server by itself has to pass it too, or its next `register` approves the tools again.
 
 To keep a harness asking after a `register` without that option, set it in the harness yourself.
-The page of the [harness](harnesses/README.md) says how, under "Tool approval". A harness that
-never asks says so there.
+The page of the [harness](harnesses/README.md) says how, under "Tool approval". The page of a
+harness that does not ask says so there.
 
 ## A tool is cut off
 

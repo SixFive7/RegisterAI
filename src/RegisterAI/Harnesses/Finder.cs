@@ -33,7 +33,7 @@ internal static class Finder
 
         if (request.HarnessExecutables.TryGetValue(harness, out var named))
         {
-            return $"--harness-exe names '{named}', {(File.Exists(named) ? harness.Launch(named, machine).Problem : "which does not exist")}, {consequence}.";
+            return $"The program given for {info.Name} is '{named}', {(File.Exists(named) ? harness.Launch(named, machine).Problem : "which does not exist")}, {consequence}.";
         }
 
         var places = new List<string>();
@@ -43,7 +43,7 @@ internal static class Finder
 
         var over = passed.Count is 0 ? string.Empty : $" Passed over: {string.Join("; ", passed)}.";
 
-        return $"{info.Executable} was not found {string.Join(", ", places.SkipLast(1))} or {places[^1]}, {consequence}.{over} Install it, or name it with --harness-exe {info.Id}=<path>.";
+        return $"{info.Executable} was not found {string.Join(", ", places.SkipLast(1))} or {places[^1]}, {consequence}.{over}";
     }
 
     /// <summary>The entries of this process's PATH, in order, without surrounding quotes.</summary>

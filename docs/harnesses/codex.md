@@ -106,7 +106,8 @@ it on.
 ## When something fails
 
 - **Codex does not take your own entry in place.** The run fails with exit code 1. `error`
-  gives Codex's own words, and the entry is as it was.
+  gives Codex's own words, and the entry is as it was. To write it afresh, run `unregister` and
+  then `register`; every other key of its table is then gone.
 - **Codex stops before it says whether it took it.** RegisterAI reads the entry back. When it
   is as you asked and was not so before, the change counts; otherwise the run fails with exit
   code 1. Run it again then.

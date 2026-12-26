@@ -309,10 +309,10 @@ internal sealed class Bench : IDisposable
             ? request
             : throw new InvalidOperationException($"Not a runnable command line: {string.Join(' ', arguments)}");
 
-    /// <summary>Runs a command line through the engine.</summary>
+    /// <summary>Runs a command line through the engine, and checks what the results say to a person.</summary>
     /// <param name="arguments">The command line.</param>
     /// <returns>The results.</returns>
-    public Task<EngineResult> RunAsync(params string[] arguments) => Engine.RunAsync(Parse(arguments), Machine);
+    public Task<EngineResult> RunAsync(params string[] arguments) => PersonText.CheckedAsync(Engine.RunAsync(Parse(arguments), Machine));
 
     /// <summary>Writes an entry into a Claude Code configuration file, the way the harness writes one.</summary>
     /// <param name="file">The file.</param>

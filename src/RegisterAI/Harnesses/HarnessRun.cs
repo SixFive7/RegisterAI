@@ -58,7 +58,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
 
         return left >= needed ? null : string.Create(
             CultureInfo.InvariantCulture,
-            $"{what} needs {needed.TotalSeconds:0.#} s, and {Math.Floor(Math.Max(left.TotalSeconds, 0) * 10) / 10:0.#} s of the run's --timeout of {request.Timeout.TotalSeconds} s was left");
+            $"{what} needs {needed.TotalSeconds:0.#} s, and {Math.Floor(Math.Max(left.TotalSeconds, 0) * 10) / 10:0.#} s of the {request.Timeout.TotalSeconds} s allowed was left");
     }
 
     /// <summary>Runs the harness's program with what is left of the budget.</summary>
@@ -71,7 +71,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
         RecordAsync(
             shown ?? arguments,
             write,
-            Left > TimeSpan.Zero ? null : string.Create(CultureInfo.InvariantCulture, $"the run's --timeout of {request.Timeout.TotalSeconds} s was spent before it started"),
+            Left > TimeSpan.Zero ? null : string.Create(CultureInfo.InvariantCulture, $"the {request.Timeout.TotalSeconds} s allowed were over"),
             () => machine.Runner.RunAsync(Launch.Executable, [.. Launch.Leading, .. arguments], machine.Profile, Variables(variables), Left));
 
     /// <summary>Runs the harness's program to write or remove the entry.</summary>
@@ -83,7 +83,9 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     {
         var outcome = await RunAsync(arguments, write: true, shown).ConfigureAwait(false);
 
-        return outcome.Succeeded ? null : $"{harness.Info.Executable} {outcome.Ending} while {doing} the entry. {(outcome.Output.Length is 0 ? "It printed nothing." : "What it printed is in 'said'.")}";
+        return outcome.Succeeded ? null
+            : outcome.Failure is { } failure ? $"{harness.Info.Executable} could not be started for {doing} the entry: {failure.TrimEnd('.')}."
+            : $"{harness.Info.Executable} {outcome.Ending} while {doing} the entry{(outcome.Output.Length is 0 ? ". It printed nothing" : Saying(outcome.Output))}.";
     }
 
     /// <summary>Talks to the harness's program over its input and output with what is left of the budget, when that is what a write needs. What was said is the harness's to <see cref="Say"/>.</summary>
@@ -115,14 +117,12 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <returns>The words that may be shown.</returns>
     public string Redact(string text) => Redaction.Apply(text, request.Environment.Select(pair => pair.Value));
 
-    /// <summary>What a call printed, as the end of a sentence without its full stop. The values go before it is cut, so that a cut leaves no part of one.</summary>
-    /// <param name="outcome">The call.</param>
+    /// <summary>A harness's words on one line, as the end of a sentence without its full stop. The values go before the lines are joined and cut, so that neither leaves a part of one.</summary>
+    /// <param name="words">The words.</param>
     /// <returns>The clause, or nothing.</returns>
-    public string Saying(RunOutcome outcome)
+    public string Saying(string words)
     {
-        ArgumentNullException.ThrowIfNull(outcome);
-
-        var said = Redact(outcome.Output).TrimEnd('.');
+        var said = string.Join(' ', Redact(words).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).TrimEnd('.');
 
         return said.Length is 0 ? string.Empty : ", saying: " + (said.Length <= 300 ? said : said[..300] + " (cut)");
     }
@@ -177,7 +177,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
 
         return Result(before, Change.Failed, before with { Held = Held.Nothing }) with
         {
-            Error = $"{(harness.Info.WritesFile ? $"'{Config}' was not written" : $"{harness.Info.Executable} was not started")}: {late}. Nothing was changed. Run it again with a larger --timeout.",
+            Error = $"Nothing was changed in {harness.Info.Name}: {late}.",
         };
     }
 

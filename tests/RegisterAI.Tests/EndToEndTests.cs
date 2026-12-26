@@ -143,8 +143,8 @@ internal sealed class EndToEndTests
         // one exits at once and keeps the default.
         foreach (var (mode, timeout, why) in new (string, string[], string)[]
         {
-            ("silent", ["--timeout", "10"], "tool_timeout_sec asked 800, reads not known: 'codex app-server' did not answer in time and was stopped"),
-            ("absent", [], "tool_timeout_sec asked 800, reads 700: 'codex app-server' exited 1"),
+            ("silent", ["--timeout", "10"], "tool_timeout_sec should be 800 and is not known: 'codex app-server' did not answer in time and was stopped"),
+            ("absent", [], "tool_timeout_sec should be 800 and is 700: 'codex app-server' exited 1"),
         })
         {
             sandbox["FAKEHARNESS_APPSERVER"] = mode;

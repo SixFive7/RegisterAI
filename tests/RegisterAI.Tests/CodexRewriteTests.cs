@@ -87,11 +87,11 @@ internal sealed class CodexRewriteTests
     /// <param name="verbs">The calls of the run.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("no-batch-write", "30", "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
-    [Arguments("refuse-batch", "30", "Codex refused the write: Invalid configuration: the fake app-server was told to refuse", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
-    [Arguments("crash", "30", "'codex app-server' exited 101", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
-    [Arguments("absent", "30", "'codex app-server' exited 1, saying: Error: stdin is not a terminal", "The entry is as it was. Run it again, after an update of Codex if it keeps failing.", "list get app-server list")]
-    [Arguments("silent", "1", "'codex app-server' did not answer in time and was stopped", "Nothing was written. Run it again with a larger --timeout.", "list get app-server")]
+    [Arguments("no-batch-write", "30", "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "The entry is as it was. Try again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("refuse-batch", "30", "Codex refused the write: Invalid configuration: the fake app-server was told to refuse", "The entry is as it was. Try again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("crash", "30", "'codex app-server' exited 101", "The entry is as it was. Try again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("absent", "30", "'codex app-server' exited 1, saying: Error: stdin is not a terminal", "The entry is as it was. Try again, after an update of Codex if it keeps failing.", "list get app-server list")]
+    [Arguments("silent", "1", "'codex app-server' did not answer in time and was stopped", "Nothing was written. Try again.", "list get app-server")]
     public async Task AWriteInPlaceCodexDoesNotTakeFailsAndLeavesTheEntryAsItWas(string mode, string timeout, string why, string rest, string verbs)
     {
         using var bench = Bench.Create("codexnottaken");
@@ -108,7 +108,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(run.ExitCode).IsEqualTo(1);
         await Assert.That(result.Error!).StartsWith("Codex's app-server ");
         await Assert.That(result.Error!).Contains("the entry's command, arguments and variables in place: " + why);
-        await Assert.That(result.Error!).EndsWith(". " + rest + " To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
+        await Assert.That(result.Error!).EndsWith(". " + rest);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(verbs);
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
         await Assert.That(result.Manual!).Contains("mcp add demo");
@@ -125,7 +125,7 @@ internal sealed class CodexRewriteTests
     /// <param name="error">What the error says after its first words, null for none.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("ignore-batch", "hush-old", "took the entry's command, arguments and variables in place, but the entry does not read back as written: variables with another value: TOKEN.")]
+    [Arguments("ignore-batch", "hush-old", "took the entry's command, arguments and variables in place, but the entry is not as it was written: variables with another value: TOKEN.")]
     [Arguments("crash", "hush-old", "stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry is as it was.")]
     [Arguments("crash", "hush-new", "stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry is as it was.")]
     [Arguments("crash-after-batch", "hush-old", null)]
@@ -140,7 +140,7 @@ internal sealed class CodexRewriteTests
         var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "TOKEN=hush-new"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(error is null ? Change.Replaced : Change.Failed);
-        await Assert.That(result.Error).IsEqualTo(error is null ? null : $"Codex's app-server {error} Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
+        await Assert.That(result.Error).IsEqualTo(error is null ? null : $"Codex's app-server {error} Try again, after an update of Codex if it keeps failing.");
         await Assert.That(string.Join(' ', [result.Error, result.Said, .. result.Advice.Select(advice => advice.Text)])).DoesNotContain("hush");
         await Assert.That(CodexModel.LoadServers(bench.CodexHome)["demo"]!["env"]!.ToJsonString()).IsEqualTo($"{{\"TOKEN\":\"{(error is null ? "hush-new" : had)}\"}}");
     }
@@ -161,14 +161,14 @@ internal sealed class CodexRewriteTests
 
         var lists = 0;
 
-        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "list", ..] && ++lists is 2 ? new RunOutcome(1, "the fake list was told to fail", false, null) { Printed = "the fake list was told to fail" } : null;
+        bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "list", ..] && ++lists is 2 ? new RunOutcome(1, "the fake list was told to fail", false, null) { Printed = string.Empty } : null;
 
         var before = CodexModel.LoadServers(bench.CodexHome).ToJsonString();
         var result = (await bench.RunAsync(Register(bench, ["--replace"], "--stdio"))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
-        await Assert.That(result.Error).Contains("the fake app-server was told to crash. The entry could not be read back, so whether it was written is not known: 'codex mcp list --json' exited 1, saying: the fake list was told to fail, so what Codex has registered is not known. Run it again, after an update of Codex if it keeps failing.");
+        await Assert.That(result.Error).Contains("the fake app-server was told to crash. The entry could not be read afterwards, so whether it was written is not known. What Codex has registered is not known: 'codex mcp list --json' exited 1, saying: the fake list was told to fail. Try again, after an update of Codex if it keeps failing.");
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
@@ -213,7 +213,7 @@ internal sealed class CodexRewriteTests
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list");
-        await Assert.That(result.Error).IsEqualTo($"Codex's app-server took the entry's command, arguments and variables in place, but the entry reads back as '{bench.Server}' with 0 argument(s) and 0 variable(s), not as written. Run it again, after an update of Codex if it keeps failing. To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
+        await Assert.That(result.Error).IsEqualTo($"Codex's app-server took the entry's command, arguments and variables in place, but the entry is now '{bench.Server}' with 0 argument(s) and 0 variable(s), which is not what was written. Try again, after an update of Codex if it keeps failing.");
     }
 
     /// <summary>
@@ -239,7 +239,7 @@ internal sealed class CodexRewriteTests
         var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
 
         await Assert.That(result.Action).IsEqualTo(Change.Failed);
-        await Assert.That(result.Error).IsEqualTo("codex.exe was not started: writing the entry again needs 3 s, and 2.9 s of the run's --timeout of 30 s was left. Nothing was changed. Run it again with a larger --timeout.");
+        await Assert.That(result.Error).IsEqualTo("Nothing was changed in Codex: writing the entry again needs 3 s, and 2.9 s of the 30 s allowed was left.");
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
         await Assert.That(result.Said).IsNull();
         await Assert.That(result.Ran[^1].Argv[^1]).IsEqualTo("app-server");
@@ -282,7 +282,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get get");
         await Assert.That(Kept(entry)).IsEqualTo(Kept(Table([.. PersonsKeys(), ("tool_timeout_sec", 700)])));
         await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).Contains(
-            "tool_timeout_sec asked 600, reads 700: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the run's --timeout of 30 s was left");
+            "tool_timeout_sec should be 600 and is 700: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the 30 s allowed was left");
     }
 
     /// <summary>
@@ -332,7 +332,7 @@ internal sealed class CodexRewriteTests
         var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "MODE=entry"]))).Results[0];
 
         await Assert.That(result.Error!).Contains("did not take the entry's command, arguments and variables in place: Codex refused the write: ");
-        await Assert.That(result.Error!).EndsWith("To write the entry afresh, run unregister and then register; every other key of its table is then gone.");
+        await Assert.That(result.Error!).EndsWith("The entry is as it was. Try again, after an update of Codex if it keeps failing.");
     }
 
     /// <summary>The keys a person set in the entry's table beside its command, arguments and variables.</summary>

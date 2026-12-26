@@ -74,7 +74,7 @@ internal static class Describe
               "description": "Whether the harness runs the server's tools without asking, in one word for every harness: approve, none when nothing is set, or another word the harness has for it, such as ask, deny or one that --tool-approval takes for that harness alone. null for a foreign entry, where there is no entry, for unregister, after a write that failed, and when it could not be read."
             },
             "settings": {
-              "description": "The time limits of the caller's own entry, read by status and register. null for a harness that has none, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
+              "description": "The time limits of the caller's own entry, read by status and register. null for a harness in which RegisterAI sets none, for a foreign entry, where there is no entry, for unregister, and after a write that failed.",
               "oneOf": [
                 { "type": "null" },
                 {

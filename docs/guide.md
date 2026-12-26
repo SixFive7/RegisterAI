@@ -84,7 +84,7 @@ Run `register` again, with:
 
 | You want to | Add |
 |---|---|
-| Start another program of yours | Nothing: give the new command after `--`, with all its arguments and `--env` variables. Your entry is replaced. An argument or a variable you do not name is gone, and a time limit stays |
+| Start another program of yours | Nothing: give the new command after `--`, with all its arguments and `--env` variables. Your entry is replaced. An argument or a variable you do not name is gone. A time limit that RegisterAI set stays |
 | Change its arguments | `--replace`, with all its arguments after the command and `--env` for every variable it has: one you do not name is gone. Without `--replace` your entry keeps the old ones, and the advice `entry-differs` says so |
 | Give it a variable | `--replace --env 'DEMO_HOME=C:\Apps\Demo'`. Repeat `--env` for every variable it needs, and give all its arguments after the command: what you do not name is gone |
 | Replace an entry somebody else wrote | `--take-over`. Look at that entry first |
@@ -128,8 +128,8 @@ server by itself does not know that.
 A harness stops waiting for a server that takes too long. How long it waits differs per harness. A
 server that answers quickly needs nothing here. When yours cannot, `--tool-timeout 600` gives one call
 of a tool 600 seconds, and `--startup-timeout 60` gives the server 60 seconds to start. Every harness
-that [has such a limit](harnesses/README.md#side-by-side) gets it, and where there is none, the result
-says so in an advice.
+[RegisterAI sets it in](harnesses/README.md#side-by-side) gets it, and for any other the result says so
+in an advice.
 
 ```powershell
 registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'

@@ -171,7 +171,7 @@ internal sealed class EngineTests
             await Assert.That(result.Action).IsEqualTo(Change.None);
             await Assert.That(result.After.Entry!.Arguments).IsEquivalentTo(["--verbose"]);
             await Assert.That(told).IsEqualTo(
-                "The caller's own entry is kept, and it differs from what was asked: other arguments; variables with another value: Token; variables not in it: LEVEL; variables not asked for: DEBUG. --replace writes what was asked.");
+                $"The entry in {result.Harness.Info.Name} is kept, though a new one would be different: other arguments; variables with another value: Token; variables not in the entry: LEVEL; variables only in the entry: DEBUG.");
         }
 
         // A kept entry whose approval is written says both, and one difference is said alone.
@@ -181,7 +181,7 @@ internal sealed class EngineTests
 
         await Assert.That(settled.Action).IsEqualTo(Change.Updated);
         await Assert.That(string.Join(' ', settled.Advice.Select(advice => advice.Code))).IsEqualTo(harness is "codex" ? "restart-session entry-differs" : "entry-differs");
-        await Assert.That(both).IsEqualTo("The caller's own entry is kept, and it differs from what was asked: other arguments. --replace writes what was asked.");
+        await Assert.That(both).IsEqualTo($"The entry in {settled.Harness.Info.Name} is kept, though a new one would be different: other arguments.");
 
         await Assert.That((await run(["status", "--name", "demo", "--harness", harness, "--", bench.Server])).Told).IsNull();
         await Assert.That((await run([.. register, "--replace", "--dry-run", .. second])).Told).IsNull();
@@ -197,7 +197,7 @@ internal sealed class EngineTests
         var request = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--env", "TOKEN=a", "--env", "LEVEL=2", "--", "demo.exe");
 
         await Assert.That(Engine.Differs(new Entry("demo.exe", [], ["TOKEN", "LEVEL"], IsStdio: true), request)).IsNull();
-        await Assert.That(Engine.Differs(new Entry("demo.exe", [], ["TOKEN"], IsStdio: true), request)).IsEqualTo("variables not in it: LEVEL");
+        await Assert.That(Engine.Differs(new Entry("demo.exe", [], ["TOKEN"], IsStdio: true), request)).IsEqualTo("variables not in the entry: LEVEL");
     }
 
     /// <summary>
@@ -244,7 +244,8 @@ internal sealed class EngineTests
 
     /// <summary>
     /// Neither register nor unregister touches an entry the caller did not write, for
-    /// either harness, and an entry with a URL or another transport is never the caller's.
+    /// either harness, and an entry with a URL, another transport or no command is never the
+    /// caller's.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -265,13 +266,14 @@ internal sealed class EngineTests
 
             await Assert.That(result.Results.Select(item => item.Action)).IsEquivalentTo([Change.RefusedForeign, Change.RefusedForeign]);
             await Assert.That(result.ExitCode).IsEqualTo(3);
+            await Assert.That(result.Results.Select(item => item.Error!)).IsEquivalentTo(result.Results.Select(item => $@"{item.Harness.Info.Name} has an entry named 'demo' that starts 'D:\Other\demo-mcp.exe'. It is not known to belong to this server. Nothing was changed."));
 
             // The one call is Codex's list: a read.
             await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
         }
 
         // An entry that is not a local command, under the caller's own name.
-        foreach (var extra in new[] { new JsonObject { ["url"] = "https://example.com/mcp" }, new JsonObject { ["type"] = "http" } })
+        foreach (var extra in new[] { new JsonObject { ["url"] = "https://example.com/mcp" }, new JsonObject { ["type"] = "http" }, new JsonObject { ["command"] = "" } })
         {
             Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: extra);
 
@@ -281,7 +283,7 @@ internal sealed class EngineTests
 
             var refused = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server);
 
-            await Assert.That(refused.Results[0].Error).IsEqualTo("The entry named 'demo' is not a local command (it has a URL, another transport or no command), so it is not the caller's. Nothing was changed.");
+            await Assert.That(refused.Results[0].Error).IsEqualTo("Claude Code has an entry named 'demo' that is not for a program on this PC: it has a URL, another transport or no command. Nothing was changed.");
         }
 
         // With no owned root and no command, every entry is foreign.
@@ -395,7 +397,7 @@ internal sealed class EngineTests
         // A named executable that is not there is reported as such.
         var named = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--harness-exe", "codex=" + bench.Scratch.In("missing", "codex.exe"), "--", bench.Server);
 
-        await Assert.That(named.Results[0].Error!).Contains("--harness-exe names");
+        await Assert.That(named.Results[0].Error).IsEqualTo($"The program given for Codex is '{bench.Scratch.In("missing", "codex.exe")}', which does not exist, so nothing was run for Codex.");
     }
 
     /// <summary>
@@ -414,8 +416,7 @@ internal sealed class EngineTests
 
         await Assert.That(refused.Results[0].Action).IsEqualTo(Change.Failed);
         await Assert.That(refused.ExitCode).IsEqualTo(1);
-        await Assert.That(refused.Results[0].Error!).Contains("exited 2");
-        await Assert.That(refused.Results[0].Error!).Contains("What it printed is in 'said'.");
+        await Assert.That(refused.Results[0].Error).IsEqualTo("claude.exe exited 2 while writing the entry, saying: some other failure.");
         await Assert.That(refused.Results[0].Said).IsEqualTo("some other failure");
         await Assert.That(refused.Results[0].Manual!).Contains("mcp add demo --scope user");
 
@@ -424,17 +425,16 @@ internal sealed class EngineTests
 
         await Assert.That(silent.Error!).Contains("did not finish in time");
         await Assert.That(silent.Error!).Contains("It printed nothing.");
-        await Assert.That(silent.Error!).DoesNotContain("'said'");
 
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? RunOutcome.NotStarted("Access is denied.") : null;
-        await Assert.That((await bench.RunAsync(register)).Results[0].Error!).IsEqualTo("claude.exe could not be started: Access is denied while writing the entry. It printed nothing.");
+        await Assert.That((await bench.RunAsync(register)).Results[0].Error!).IsEqualTo("claude.exe could not be started for writing the entry: Access is denied.");
 
         // Exit 0 and nothing written: the read-back is what decides.
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(0, "Added", false, null) { Printed = "Added" } : null;
         var unconfirmed = await bench.RunAsync(register);
 
         await Assert.That(unconfirmed.Results[0].Action).IsEqualTo(Change.Failed);
-        await Assert.That(unconfirmed.Results[0].Error!).Contains("reads back");
+        await Assert.That(unconfirmed.Results[0].Error!).IsEqualTo("claude.exe ended without an error, but there is no entry named 'demo' afterwards.");
 
         bench.Runner.Answer = null;
         bench.Runner.Throws = true;
@@ -454,7 +454,7 @@ internal sealed class EngineTests
         var other = await bench.RunAsync([.. register[..^2], "--env", "TOKEN=hush-new", "--", bench.Server]);
 
         await Assert.That(other.Results[0].Action).IsEqualTo(Change.Failed);
-        await Assert.That(other.Results[0].Error).IsEqualTo("claude.exe exited 0, but the entry does not read back as written: variables with another value: TOKEN.");
+        await Assert.That(other.Results[0].Error).IsEqualTo("claude.exe ended without an error, but the entry is not as it was written: variables with another value: TOKEN.");
     }
 
     /// <summary>
@@ -656,6 +656,7 @@ internal sealed class EngineTests
     {
         using var bench = Bench.Create("turn");
         bench.InstallDeepSeek();
+        bench.Clock = new StoppedClock();
         var before = harness switch { "claude-code" => "", "codex" => verb is "register" ? "claude" : "", _ => "claude codex" };
         Task<EngineResult> run;
         string begun() => string.Join(' ', bench.Runner.Calls.ToList().Select(call => Path.GetFileNameWithoutExtension(call.Executable)).Distinct());

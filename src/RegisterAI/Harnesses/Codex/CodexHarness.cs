@@ -95,7 +95,7 @@ internal sealed class CodexHarness : Harness
 
         return listed.Answered
             ? FromList(listed.Printed, run.Request.Name)
-            : new Reading(null, $"'codex mcp list --json' {listed.Ending}{run.Saying(listed)}, so what Codex has registered is not known.");
+            : new Reading(null, $"What Codex has registered is not known: 'codex mcp list --json' {listed.Ending}{run.Saying(listed.Beside)}.");
     }
 
     /// <inheritdoc/>

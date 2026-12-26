@@ -45,7 +45,7 @@ internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, I
 /// another word the harness has for it, <see cref="ApprovalWords.None"/> when nothing is set,
 /// or null when that is not known or the harness has no such thing.
 /// </param>
-/// <param name="Settings">Its time limits, or null when they were not read or the harness has none.</param>
+/// <param name="Settings">Its time limits, or null when they were not read or RegisterAI sets none in the harness.</param>
 internal sealed record Held(string? ToolApproval, EntrySettings? Settings = null)
 {
     /// <summary>Nothing that is known.</summary>
