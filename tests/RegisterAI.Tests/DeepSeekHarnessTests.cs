@@ -292,10 +292,10 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
-    /// <summary>A server of the app's Settings page is in a row of a package that the app's file changes: that file is the one that is named.</summary>
+    /// <summary>A server in the list of the app's MCP manager is in a row of a package that the app's file changes: that file is the one that is named.</summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheCallersServerOnTheSettingsPageIsNamedThere()
+    public async Task TheCallersServerInTheMcpManagerIsNamedThere()
     {
         using var bench = Installed("ds-page");
         var app = AppFile(bench, "- id: mcp-manager\n");

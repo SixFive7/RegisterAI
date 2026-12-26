@@ -105,7 +105,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(again.Action).IsEqualTo(Change.None);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
 
-        // An entry an older version wrote, or one a person took the line out of.
+        // An entry made by hand, or one a person took the line out of.
         Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", null), ("tool_timeout_sec", 700));
 
         var kept = (await bench.RunAsync(Register(bench))).Results[0];
@@ -1014,15 +1014,16 @@ internal sealed class CodexSettingsTests
     }
 
     /// <summary>
-    /// An option or a word that one of the harnesses asked for does not have is a usage
-    /// error that names that harness, also when another has it and when all are asked for:
-    /// nothing runs, so no harness is left without what the call asked.
+    /// A word that one of the harnesses asked for does not have is a usage error that names
+    /// that harness, also in a call for all of them, and so is a time limit that a harness the
+    /// call names does not have: nothing runs. A call for all takes the limit, and each harness
+    /// that has it gets it.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task WhatOneOfTheHarnessesDoesNotHaveIsAUsageErrorThatNamesIt()
     {
-        foreach (var harnesses in new string[][] { ["claude-code"], ["claude-code", "codex"], ["all"] })
+        foreach (var harnesses in new string[][] { ["claude-code"], ["claude-code", "codex"], ["all"], [] })
         {
             string[] register = ["register", "--name", "demo", .. harnesses.SelectMany(harness => new[] { "--harness", harness })];
 
@@ -1031,15 +1032,16 @@ internal sealed class CodexSettingsTests
                 var refused = CommandLine.Parse([.. register, "--tool-approval", word, "--", "x.exe"]);
 
                 await Assert.That(refused.Outcome).IsEqualTo(Outcome.Usage);
-                await Assert.That(refused.Error).IsEqualTo($"--tool-approval '{word}' is not a word for Claude Code, which takes approve or unset. Give claude-code a call of its own.");
+                await Assert.That(refused.Error).IsEqualTo($"--tool-approval '{word}' is not a word for Claude Code, which takes approve or unset. Name with --harness only harnesses that have it.");
             }
 
             foreach (var (option, value) in new[] { ("--startup-timeout", "60"), ("--tool-timeout", "unset") })
             {
-                var refused = CommandLine.Parse([.. register, option, value, "--", "x.exe"]);
+                var parsed = CommandLine.Parse([.. register, option, value, "--", "x.exe"]);
+                var all = harnesses is [] or ["all"];
 
-                await Assert.That(refused.Outcome).IsEqualTo(Outcome.Usage);
-                await Assert.That(refused.Error).IsEqualTo($"{option} is not an option for Claude Code, which has no such setting. Give claude-code a call of its own, without it.");
+                await Assert.That(parsed.Outcome).IsEqualTo(all ? Outcome.Run : Outcome.Usage);
+                await Assert.That(parsed.Error).IsEqualTo(all ? null : $"{option} is not an option for Claude Code, which has no such setting. Leave --harness out, and every harness that has it gets it, or name only those.");
             }
         }
     }

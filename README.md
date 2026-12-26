@@ -21,25 +21,25 @@ An **MCP server** gives the AI model in a harness extra tools. Every harness kee
 list of servers, with one entry for each, and has its own way to change it. RegisterAI does
 that work for you:
 
-- **One command for every harness.** You name the harnesses and get one result for each.
+- **One command for every harness.** One call works on all of them, and you get a result for each.
 - **Only your own entries.** One that somebody else wrote is left alone, unless you say
   otherwise.
 - **Every change is checked.** RegisterAI reads it back before it counts.
 - **Made for installers.** It asks nothing and answers in JSON.
 
-It is one file of less than 4 MB for Windows x64. It needs no runtime and no administrator
+It is one file of about 4 MB for Windows x64. It needs no runtime and no administrator
 rights.
 
 ## Supported harnesses
 
-| Harness | Its id | Asks before it runs the server's tools |
-|---|---|---|
-| [**Claude Code**](docs/harnesses/claude-code.md) | `claude-code` | Only if you want it to |
-| [**Codex**](docs/harnesses/codex.md) | `codex` | Only if you want it to |
-| [**DeepSeek Harness**](docs/harnesses/deepseek.md) (preview) | `deepseek-harness` | Never: it has no such question |
+| Harness | Asks before it runs the server's tools |
+|---|---|
+| [**Claude Code**](docs/harnesses/claude-code.md) | Only if you want it to |
+| [**Codex**](docs/harnesses/codex.md) | Only if you want it to |
+| [**DeepSeek Harness**](docs/harnesses/deepseek.md) (preview) | No: it runs them without asking |
 
-Do you use DeepSeek's models in another harness of this list? Then register with that harness: it
-keeps its own list of servers.
+Do you use DeepSeek's models in another harness of this list? Then the entry in that harness counts:
+each keeps its own list of servers.
 
 Is yours not here? [Ask for it, or add it](docs/adding-a-harness.md).
 
@@ -57,15 +57,17 @@ Invoke-WebRequest "$release/SHA256SUMS" -OutFile SHA256SUMS
 
 **2. Register your server.** Put your own name, folder and program in place of `demo`,
 `C:\Apps\Demo` and `demo-mcp.exe`. `--owned-root` names the folder whose programs are yours.
-What follows the `--` that stands alone is the command that starts your server.
+What follows the `--` that stands alone is the command that starts your server. Your server is
+registered in every supported harness on your PC. Run the same line again after you install
+another one.
 
 > [!IMPORTANT]
 > After this your harnesses run the server's tools without asking you. If you do not want
 > that, add `--tool-approval unset` before the `--` that stands alone, every time you run
-> `register`. The harness then goes by its own settings; one that never asks stays that way.
+> `register`. The harness then goes by its own settings; one that does not ask stays that way.
 
 ```powershell
-.\RegisterAI.exe register --name demo --harness all --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
+.\RegisterAI.exe register --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
 It answers with a JSON document. Add `--dry-run` before the `--` that stands alone to see what
@@ -75,15 +77,15 @@ would happen, without a change.
 
 ```powershell
 (.\RegisterAI.exe status --name demo --owned-root 'C:\Apps\Demo' | ConvertFrom-Json).results |
-    Format-Table harness, state, command, toolApproval
+    Format-Table harnessName, state, command, toolApproval
 ```
 
 ```text
-harness          state  command                   toolApproval
--------          -----  -------                   ------------
-claude-code      ours   C:\Apps\Demo\demo-mcp.exe approve
-codex            ours   C:\Apps\Demo\demo-mcp.exe approve
-deepseek-harness absent
+harnessName      state  command                   toolApproval
+-----------      -----  -------                   ------------
+Claude Code      ours   C:\Apps\Demo\demo-mcp.exe approve
+Codex            ours   C:\Apps\Demo\demo-mcp.exe approve
+DeepSeek Harness absent
 ```
 
 `ours` means that the entry is yours and right, and `absent` that there is none. A harness that
@@ -93,7 +95,7 @@ server's tools without asking.
 **4. Take it out again**, whenever you want:
 
 ```powershell
-.\RegisterAI.exe unregister --name demo --harness all --owned-root 'C:\Apps\Demo'
+.\RegisterAI.exe unregister --name demo --owned-root 'C:\Apps\Demo'
 ```
 
 ## Where to go next

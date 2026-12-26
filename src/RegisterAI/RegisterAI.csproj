@@ -16,7 +16,7 @@
          prerelease suffix. The output schema number is separate and lives in
          the code. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
-    <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>
+    <MinVerMinimumMajorMinor>1.0</MinVerMinimumMajorMinor>
   </PropertyGroup>
 
   <PropertyGroup Label="Native compilation">

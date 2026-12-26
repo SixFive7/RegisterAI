@@ -199,6 +199,45 @@ internal sealed class EndToEndTests
     }
 
     /// <summary>
+    /// Programs that register their servers at the same moment, as at the start of Windows, each
+    /// find theirs in every harness afterwards, and none is left when they take them out at the
+    /// same moment.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task CallsAtTheSameMomentDoNotUndoEachOther()
+    {
+        using var scratch = Scratch.Create("together");
+        var fakes = FakeHarnesses.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        string[] names = ["demo", "demo2", "demo3", "demo4"];
+
+        async Task<string> together(string verb, params string[] tail)
+        {
+            var running = names.Select(name => Tool.Start(sandbox, [verb, "--name", name, "--timeout", "120", .. fakes.Arguments, .. tail])).ToList();
+            var ends = new List<string>();
+
+            foreach (var call in running)
+            {
+                using (call)
+                {
+                    var run = await call.EndAsync(TimeSpan.FromSeconds(120));
+                    using var document = Tool.Document(run);
+
+                    ends.Add(run.ExitCode + ":" + string.Join(',', document.RootElement.GetProperty("results").EnumerateArray().Select(result => result.GetProperty(verb is "status" ? "state" : "action").GetString())));
+                }
+            }
+
+            return string.Join(' ', ends.Distinct());
+        }
+
+        await Assert.That(await together("register", "--", @"C:\Apps\Demo\demo-mcp.exe")).IsEqualTo("0:added,added,added");
+        await Assert.That(await together("status", "--", @"C:\Apps\Demo\demo-mcp.exe")).IsEqualTo("0:ours-stale,ours-stale,ours-stale");
+        await Assert.That(await together("unregister", "--owned-root", @"C:\Apps\Demo")).IsEqualTo("0:removed,removed,removed");
+        await Assert.That(await together("status")).IsEqualTo("0:absent,absent,absent");
+    }
+
+    /// <summary>
     /// A server path with a non-ASCII letter is written and read back unchanged by both
     /// harnesses: through the argument vector, Claude Code's file, Codex's list output and
     /// the document.
@@ -229,6 +268,41 @@ internal sealed class EndToEndTests
     }
 
     /// <summary>
+    /// One call that names no harness is enough for a program that knows none of them: each
+    /// is registered, has the time limits it knows, says which it does not, and carries the
+    /// name a person knows it by.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ACallThatNamesNoHarnessGivesEachWhatItHas()
+    {
+        using var scratch = Scratch.Create("nonamed");
+        var fakes = FakeHarnesses.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var server = scratch.In("demo-mcp.exe");
+
+        await File.WriteAllTextAsync(server, "a server");
+
+        async Task<string> run(params string[] arguments)
+        {
+            var done = await Tool.RunAsync(sandbox, arguments);
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
+
+            using var document = Tool.Document(done);
+
+            return ResultText.PerHarness(document);
+        }
+
+        await Assert.That(await run(["register", "--name", "demo", "--startup-timeout", "60", "--tool-timeout", "600", .. fakes.Arguments, "--", server])).IsEqualTo(
+            "Claude Code: added ours approve, settings-not-set\nCodex: added ours approve 60 600\nDeepSeek Harness: added ours approve 60 600");
+        await Assert.That(await run(["status", "--name", "demo", .. fakes.Arguments, "--", server])).IsEqualTo(
+            "Claude Code: ours approve\nCodex: ours approve 60 600\nDeepSeek Harness: ours approve 60 600");
+        await Assert.That(await run(["unregister", "--name", "demo", .. fakes.Arguments, "--", server])).IsEqualTo(
+            "Claude Code: removed absent -\nCodex: removed absent -\nDeepSeek Harness: removed absent -");
+    }
+
+    /// <summary>
     /// The documents hold the shape describe publishes: the keys each object must have
     /// and may have, and every published word from its list.
     /// </summary>
@@ -244,6 +318,7 @@ internal sealed class EndToEndTests
         using var describe = Tool.Document(described);
         var schema = describe.RootElement.GetProperty("output");
         var definitions = schema.GetProperty("$defs");
+        var names = describe.RootElement.GetProperty("harnesses").EnumerateArray().ToDictionary(harness => harness.GetProperty("id").GetString()!, harness => harness.GetProperty("name").GetString());
 
         string[][] runs =
         [
@@ -268,6 +343,7 @@ internal sealed class EndToEndTests
 
                 await Assert.That(Keys(result)).IsEqualTo(string.Join(' ', expected.Split(' ').Order(StringComparer.Ordinal)));
                 await Assert.That(Words(definitions.GetProperty("place").GetProperty("properties").GetProperty("harness"))).Contains(result.GetProperty("harness").GetString()!);
+                await Assert.That(result.GetProperty("harnessName").GetString()).IsEqualTo(names[result.GetProperty("harness").GetString()!]);
 
                 foreach (var advice in result.GetProperty("advice").EnumerateArray())
                 {

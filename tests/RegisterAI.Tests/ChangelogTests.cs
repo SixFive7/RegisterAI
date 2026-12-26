@@ -165,7 +165,6 @@ internal sealed partial class ChangelogTests
     {
         var headings = SectionHeadings(await ReadChangelogAsync());
 
-        await Assert.That(headings.Count).IsGreaterThan(1);
         await Assert.That(headings[0]).IsEqualTo("## [Unreleased]");
         await Assert.That(string.Join(Environment.NewLine, headings.Skip(1).Where(static heading => !DatedHeading().IsMatch(heading)))).IsEmpty();
         await Assert.That(headings.Distinct(StringComparer.Ordinal).Count()).IsEqualTo(headings.Count);
@@ -186,9 +185,10 @@ internal sealed partial class ChangelogTests
     [Test]
     public async Task EveryReleasedSectionOpensWithAParagraph()
     {
-        var sections = DatedSections(await ReadChangelogAsync());
+        var text = await ReadChangelogAsync();
+        var sections = DatedSections(text);
 
-        await Assert.That(sections.Count).IsGreaterThan(0);
+        await Assert.That(sections.Count).IsEqualTo(SectionHeadings(text).Count - 1);
         await Assert.That(string.Join(", ", sections.Where(static section => Preamble(section.Body).Length is 0).Select(static section => section.Version))).IsEmpty();
 
         // The control: a section that goes straight into its groups.

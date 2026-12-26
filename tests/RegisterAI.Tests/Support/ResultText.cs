@@ -37,6 +37,27 @@ internal static class ResultText
         string of(string name) => settings.GetProperty(name) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble().ToString(CultureInfo.InvariantCulture) : "-";
     }
 
+    /// <summary>
+    /// Every result as a line: the harness's name, what was done, the state, the approval with
+    /// the time limits where the harness has them, and the advice that something was not set.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The lines.</returns>
+    public static string PerHarness(JsonDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return string.Join('\n', document.RootElement.GetProperty("results").EnumerateArray().Select(result =>
+        {
+            var isChange = result.TryGetProperty("after", out var after);
+            var entry = isChange ? after : result;
+
+            return $"{result.GetProperty("harnessName").GetString()}: {(isChange ? result.GetProperty("action").GetString() + " " : string.Empty)}{entry.GetProperty("state").GetString()} "
+                + (entry.GetProperty("settings").ValueKind is JsonValueKind.Null ? entry.GetProperty("toolApproval").GetString() ?? "-" : Settings(entry))
+                + (Advice(result, "settings-not-set") is null ? string.Empty : ", settings-not-set");
+        }));
+    }
+
     /// <summary>Each harness command a result ran, as its verb, or <c>app-server</c>.</summary>
     /// <param name="result">The result.</param>
     /// <returns>The verbs in order.</returns>

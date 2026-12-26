@@ -12,7 +12,7 @@ internal sealed class ClaudeCodeHarnessTests
     /// <summary>
     /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, with a
     /// byte order mark or without one, and the error says why. A file in UTF-8 with the
-    /// mark is read as before.
+    /// mark is read all the same.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]

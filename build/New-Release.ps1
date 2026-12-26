@@ -21,7 +21,7 @@ Runs from a clean tree whose HEAD is pushed, whose CHANGELOG.md has a
 Each step stops the script on failure. A tag made in step 1 stays local until step 6.
 
 .PARAMETER Version
-The version, without the v: 0.1.0.
+The version, without the v: 1.0.0.
 
 .PARAMETER Draft
 Create the GitHub release as a draft.

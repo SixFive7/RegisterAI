@@ -48,8 +48,17 @@ Claude Code keeps a command as it is given and replaces `${NAME}` and `${NAME:-d
 when it starts the server. RegisterAI does the same when it works out whose entry it is.
 
 **A project's own entry**, in its `.mcp.json`, takes the place of yours in that project once
-the person has trusted the folder and approved that entry. A `claude -p` run starts it without
-a question, unless the person refused it.
+the person has trusted the folder and approved that entry. A `claude -p` run uses it in place of
+yours also when the person did neither, unless they refused it or switched it off, or the run
+leaves the project out with `--setting-sources`. The two are never merged. An entry added in that
+project with `--scope local` takes the place of both.
+
+- **`claude mcp get` and `claude mcp list` can show another entry than a `claude -p` run uses.** They
+  go by the trust and the approval: where nobody approved the project's entry they show yours, and
+  the run uses the project's.
+- **To keep a project's entry out of every `claude -p` run**, put
+  `"disabledMcpjsonServers": ["demo"]` in your own `settings.json`. That refuses the entry of that name
+  in every project, and yours is used, unless the project has one at local scope.
 
 ## Tool approval
 
@@ -68,9 +77,9 @@ organisation's settings on this PC say together, or null when your file cannot b
 that refuses wins over one that asks, and one that asks wins over one that approves.
 
 - **The rule names the server and not its program.** It holds for every server of that name,
-  one that a project defines included. A `claude -p` run starts a project's servers without a
-  question, unless the person refused one. Their tools then run when a rule approves them, and
-  are refused without one.
+  one that a project defines included. A `claude -p` run starts a project's server in place of
+  yours without a question, also in a folder nobody trusted, unless the person refused it. The
+  rule then lets its tools run; without a rule they are refused.
 - **`unregister` takes the rule out**, unless Claude Code still has another entry that needs
   it.
 - **A name that holds `__` or ends in `_` gets no rule**, because Claude Code would read it as
@@ -100,11 +109,11 @@ something: one with a comment, one that is not UTF-8, one that names a key twice
 
 ## Time limits
 
-None that RegisterAI sets. `--startup-timeout` and `--tool-timeout` are usage errors when you
-name this harness. By its documentation, read on 2026-12-25, Claude Code gives a server 30
-seconds to start (`MCP_TIMEOUT` changes that) and ends a call after 30 minutes without an answer
-or progress (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`). Both are environment variables, in
-milliseconds.
+None that RegisterAI sets. In a call for every harness, `--startup-timeout` and `--tool-timeout`
+change nothing here, and the advice `settings-not-set` says so. With `--harness claude-code` they are
+usage errors. By its documentation, read on 2026-12-25, Claude Code gives a server 30 seconds to
+start (`MCP_TIMEOUT` changes that) and ends a call after 30 minutes without an answer or progress
+(`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`). Both are environment variables, in milliseconds.
 
 ## What a person does next
 
@@ -160,9 +169,11 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 | Its own write makes the folder `settings.json.lock`, takes over one of 12 seconds old and not one of 8, and replaces the file through a temporary one | 2.1.353 | 2026-12-21 |
 | Its own write gives `settings.json` two spaces, line feeds and no byte order mark, whatever it had, and refuses a file with a comment | 2.1.358 | 2026-12-25 |
 | A `settings.json` whose `permissions` are of the wrong kind is ignored as a whole | 2.1.358 | 2026-12-25 |
-| `claude mcp get` shows a project's entry in place of the person's once the folder is trusted and the entry approved, whole and not merged | 2.1.358 | 2026-12-25 |
-| A `claude -p` run starts a project's server also where the folder is not trusted or nobody has approved the entry, but not one the person refused | 2.1.353 | 2026-12-21 |
-| A `claude -p` run refuses the tools of a project's server without a rule that approves them; tried in a trusted folder with the entry approved | 2.1.353 | 2026-12-21 |
+| `claude mcp get` and `claude mcp list` show a project's entry in place of the person's once the folder is trusted and the entry approved, whole and not merged; an approval in the person's own `settings.json` counts without the trust | 2.1.358 | 2026-12-26 |
+| A `claude -p` run uses a project's entry in place of the person's, whole and not merged, whether or not the folder is trusted and the entry approved, also when its program is missing; not with `--setting-sources user`, and neither one when the server is switched off in `/mcp` | 2.1.358 | 2026-12-26 |
+| A `claude -p` run uses the person's entry when `disabledMcpjsonServers` names the project's, in the person's `settings.json`, in `.claude\settings.json` or `settings.local.json` of the folder it starts in, or in what `.claude.json` holds for that folder | 2.1.358 | 2026-12-26 |
+| An entry at local scope wins over the project's and the person's, in a `claude -p` run and in `claude mcp get` | 2.1.358 | 2026-12-26 |
+| A `claude -p` run runs the tools of the server it uses when a rule in the person's `settings.json` approves them, and refuses them without one, whether or not the folder is trusted and the entry approved | 2.1.358 | 2026-12-26 |
 | The product name is `Claude Code` in the native, npm and VS Code files, and `Claude` in the desktop app's | 2.1.347 | 2026-12-15 |
 | npm leaves a script as `bin\claude.exe` when the package's install script did not run | npm 11.20.0 | 2026-12-15 |
 | VS Code names the installed version in `extensions.json` and the replaced ones in `.obsolete` | VS Code 1.150.0 | 2026-12-15 |
@@ -170,7 +181,10 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 
 ## Not covered
 
-- An entry in a project's `.mcp.json`. RegisterAI does not read it.
+- An entry in a project's `.mcp.json`, or one at local scope. `status` shows yours, also where
+  Claude Code uses the other.
+- Which entry a session with a screen uses. Only `claude mcp get`, `claude mcp list` and `claude -p`
+  were asked.
 - A rule for one tool: `toolApproval` can be `approve` while such a rule still asks or refuses.
 - Rules in a folder Claude Code does not list, settings an organisation sends from
   Anthropic's server, lists of allowed and denied servers, and hooks.

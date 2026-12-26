@@ -133,7 +133,7 @@ Override one only when yours has it:
 | `Launch(file, machine)` | The file that was found is started, and a batch file is refused. Yours can name another program, arguments that go first, and variables |
 | `Expand(command, variable)` | Variables in a command stay as they are |
 | `HeldAsync(run, entry)` | The approval and the time limits are those `ReadAsync` gave with the entry, if any |
-| `SettleAsync(run, result)` | No approval or time limit is written. With `--tool-approval` the advice says so, and `approve` gives exit code 6 |
+| `SettleAsync(run, result)` | No approval or time limit is written. With `--tool-approval` the advice says so, and `approve` gives exit code 6. A time limit that is not in `Settings` gets its advice from RegisterAI itself |
 | `ForgetAsync(run, result)` | Nothing is left outside the entry after `unregister` |
 | `RewriteAsync(run, before)` | An entry that has to change is removed and added again |
 | `AddAsync(run)`, `RemoveAsync(run)` | The two commands above are run. Yours gives what went wrong as a sentence, or null; RegisterAI reads the entry back whatever it gives |
@@ -167,10 +167,12 @@ included, and nothing you did not see.
 ## 4. Test it
 
 Add `tests/RegisterAI.Tests/<Name>HarnessTests.cs`, for all that is special about this harness.
-Three tests name every harness on purpose, so yours goes in there too:
+These tests name every harness on purpose, so yours goes in there too:
 
 - `EngineTests` has the list of published ids;
 - `Golden/status.json` is a whole `status`, with a result for each harness;
+- `EndToEndTests` and `RealHarnessTests` have calls that name no harness, and what each harness
+  answers;
 - `FailureTests` holds that no run fails in silence. Add a row for each failure of yours, with
   the exit code it has to give, and look at the rows that use `all`.
 
@@ -199,4 +201,4 @@ output with a line for each harness, so yours goes there too. The other pages st
 
 - `register`, `status` and `unregister` work with the real program, and the whole suite passes.
 - Its page has no empty heading, and every fact in it has a version and a day.
-- `--harness all` does the same as before for the other harnesses.
+- A call for all harnesses does the same as before for the other ones.

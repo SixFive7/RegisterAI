@@ -67,7 +67,7 @@ internal sealed partial class DeepSeekDump
         var on = Text(row, "disabled") switch { null or "false" => (bool?)true, "true" => false, _ => null };
         var config = row.GetValueOrDefault("config") as Dictionary<string, object> ?? [];
 
-        // The servers of the harness's own Settings page, which are all in one row.
+        // The servers in the list of the harness's own MCP manager, which are all in one row.
         foreach (var (name, value) in config.GetValueOrDefault("servers") as Dictionary<string, object> ?? [])
         {
             var managed = value as Dictionary<string, object> ?? [];

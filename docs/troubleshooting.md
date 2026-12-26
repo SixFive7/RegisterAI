@@ -37,7 +37,7 @@ When its folder is not on your PATH, write `.\RegisterAI.exe` in that folder in 
    `ours-stale`. Not every harness replaces a variable such as `${LOCALAPPDATA}`; a full path
    works in all of them.
 5. **Look in the project.** It can have an entry of the same name, which the harness can use
-   there in place of yours, or merge with yours. RegisterAI does not read it.
+   there in place of yours, or merge with yours. RegisterAI does not show it.
 6. **Start the server yourself**, with the `command` and `args` that `status` shows. RegisterAI
    does not start it, so it cannot tell whether it works.
 
@@ -59,11 +59,14 @@ again with `--timeout 60`.
 
 ## The harness was not found
 
-`error` names every place RegisterAI looked, and each file it passed over with the reason. Name
-the program yourself:
+When you do not use that harness, there is nothing to do: the call is for every harness RegisterAI
+knows, and one that is not on your PC does not make it fail while another is.
+
+When you do use it, `error` names every place RegisterAI looked, and each file it passed over with
+the reason. Name the program yourself:
 
 ```powershell
-registerai status --name demo --harness codex --harness-exe 'codex=C:\Tools\codex.exe'
+registerai status --name demo --harness-exe 'codex=C:\Tools\codex.exe'
 ```
 
 It has to be the program itself. A `.cmd` or `.bat` file is refused, unless the harness's page
@@ -99,7 +102,7 @@ approval can still be there.
 - the server's own command line does not come after `--`;
 - your shell emptied a value before RegisterAI saw it, such as `"$folder"` for a variable that is
   not set;
-- a time limit or an approval word that one of the harnesses you named does not have.
+- an approval word of one harness in a call for all of them: name that harness with `--harness`.
 
 `registerai help register` prints the options of one command.
 
@@ -107,9 +110,8 @@ approval can still be there.
 
 Look at `toolApproval` and at the `advice`.
 
-- **`toolApproval` is `none`.** Nothing approves the tools: the entry was made by hand or by an
-  older version of RegisterAI, or the last `register` had `--tool-approval unset`. Run
-  `register` without that option.
+- **`toolApproval` is `none`.** Nothing approves the tools: the entry was made by hand, or the last
+  `register` had `--tool-approval unset`. Run `register` without that option.
 - **You, or somebody else, set a rule or a mode that asks or refuses.** RegisterAI leaves it.
   `--tool-approval approve` writes over a setting that asks for this server alone. One that
   covers other servers too stays, as does one that refuses, and the advice says so.
@@ -132,9 +134,10 @@ never asks says so there.
 
 ## A tool is cut off
 
-The harness stops a tool that takes too long. Set `--tool-timeout` above the longest call your
-server makes, for a harness that has it. The limit without it is on the page of the
-[harness](harnesses/README.md), under "Time limits".
+The harness stops a tool that takes too long. The best remedy is in the server: a call that starts the
+work, and one that fetches the result. When you cannot change the server, give it
+[more time](guide.md#advanced-more-time-for-the-server). The limit a harness has by itself is on its
+[page](harnesses/README.md), under "Time limits".
 
 ## Report a problem
 

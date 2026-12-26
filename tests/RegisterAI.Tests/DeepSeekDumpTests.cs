@@ -67,7 +67,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(string.Join(' ', new[] { ("A B", "1"), ("a b", "1"), ("A B", "2"), ("a b", "2"), ("x: y", string.Empty), ("MULTI", "2") }.Select(asked => server.Entry.HasValue!(asked.Item1, asked.Item2)))).IsEqualTo("True True False False True True");
     }
 
-    /// <summary>The server under a name is the one the harness starts: in a row of either kind, in a group, or on the Settings page's own row; the later of two rows with one id, and the first that is on of two with one name.</summary>
+    /// <summary>The server under a name is the one the harness starts: in a row of either kind, in a group, or in the MCP manager's own row; the later of two rows with one id, and the first that is on of two with one name.</summary>
     /// <param name="rows">The rows, as id, name, command and whether it is on.</param>
     /// <param name="command">The command of the one that starts.</param>
     /// <returns>The test.</returns>
@@ -87,10 +87,10 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(new DeepSeekDump(Head + text.TrimEnd()).Server("demo")?.Entry!.Command).IsEqualTo(command);
     }
 
-    /// <summary>A server in a group and one the Settings page keeps are found, with the file their row is from, and one that is no local command says so. A time limit that only the harness can work out makes both not known.</summary>
+    /// <summary>A server in a group and one in the MCP manager's list are found, with the file their row is from, and one that is no local command says so. A time limit that only the harness can work out makes both not known.</summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task AServerInAGroupAndOneOfTheSettingsPageAreFound()
+    public async Task AServerInAGroupAndOneOfTheMcpManagerAreFound()
     {
         const string Rows = """
             # == @deepseek-ai/dsh-web-app, patched by X:\home\profiles\desktop\cordis.patch.yml

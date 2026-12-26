@@ -194,7 +194,7 @@ internal sealed class TimeLeftTests
     /// <summary>
     /// Once a rewrite has removed the old entry, the new one is written with whatever is
     /// left, because without it there is no entry at all. With nothing left it is not
-    /// started, as before, and the result says that the entry is gone.
+    /// started, and the result says that the entry is gone.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -263,7 +263,7 @@ internal sealed class TimeLeftTests
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 
-    /// <summary>A read is started while anything is left, and not when nothing is, as before.</summary>
+    /// <summary>A read is started while anything is left, and not when nothing is.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task AReadIsStartedWhileAnythingIsLeft()

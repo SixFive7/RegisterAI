@@ -53,7 +53,7 @@ internal sealed class CodexRewriteTests
     }
 
     /// <summary>
-    /// A foreign entry taken over is removed and added afresh, as before: it passes nothing
+    /// A foreign entry taken over is removed and added afresh: it passes nothing
     /// on, because what its table holds was chosen for somebody else's server, and it gets
     /// the approval a new entry gets. No advice names what it had.
     /// </summary>

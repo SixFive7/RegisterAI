@@ -97,7 +97,7 @@ internal sealed class DecisionTableTests
 
     /// <summary>
     /// With several harnesses the code is the first of 1, 4, 3, 5, 6 and 0 that applies, and
-    /// with --harness all a missing harness counts only when every harness is missing.
+    /// when every harness was asked for a missing one counts only when all are missing.
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
@@ -111,7 +111,7 @@ internal sealed class DecisionTableTests
         }
 
         var named = Bench.Parse("register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--", "x.exe");
-        var all = named with { AllHarnesses = true };
+        var all = Bench.Parse("register", "--name", "demo", "--", "x.exe");
 
         await Assert.That(Engine.ExitCode(named, [of(Change.RefusedForeign), of(Change.Failed)])).IsEqualTo(1);
         await Assert.That(Engine.ExitCode(named, [of(Change.RefusedForeign), of(Change.RefusedUnreadable)])).IsEqualTo(4);

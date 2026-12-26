@@ -103,7 +103,7 @@ internal static class Vocabulary
         ("restart-for-path", "The harness finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
         ("entry-disabled", "The caller's own entry is switched off in the harness, so the harness does not start the server. RegisterAI leaves it off."),
         ("entry-differs", "The caller's own entry names the command and was kept, and its arguments or variables are not those asked for. The text names what differs, a variable by its name and never its value; --replace writes what was asked."),
-        (SettingsNotSet, "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6 unless a choice of the person or of their organisation is why."),
+        (SettingsNotSet, "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6, unless a choice of the person or of their organisation is why, or a call for every harness has a time limit that this one does not have."),
         ("approval-overridden", "A rule outside the user's own settings wins over the approval of the server's tools: an organisation's, which holds in every project, or a project's, which holds there. Or a settings file of theirs was not read, so whether one wins is not known. RegisterAI changes neither."),
     ];
 
@@ -115,7 +115,7 @@ internal static class Vocabulary
         (2, "usage", "The command line was not understood. Nothing was run."),
         (3, "foreign", "Refused: the entry belongs to someone else."),
         (4, "unreadable", "Refused: a harness's configuration could not be read."),
-        (5, "harness-not-found", "The harness was not found. With --harness all, only when none was found."),
+        (5, "harness-not-found", "The harness was not found. In a call that names none, or all, only when none was found."),
         (6, "settings-not-set", "The entry is as asked, but a setting that goes with it is not."),
     ];
 

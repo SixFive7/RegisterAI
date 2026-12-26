@@ -18,7 +18,7 @@ The program is not signed. Compare it with the release's `SHA256SUMS` before you
 
 ## What RegisterAI can change
 
-- **One entry in each harness you name**, the one of the server's name, and only when it is
+- **One entry in each harness the call is for**, the one of the server's name, and only when it is
   yours or you pass `--take-over`.
 - **The approval and the time limits of that entry.**
 
@@ -30,15 +30,18 @@ network call of its own and needs no administrator rights. The
 
 ## What to know about the approval
 
-A `register` that does not say otherwise lets the harness run that server's tools without
-asking. Whoever calls RegisterAI for somebody else should tell them. `--tool-approval unset`
+A `register` that does not say otherwise lets every supported harness on the PC run that server's
+tools without asking. Whoever calls RegisterAI for somebody else should tell them. `--tool-approval unset`
 takes an approval away and writes none. A setting that asks or refuses stays, but
 `--tool-approval approve` writes over one that asks.
 
 - **An approval can be wider than the entry.** Where it is a rule beside the entry, it names the
   server and not its program, so it also holds for a server of that name that a project defines.
-- **A harness that never asks cannot be made to ask.** The
-  [list of harnesses](README.md#supported-harnesses) says which harness that is.
+  A harness can start that server in place of yours, in some runs without a question, and the
+  approval then lets its tools run. The page of each harness says when.
+- **There is a harness that RegisterAI cannot make ask.** The
+  [list of harnesses](README.md#supported-harnesses) says which harness that is. A call for every
+  harness registers there too.
 
 The page of each [harness](docs/harnesses/README.md) has the details, under "Tool approval".
 

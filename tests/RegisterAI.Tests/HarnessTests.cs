@@ -76,6 +76,28 @@ internal sealed class HarnessTests
     }
 
     /// <summary>
+    /// A harness without a time limit says so in a call for all that asks for one, and the
+    /// entry without it is a success, because the caller cannot know which harness has none.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task ATimeLimitAHarnessDoesNotHaveIsSaidInACallForAll()
+    {
+        using var bench = Bench.Create("samplelimit");
+        var sample = Sample(bench);
+        string[] limits = ["--startup-timeout", "unset", "--tool-timeout", "600"];
+
+        foreach (var step in new string[][] { ["--dry-run"], [], [], ["--replace"] })
+        {
+            var run = await RunAsync(bench, sample, "register", [.. limits, .. step, "--", bench.Server]);
+
+            await Assert.That(run.ExitCode).IsEqualTo(0);
+            await Assert.That(run.Results[0].Error).IsNull();
+            await Assert.That(run.Results[0].Advice.Single(advice => advice.Code is "settings-not-set").Text).IsEqualTo("Sample has no such time limit in an entry, so --tool-timeout changed nothing there.");
+        }
+    }
+
+    /// <summary>
     /// Without a program the file is still read, and a write is refused with every place that
     /// was looked in. A batch file of the harness's name is passed over there.
     /// </summary>
@@ -100,12 +122,8 @@ internal sealed class HarnessTests
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
-    private static Task<EngineResult> RunAsync(Bench bench, Harness harness, string verb, params string[] rest)
-    {
-        string[] which = verb is "status" ? [] : ["--harness", "all"];
-
-        return Engine.RunAsync(Bench.Parse([verb, "--name", "demo", .. which, .. rest]) with { Harnesses = [harness] }, bench.Machine);
-    }
+    private static Task<EngineResult> RunAsync(Bench bench, Harness harness, string verb, params string[] rest) =>
+        Engine.RunAsync(Bench.Parse([verb, "--name", "demo", .. rest]) with { Harnesses = [harness] }, bench.Machine);
 
     /// <summary>The sample harness, installed on the bench's PATH, with a stand-in for its two commands.</summary>
     private static SampleHarness Sample(Bench bench)

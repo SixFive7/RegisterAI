@@ -63,10 +63,12 @@ the choice to Codex.
 | `--tool-approval auto`, `prompt` or `writes` | Exactly that mode of Codex's own |
 | `--tool-approval unset` | Takes out `approve`, and leaves any other mode |
 
+- **`auto`, `prompt` and `writes` are Codex's own**, so a call with one of them needs
+  `--harness codex`. Without it the call is a usage error.
 - **`unset` leaves the choice to Codex, and `prompt` makes it ask.** Taking the line out of
   `config.toml` does not help, because the next `register` writes it again.
-- **To take out a mode such as `prompt`**, set `approve` first and `unset` after that, or
-  remove the line in `config.toml`.
+- **To take out a mode such as `prompt`**, set `approve` first and `unset` after that, both with
+  `--harness codex`, or remove the line in `config.toml`.
 
 `toolApproval` in the output is the mode, or `none` when the entry has none.
 
@@ -85,7 +87,7 @@ When a tool's time is up, Codex cancels the call and gives the model an error. P
 from the server do not extend it.
 
 ```powershell
-registerai register --name demo --harness codex --owned-root 'C:\Apps\Demo' --tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
+registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
 ## What a person does next

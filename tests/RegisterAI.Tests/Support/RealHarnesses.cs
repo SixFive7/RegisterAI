@@ -16,8 +16,8 @@ namespace RegisterAI.Tests.Support;
 /// Every run of a real harness goes through <see cref="Tool.Sandbox"/>, so each harness's own
 /// variable, <c>USERPROFILE</c>, <c>HOME</c> and the folders for temporary files and application
 /// data point into the test's scratch folder and Claude Code's own updater is off. The
-/// person's real configuration of Claude Code and Codex is read once at the end of each test,
-/// only to show that this run's folder is not in it.
+/// person's real configuration is read once at the end of each test, only to show that this
+/// run's folder is not in it.
 /// </para>
 /// <para>
 /// A machine without one of the harnesses skips these tests, loudly, and this is the one
@@ -91,8 +91,8 @@ internal static class RealHarnesses
     }
 
     /// <summary>
-    /// Which of the person's real Claude Code and Codex configuration files hold a test's
-    /// scratch folder. The files are read and never written, and the answer is their names
+    /// Which of the person's real configuration files of the harnesses hold a test's scratch
+    /// folder. The files are read and never written, and the answer is their names
     /// alone, so a failed test cannot print what is in them.
     /// </summary>
     /// <param name="scratch">The test's scratch folder.</param>
@@ -100,22 +100,25 @@ internal static class RealHarnesses
     public static Task<string> RealFilesHoldingAsync(Scratch scratch) =>
         FilesHoldingAsync(
             scratch,
-            RealFiles(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR"), Environment.GetEnvironmentVariable("CODEX_HOME")));
+            RealFiles(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR"), Environment.GetEnvironmentVariable("CODEX_HOME"), Environment.GetEnvironmentVariable("DSH_HOME")));
 
     /// <summary>
     /// The person's files a test could leave a mark in: Claude Code's user file and its
     /// settings.json, where register writes the approval of a server's tools, in the profile
-    /// and in the folder CLAUDE_CONFIG_DIR names; and Codex's user configuration, in the
-    /// profile and in the folder CODEX_HOME names.
+    /// and in the folder CLAUDE_CONFIG_DIR names; Codex's user configuration, in the profile and
+    /// in the folder CODEX_HOME names; and DeepSeek Harness's, in the profile and in the folder
+    /// DSH_HOME names.
     /// </summary>
     /// <param name="profile">The person's profile folder.</param>
     /// <param name="claudeConfig">The folder CLAUDE_CONFIG_DIR names, or null.</param>
     /// <param name="codexHome">The folder CODEX_HOME names, or null.</param>
+    /// <param name="deepSeekHome">The folder DSH_HOME names, or null.</param>
     /// <returns>The files, each once.</returns>
-    public static string[] RealFiles(string profile, string? claudeConfig, string? codexHome)
+    public static string[] RealFiles(string profile, string? claudeConfig, string? codexHome, string? deepSeekHome)
     {
         string[] claude = string.IsNullOrEmpty(claudeConfig) ? [] : [Path.Combine(claudeConfig, ".claude.json"), Path.Combine(claudeConfig, "settings.json")];
         string[] codex = string.IsNullOrEmpty(codexHome) ? [] : [Path.Combine(codexHome, "config.toml")];
+        string[] deepSeek = string.IsNullOrEmpty(deepSeekHome) ? [] : [Path.Combine(deepSeekHome, "cordis.patch.yml")];
 
         return
         [
@@ -123,6 +126,8 @@ internal static class RealHarnesses
                 .Concat(claude)
                 .Append(Path.Combine(profile, ".codex", "config.toml"))
                 .Concat(codex)
+                .Append(Path.Combine(profile, ".dsh", "cordis.patch.yml"))
+                .Concat(deepSeek)
                 .Select(Path.GetFullPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase),
         ];

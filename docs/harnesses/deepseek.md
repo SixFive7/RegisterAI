@@ -12,8 +12,8 @@
 [What RegisterAI relies on](#what-registerai-relies-on) | [Not covered](#not-covered)
 
 This page is about [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), the
-program with the command `dsh`. DeepSeek's models inside another harness need nothing from
-RegisterAI: register the server with that harness.
+program with the command `dsh`. DeepSeek's models inside another harness use the entry of that
+harness.
 
 ## At a glance
 
@@ -65,25 +65,35 @@ one it has not tried:
 Every other line stays, comments included, and so does what a person added in your own line.
 The entry holds for the desktop app, the web version and the command line.
 
-The harness writes this file too, when you change something in its settings, and then breaks
-RegisterAI's line over several. RegisterAI still knows that as its own.
+The harness writes this file too, when you change a setting that has a row in it, and then breaks
+RegisterAI's line over several. RegisterAI still knows that as its own. Other settings go in the
+file of the profile, such as `profiles\desktop\cordis.patch.yml` in the same folder.
 
 - **RegisterAI changes only a line of its own form.** An entry of the same name that was made
-  by hand, or on the app's Settings page, stays. `--take-over` and `--replace` fail on it, and
-  so does `unregister` when it is yours: take it out yourself.
-- **One from the app's Connectors page** `--take-over` and `--replace` do replace, and it is
-  back after `unregister`. What the app's pages write is in
-  `profiles\desktop\cordis.patch.yml` in the same folder, and `config` in the output names it.
+  by hand stays. `--take-over` and `--replace` fail on it, and so does `unregister` when it is
+  yours: take it out yourself.
+- **An entry from the Connectors tab of the app's Plugins page** is in the file of the profile, and
+  `config` in the output names that file. `--take-over` and `--replace` put yours in its place. After
+  `unregister` it is back. The tab is experimental, and off until a person switches it on.
+- **That tab can copy your server from another harness**, without its variables. `register` keeps the
+  copy. When your server has variables, the advice `entry-differs` says that they are not in it.
+  `unregister` cannot remove the copy, and gives exit code 1: take it out in the app.
 - **A name has at most 32 characters** here, and a longer one fails.
 - **Variables in a command are not replaced**, so give the full path.
 - **A project cannot have an entry of its own**, as far as its source shows.
 
 ## Tool approval
 
-DeepSeek Harness runs the tools of a server without asking, and has no setting for it per
-server. So there is nothing for RegisterAI to write, and `toolApproval` in the output is
-`approve`. `--tool-approval unset` cannot make it ask: the exit code is 0, and the advice
-`settings-not-set` says so. Register a server here only when you are content with that.
+DeepSeek Harness runs the tools of a server without asking, also one marked as destructive and
+also in its access mode Read Only, and has no setting for it per server. So there is nothing for
+RegisterAI to write, and `toolApproval` in the output is `approve`. `--tool-approval unset` cannot
+make it ask: the exit code is 0, and the advice `settings-not-set` says so. A call for every harness
+registers here too. To leave this one out, see
+[some harnesses and not all](../guide.md#advanced-some-harnesses-and-not-all).
+
+One access mode differs. With the experimental plugin "Auto authorization review" switched on, a
+person can choose Auto review: the model then looks at each call, and when it refuses one, the person
+is asked. A session in Chat mode does not get the tools of any server.
 
 ## Time limits
 
@@ -99,14 +109,15 @@ time with progress messages.
 ## What a person does next
 
 Start a new session. The desktop app and the web version start the server within seconds by
-themselves. The settings pages of the harness do not list it, because they show another kind
-of entry.
+themselves. The Connectors tab of the harness does not list it: it shows only servers that were
+added there. It also refuses a new one of the same name.
 
 - **A command without a folder** is looked for on the PATH the harness was started with. The
   advice `restart-for-path` says when it has to be restarted.
 - **An entry that is switched off** is not started, and `enabled` is then false. Its row says
-  `"disabled": true`, or `"enabled": false` for a server of the app's Settings page. Take that
-  out to switch it on. The advice `entry-disabled` names the file.
+  `"disabled": true`, or `"enabled": false` for a server in the list of the harness's own MCP
+  manager. Take that out to switch it on. The advice `entry-disabled` names the file. One from the
+  Connectors tab is switched on in that tab.
 
 ## When something fails
 
@@ -147,7 +158,10 @@ Tried on Windows 11 x64 on 2026-12-25, with the npm package 0.3.0-rc.4 and the d
 | A file that is empty, holds only comments or is not valid YAML stops the harness from starting; a missing file and `[]` do not | npm |
 | The dump prints each row with the values of its variables | Both |
 | The dump cuts the blanks off the end of each group of rows, so a last value without quotes can have lost one | npm, read in the package, on 2026-12-26 |
-| The settings editor writes the whole file again with the package's `yaml` library, which breaks a line of more than 80 characters over several | npm, tried with that library alone, on 2026-12-26 |
+| The settings editor writes the home file only when that has a row for the changed setting, and then breaks a line of more than 80 characters over several | Both, on the harness's own page, on 2026-12-26 |
+| A tool call in a session works, the tool is named `mcp__<server>__<tool>`, and it runs without a question in Read Only, Workspace Write and Full access, also one marked as destructive | npm, in the web version; the app, in the page it serves and without its window; on 2026-12-26 |
+| Chat mode does not offer the tools of a server, and in Auto review a call the model refuses waits for the person | The same two, on 2026-12-26 |
+| The Connectors tab refuses a server with the name of an entry in the home file | The same two, on 2026-12-26 |
 | Arguments with quotes, `%` and letters that are not ASCII arrive unchanged, and `${LOCALAPPDATA}` in a command is not replaced | npm |
 | Of two rows with one server name the first is used, and the harness warns about the other; of two with one id the last | npm |
 | Tools run without a question in `headless` and `sdk-preset`, also one marked as destructive | npm |
@@ -158,8 +172,9 @@ Tried on Windows 11 x64 on 2026-12-25, with the npm package 0.3.0-rc.4 and the d
 
 ## Not covered
 
-- A tool call in the desktop app or the web version: nobody tried one.
-- A row in the file of another profile than the desktop app's, such as `web`. The harness uses
-  it there, and RegisterAI does not see it.
+- The desktop app with its own window. Tool calls were tried in the page that the app serves.
+- A row in the file of another profile than the desktop app's, such as `web`. RegisterAI does not
+  see it: `status` says `absent`, and after a `register` the web version uses your entry in its
+  place, without a word about it. After `unregister` it is back.
 - Whether the server starts. The harness reads the line without starting it.
 - The Python package of the harness.

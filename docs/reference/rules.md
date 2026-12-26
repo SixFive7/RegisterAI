@@ -8,6 +8,7 @@ differs is on the harness's [own page](../harnesses/README.md).
 - [What each command does in each state](#what-each-command-does-in-each-state)
 - [A write counts when it reads back](#a-write-counts-when-it-reads-back)
 - [A write starts only while there is time](#a-write-starts-only-while-there-is-time)
+- [One call writes to a harness at a time](#one-call-writes-to-a-harness-at-a-time)
 - [Tool approval](#tool-approval)
 - [Finding a harness](#finding-a-harness)
 - [What it changes, and what it never touches](#what-it-changes-and-what-it-never-touches)
@@ -16,9 +17,9 @@ differs is on the harness's [own page](../harnesses/README.md).
 ## Where an entry counts
 
 Every entry RegisterAI writes belongs to the Windows user and applies in every project. The one
-exception is a project that has an entry of the same name itself: a harness can use that one
-there in place of yours, or merge the two. Each harness page says when. RegisterAI does not read
-or write such an entry.
+exception is a project that has an entry of the same name, in its own files or in your
+configuration for that project alone: a harness can use that one there in place of yours, or
+merge the two. Each harness page says when. RegisterAI does not show or write such an entry.
 
 ## Whose entry it is
 
@@ -72,8 +73,9 @@ There is one exception. When a harness stops while it changes your own entry in 
 says whether it did, the write counts if the entry is as you asked and was not so before.
 
 An approval or a time limit is read back as well. When one of them is not as asked, the entry
-stays and the exit code is 6, unless a rule that a person or an organisation chose is why: then
-the advice says so.
+stays and the exit code is 6. Two things are no failure, and an advice names them: a rule that a
+person or an organisation chose and that wins, and a time limit that a harness does not have, in a
+call for every harness.
 
 ## A write starts only while there is time
 
@@ -81,12 +83,27 @@ the advice says so.
 file of the harness behind, which makes the next change wait. So RegisterAI starts one only
 while 3 seconds are left, or half of `--timeout` when that is less. Before an entry is removed
 and added again, twice that has to be left: with a `--timeout` of 6 or less that is never so.
+[Waiting for another call](#one-call-writes-to-a-harness-at-a-time) takes from the same time.
 
 When too little is left, that write is not started, and `error` says how much was needed. What
 was written before it stays. Pass a longer `--timeout` then. A read starts while anything is
 left, and what follows a remove starts with whatever is left, because stopping there would lose
 the entry. A time limit alone, in a line RegisterAI writes itself, is written with whatever is
 left too: that file is replaced in one step.
+
+## One call writes to a harness at a time
+
+Two programs can call RegisterAI at the same moment, for example when Windows starts. A harness
+that reads its file, changes it and writes it back whole would then undo what the other call just
+wrote. So a `register` or `unregister` that comes to a harness where another call is at work waits
+until that call is done there. `status` and `--dry-run` do not wait.
+
+A call waits no more once a third of its `--timeout` is over, which is 10 seconds by default. It then
+goes on all the same, so that a harness that hangs in one call does not stop the others. When many
+programs call at once on a slow PC, a change can then be `failed`: run it again.
+
+The calls see each other when they have the same folder for temporary files, as all programs of one
+user normally do.
 
 ## Tool approval
 
@@ -103,7 +120,7 @@ whoever registers a server has chosen to use it.
   over a setting that asks.
 - **`unset` has to be passed every time.** An entry without an approval looks like one that
   never had it, so the next `register` without the option approves it.
-- **Every harness takes the option**, so one call can name them all. A harness that never
+- **Every harness takes the option**, so one call can be for all of them. A harness that never
   asks has nothing to write. `unset` cannot make it ask, and the advice says so.
 - **`unregister` takes the approval out** that `register` wrote, unless another entry there
   needs the same rule.

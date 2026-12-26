@@ -83,7 +83,7 @@ internal static class HelpText
 
         Section(text, "QUOTING");
         Paragraph(text, "Everything after -- reaches the harness unchanged. Your shell must not change it first.");
-        Paragraph(text, "PowerShell and bash: single quotes, '${LOCALAPPDATA}/App/server.exe'.");
+        Paragraph(text, "PowerShell and bash: single quotes, 'C:\\Apps\\Demo\\demo-mcp.exe', so that a $ stays as it is. Give a full path: not every harness replaces a variable in it.");
         Paragraph(text, "cmd.exe expands %NAME% even inside double quotes; it leaves ${NAME} alone.");
         Paragraph(text, "Run with --dry-run to see exactly what arrived.");
 

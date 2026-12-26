@@ -10,7 +10,7 @@ internal static class ToolVersion
 {
     /// <summary>
     /// The informational version MinVer derived from the nearest tag, for example
-    /// <c>0.1.0</c>, or <c>0.1.1-alpha.0.3</c> three commits after it.
+    /// <c>1.0.0</c>, or <c>1.0.1-alpha.0.3</c> three commits after it.
     /// </summary>
     public static string Text { get; } =
         typeof(ToolVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion

@@ -63,6 +63,7 @@ internal static class Report
             {
                 writer.WriteStartObject();
                 writer.WriteString("harness", item.Harness.Info.Id);
+                writer.WriteString("harnessName", item.Harness.Info.Name);
                 writer.WriteNullableString("harnessPath", item.HarnessPath);
                 writer.WriteNullableString("config", item.Config);
 

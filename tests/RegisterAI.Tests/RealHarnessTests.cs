@@ -354,6 +354,47 @@ internal sealed class RealHarnessTests
     }
 
     /// <summary>
+    /// The call every program should make, which names no harness: one register, one repeat, one
+    /// status and one unregister, each through the three real harnesses, with the time limits
+    /// set where the harness has them.
+    /// </summary>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task OneCallThatNamesNoHarnessDoesTheThreeRealOnes()
+    {
+        var real = await RealHarnesses.RequireAsync();
+        var deepSeek = RealHarnesses.Installed(Bench.DeepSeek);
+
+        using var scratch = Scratch.Create("real-all");
+        var sandbox = Tool.Sandbox(scratch);
+        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
+        var server = Path.Combine(root, "demo-mcp.exe");
+        var name = RealHarnesses.ServerName(scratch);
+
+        RealHarnesses.SeedClaude(sandbox);
+        await File.WriteAllTextAsync(server, "a server");
+
+        async Task<string> run(string verb, params string[] options)
+        {
+            var done = await RunAsync(sandbox, [verb, "--name", name, "--owned-root", root, .. real.Arguments, "--harness-exe", "deepseek-harness=" + deepSeek, .. options, "--", server]);
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
+
+            using var document = Tool.Document(done);
+
+            return ResultText.PerHarness(document);
+        }
+
+        string[] limits = ["--startup-timeout", "60", "--tool-timeout", "600"];
+
+        await Assert.That(await run("register", limits)).IsEqualTo("Claude Code: added ours approve, settings-not-set\nCodex: added ours approve 60 600\nDeepSeek Harness: added ours approve 60 600");
+        await Assert.That(await run("register", limits)).IsEqualTo("Claude Code: none ours approve, settings-not-set\nCodex: none ours approve 60 600\nDeepSeek Harness: none ours approve 60 600");
+        await Assert.That(await run("status")).IsEqualTo("Claude Code: ours approve\nCodex: ours approve 60 600\nDeepSeek Harness: ours approve 60 600");
+        await Assert.That(await run("unregister")).IsEqualTo("Claude Code: removed absent -\nCodex: removed absent -\nDeepSeek Harness: removed absent -");
+        await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
+    }
+
+    /// <summary>
     /// A variable in a command is stored as written by both harnesses: the read-back
     /// compares the stored command with the one given, character for character.
     /// </summary>
@@ -413,25 +454,27 @@ internal sealed class RealHarnessTests
     /// </summary>
     /// <returns>The test.</returns>
     [Test]
-    public async Task TheCheckReadsClaudeCodesSettingsBesideTheConfigurationOfBothHarnesses()
+    public async Task TheCheckReadsClaudeCodesSettingsBesideTheConfigurationOfEveryHarness()
     {
         using var scratch = Scratch.Create("real-list");
         var rule = "{\"permissions\":{\"allow\":[\"mcp__" + Path.GetFileName(scratch.Folder) + "__*\"]}}";
         var profile = Directory.CreateDirectory(scratch.In("profile", ".claude")).Parent!.FullName;
         var config = Directory.CreateDirectory(scratch.In("config")).FullName;
         var codex = Directory.CreateDirectory(scratch.In("codex")).FullName;
+        var deepSeek = Directory.CreateDirectory(scratch.In("dsh")).FullName;
 
         await File.WriteAllTextAsync(Path.Combine(profile, ".claude", "settings.json"), rule);
 
-        await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, RealHarnesses.RealFiles(profile, null, null))).IsEqualTo("settings.json");
+        await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, RealHarnesses.RealFiles(profile, null, null, null))).IsEqualTo("settings.json");
 
         File.Delete(Path.Combine(profile, ".claude", "settings.json"));
         await File.WriteAllTextAsync(Path.Combine(config, ".claude.json"), rule);
         await File.WriteAllTextAsync(Path.Combine(config, "settings.json"), rule);
         await File.WriteAllTextAsync(Path.Combine(codex, "config.toml"), "[mcp_servers.demo]\ncommand = '" + scratch.In("demo-mcp.exe") + "'\n");
+        await File.WriteAllTextAsync(Path.Combine(deepSeek, "cordis.patch.yml"), "- insert:\n    - config:\n        command: '" + scratch.In("demo-mcp.exe") + "'\n");
 
-        await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, RealHarnesses.RealFiles(profile, config, codex))).IsEqualTo(".claude.json settings.json config.toml");
-        await Assert.That(RealHarnesses.RealFiles(profile, Path.Combine(profile, ".claude"), Path.Combine(profile, ".codex")).Length).IsEqualTo(4);
+        await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, RealHarnesses.RealFiles(profile, config, codex, deepSeek))).IsEqualTo(".claude.json settings.json config.toml cordis.patch.yml");
+        await Assert.That(RealHarnesses.RealFiles(profile, Path.Combine(profile, ".claude"), Path.Combine(profile, ".codex"), Path.Combine(profile, ".dsh")).Length).IsEqualTo(5);
     }
 
     /// <summary>A server path with a non-ASCII letter is stored and read back unchanged by both real harnesses.</summary>
@@ -530,6 +573,7 @@ internal sealed class RealHarnessTests
         await Assert.That(await File.ReadAllTextAsync(file)).StartsWith(Theirs + "- {\"insert\":");
         await Assert.That(await run("unregister", "demo")).IsEqualTo("removed absent null -");
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(Theirs);
+        await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
         await Assert.That(string.Join(' ', Directory.EnumerateFileSystemEntries(sandbox["DSH_HOME"]!).Select(Path.GetFileName))).IsEqualTo("cordis.patch.yml");
         await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-*")).IsEmpty();
     }

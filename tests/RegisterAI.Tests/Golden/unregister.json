@@ -15,6 +15,7 @@
   "results": [
     {
       "harness": "claude-code",
+      "harnessName": "Claude Code",
       "harnessPath": "<scratch>\\harnesses\\claude.exe",
       "config": "<scratch>\\profile\\.claude\\.claude.json",
       "before": {
@@ -68,6 +69,7 @@
     },
     {
       "harness": "codex",
+      "harnessName": "Codex",
       "harnessPath": "<scratch>\\harnesses\\codex.exe",
       "config": "<scratch>\\profile\\.codex\\config.toml",
       "before": {

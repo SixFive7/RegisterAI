@@ -93,7 +93,7 @@ internal sealed record Request
     /// <summary>The harnesses asked about, in the fixed order, each once.</summary>
     public IReadOnlyList<Harness> Harnesses { get; init; } = [];
 
-    /// <summary>Whether the harnesses were asked for as <c>all</c>, which changes when exit code 5 applies.</summary>
+    /// <summary>Whether every harness was asked for, as <c>all</c> or by naming none, which changes when exit code 5 applies.</summary>
     public bool AllHarnesses { get; init; }
 
     /// <summary>Folders under which a command is the caller's own.</summary>
@@ -179,7 +179,7 @@ internal static partial class CommandLine
     public const int MaximumLimitSeconds = 86400;
 
     /// <summary>The option that sets each time limit.</summary>
-    private static readonly (string Option, Setting Setting)[] Limits = [("--startup-timeout", Setting.StartupTimeout), ("--tool-timeout", Setting.ToolTimeout)];
+    public static readonly (string Option, Setting Setting)[] Limits = [("--startup-timeout", Setting.StartupTimeout), ("--tool-timeout", Setting.ToolTimeout)];
 
     private static readonly string[] HarnessWords = [.. HarnessList.All.Select(harness => harness.Info.Id), "all"];
 
@@ -187,17 +187,17 @@ internal static partial class CommandLine
     public static IReadOnlyList<OptionSpec> Options { get; } =
     [
         new("--name", "server", "The server's name in the harness. Letters, digits, '-' and '_'."),
-        new("--harness", "id", $"{Either(HarnessWords)}. Repeatable. Default for status: all.", Repeatable: true, Values: HarnessWords),
         new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
         new(ApprovalWords.Option, "word", ApprovalText(), Values: [.. HarnessList.All.SelectMany(harness => Words(harness.Info)).Distinct()]),
-        new("--startup-timeout", "seconds|unset", LimitText("the server to start", Setting.StartupTimeout)),
-        new("--tool-timeout", "seconds|unset", LimitText("one call of a tool", Setting.ToolTimeout)),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
         new("--take-over", null, "Replace a foreign entry. Pass it only when a person has just asked for exactly that."),
         new("--dry-run", null, "Decide and report; run nothing that writes."),
         new("--timeout", "seconds", "Budget for the whole run. Default 30."),
-        new("--harness-exe", "id=path", "Use this executable for a harness, in place of the search. Not a batch file, unless the harness is looked for as one. Repeatable.", Repeatable: true),
+        new("--startup-timeout", "seconds|unset", LimitText("the server to start", Setting.StartupTimeout)),
+        new("--tool-timeout", "seconds|unset", LimitText("one call of a tool", Setting.ToolTimeout)),
+        new("--harness", "id", $"Seldom needed: without it the call is for every harness, also those a later version adds. For some alone: {Either(HarnessWords)}. Repeatable.", Repeatable: true, Values: HarnessWords),
+        new("--harness-exe", "id=path", "Seldom needed: use this executable for a harness, in place of the search. Not a batch file, unless the harness is looked for as one. Repeatable.", Repeatable: true),
     ];
 
     /// <summary>Every verb, in the order help lists them.</summary>
@@ -210,7 +210,7 @@ internal static partial class CommandLine
             "Report, per harness, whether <server> is registered and whose entry it is. Reads only.",
             "--name <server> [options] [-- <command> [args...]]",
             ["--name"],
-            ["--harness", "--owned-root", "--timeout", "--harness-exe"],
+            ["--owned-root", "--timeout", "--harness", "--harness-exe"],
             Tail.Optional,
             [["status", "--name", "demo"], ["status", "--name", "demo", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"]]),
         new(
@@ -218,23 +218,23 @@ internal static partial class CommandLine
             "register",
             Writes: true,
             "Make the entry exist and name <command>. Its tools then run without asking, unless the entry, the call or a person's own settings say otherwise. Safe to repeat.",
-            "--name <server> --harness <id> [options] -- <command> [args...]",
-            ["--name", "--harness"],
-            ["--owned-root", "--env", ApprovalWords.Option, "--startup-timeout", "--tool-timeout", "--replace", "--take-over", "--dry-run", "--timeout", "--harness-exe"],
+            "--name <server> [options] -- <command> [args...]",
+            ["--name"],
+            ["--owned-root", "--env", ApprovalWords.Option, "--replace", "--take-over", "--dry-run", "--timeout", "--startup-timeout", "--tool-timeout", "--harness", "--harness-exe"],
             Tail.Required,
             [
-                ["register", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
+                ["register", "--name", "demo", "--owned-root", @"C:\Apps\Demo", "--", @"C:\Apps\Demo\demo-mcp.exe"],
             ]),
         new(
             Verb.Unregister,
             "unregister",
             Writes: true,
             "Remove the entry, only if it is the caller's own. Safe to repeat.",
-            "--name <server> --harness <id> [options] [-- <command> [args...]]",
-            ["--name", "--harness"],
-            ["--owned-root", "--dry-run", "--timeout", "--harness-exe"],
+            "--name <server> [options] [-- <command> [args...]]",
+            ["--name"],
+            ["--owned-root", "--dry-run", "--timeout", "--harness", "--harness-exe"],
             Tail.Optional,
-            [["unregister", "--name", "demo", "--harness", "all", "--owned-root", @"C:\Apps\Demo"]]),
+            [["unregister", "--name", "demo", "--owned-root", @"C:\Apps\Demo"]]),
         new(Verb.Describe, "describe", Writes: false, "Print the verbs, options, harnesses, exit codes and output schema as JSON.", string.Empty, [], [], Tail.None, [["describe"]]),
         new(Verb.License, "license", Writes: false, "Print the licence terms.", string.Empty, [], [], Tail.None, [["license"]]),
         new(Verb.Help, "help", Writes: false, "Print this text, or one verb's part of it.", "[verb]", [], [], Tail.None, [["help", "register"]]),
@@ -248,10 +248,10 @@ internal static partial class CommandLine
 
     private static string ApprovalText() =>
         "approve: the harness runs the server's tools without asking, also where a setting asks; one that refuses stays. unset: an approval is taken away, any other word stays, and none is written in this run. Not given, approve is written where nothing is set. Every harness takes these two."
-        + string.Concat(HarnessList.All.Select(harness => harness.Info).Where(harness => harness.ApprovalWords.Count > 0).Select(harness => $" {harness.Name} also takes {Either(harness.ApprovalWords)}, written as it is."));
+        + string.Concat(HarnessList.All.Select(harness => harness.Info).Where(harness => harness.ApprovalWords.Count > 0).Select(harness => $" {harness.Name} also takes {Either(harness.ApprovalWords)}, in a call with --harness {harness.Id} and no other harness."));
 
     private static string LimitText(string what, Setting setting) =>
-        $"How long the harness waits for {what}: a whole number of seconds from 1 to {MaximumLimitSeconds}, or unset for the harness's own limit. Not given, it is left as it is. For {string.Join(" and ", HarnessList.All.Where(harness => harness.Info.Settings.Contains(setting)).Select(harness => harness.Info.Name))}.";
+        $"Seldom needed: how long the harness waits for {what}, a whole number of seconds from 1 to {MaximumLimitSeconds}, or unset for the harness's own limit. Not given, it is left as it is. {string.Join(" and ", HarnessList.All.Where(harness => harness.Info.Settings.Contains(setting)).Select(harness => harness.Info.Name))} have it; in a call for every harness, the result of another says in an advice that it has none.";
 
     /// <summary>An option's row.</summary>
     /// <param name="name">The option, with its dashes.</param>
@@ -465,13 +465,14 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
-        // A harness asked for that lacks a word or an option would be left without what the
-        // call asks, so nothing runs for any of them.
+        // A harness that lacks a word would be left asking or not asking otherwise than the
+        // call says, so nothing runs for any of them. A time limit is refused only for a harness
+        // the call names: one that names none cannot know which has it, and each says so.
         var approval = one(ApprovalWords.Option);
 
         if (approval is not null && harnesses.Find(harness => !Words(harness.Info).Contains(approval))?.Info is { } without)
         {
-            var other = HarnessList.All.Any(harness => harness.Info.ApprovalWords.Contains(approval)) ? $" Give {without.Id} a call of its own." : string.Empty;
+            var other = HarnessList.All.Any(harness => harness.Info.ApprovalWords.Contains(approval)) ? " Name with --harness only harnesses that have it." : string.Empty;
 
             return Usage(spec, $"{ApprovalWords.Option} '{approval}' is not a word for {without.Name}, which takes {Either(Words(without))}.{other}");
         }
@@ -485,9 +486,9 @@ internal static partial class CommandLine
                 continue;
             }
 
-            if (harnesses.Find(harness => !harness.Info.Settings.Contains(setting))?.Info is { } lacking)
+            if (!all && harnesses.Find(harness => !harness.Info.Settings.Contains(setting))?.Info is { } lacking)
             {
-                return Usage(spec, $"{option} is not an option for {lacking.Name}, which has no such setting. Give {lacking.Id} a call of its own, without it.");
+                return Usage(spec, $"{option} is not an option for {lacking.Name}, which has no such setting. Leave --harness out, and every harness that has it gets it, or name only those.");
             }
 
             if (value is ApprovalWords.Unset)

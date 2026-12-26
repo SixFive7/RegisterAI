@@ -91,6 +91,9 @@ internal sealed record EngineResult(IReadOnlyList<HarnessResult> Results, int Ex
 /// </remarks>
 internal static class Engine
 {
+    /// <summary>What Windows answers about a file another program holds, as .NET gives it.</summary>
+    private const int SharingViolation = unchecked((int)0x80070020);
+
     /// <summary>Runs status, register or unregister for every harness asked about.</summary>
     /// <param name="request">What was asked.</param>
     /// <param name="machine">The machine.</param>
@@ -105,6 +108,8 @@ internal static class Engine
 
         foreach (var harness in request.Harnesses)
         {
+            using var turn = await TurnAsync(harness, request, machine, started).ConfigureAwait(false);
+
             results.Add(await ExecuteAsync(harness, new HarnessRun(harness, request, machine, started)).ConfigureAwait(false));
         }
 
@@ -113,7 +118,7 @@ internal static class Engine
 
     /// <summary>
     /// The exit code: the first of 1, 4, 3, 5, 6 and 0 that any harness's result calls for,
-    /// except that with <c>--harness all</c> a harness that was not found counts only when
+    /// except that when every harness was asked for, one that was not found counts only when
     /// none was found.
     /// </summary>
     /// <param name="request">The request.</param>
@@ -249,6 +254,44 @@ internal static class Engine
         return differs.Count is 0 ? null : string.Join("; ", differs);
     }
 
+    /// <summary>
+    /// Lets one call at a time write to a harness: two programs can register their servers at one
+    /// moment, and a harness that reads its file, changes it and writes it back whole then undoes
+    /// what the other call had just written. A call that writes holds an empty file open meanwhile,
+    /// and Windows deletes it when the turn is over or the call ends, however it ends. No call waits
+    /// any more once a third of its time is over, and a folder that takes no file is no reason to
+    /// wait: the call then goes on without a turn, and reads back what it wrote as ever. Every
+    /// program that uses RegisterAI ships its own copy, so the file's name and folder have to stay
+    /// the same in each version.
+    /// </summary>
+    private static async Task<FileStream?> TurnAsync(Harness harness, Request request, Machine machine, long started)
+    {
+        if (request.DryRun || request.Verb is not (Verb.Register or Verb.Unregister))
+        {
+            return null;
+        }
+
+        for (var refused = 0; ; await Task.Delay(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false))
+        {
+            try
+            {
+                return new FileStream(Path.Combine(machine.Temporary, $"registerai-{harness.Info.Id}.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException held) when (held.HResult is SharingViolation && machine.Clock.GetElapsedTime(started) < request.Timeout / 3)
+            {
+                // Another call has its turn.
+            }
+            catch (UnauthorizedAccessException) when (++refused is 1)
+            {
+                // Windows refuses a file it is just deleting, which a call that ends leaves for a moment.
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
     private static async Task<HarnessResult> ExecuteAsync(Harness harness, HarnessRun run)
     {
         var request = run.Request;
@@ -290,10 +333,33 @@ internal static class Engine
 
         if (request.Verb is Verb.Register)
         {
-            return result is { Action: Change.None or Change.Added or Change.Replaced, After.IsOwn: true } ? await harness.SettleAsync(run, result).ConfigureAwait(false) : result;
+            return result is { Action: Change.None or Change.Added or Change.Replaced, After.IsOwn: true } ? WithLacking(harness, request, await harness.SettleAsync(run, result).ConfigureAwait(false)) : result;
         }
 
         return result.Action is Change.Removed || result is { Action: Change.None, Before.State: State.Absent } ? await harness.ForgetAsync(run, result).ConfigureAwait(false) : result;
+    }
+
+    /// <summary>
+    /// The result with an advice that names each time limit of the call the harness has none
+    /// for. Only a call for every harness comes here with one, because the command line refuses
+    /// it for a harness that is named. It is no error: the caller did not ask it of this one.
+    /// </summary>
+    private static HarnessResult WithLacking(Harness harness, Request request, HarnessResult result)
+    {
+        var lacking = new List<string>();
+
+        foreach (var (option, setting) in CommandLine.Limits)
+        {
+            if (request.Settings.TryGetValue(setting, out var asked) && asked is not null && !harness.Info.Settings.Contains(setting))
+            {
+                lacking.Add(option);
+            }
+        }
+
+        return lacking.Count is 0 ? result : result with
+        {
+            Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, $"{harness.Info.Name} has no such time limit in an entry, so {string.Join(" and ", lacking)} changed nothing there.")],
+        };
     }
 
     private static async Task<HarnessResult> WriteAsync(Harness harness, HarnessRun run, EntryView before, Change change)

@@ -28,7 +28,7 @@ headlines and loses the per-entry links, and the script says which shape it wrot
 Exit code 0 when the body is written, 1 when the script refuses.
 
 .PARAMETER Version
-The version whose section becomes the body, without the v: 0.3.0.
+The version whose section becomes the body, without the v: 1.0.0.
 
 .PARAMETER Destination
 Where the body is written: UTF-8 without a byte order mark, LF line ends.
@@ -48,7 +48,7 @@ The length at which the per-entry links are dropped. A parameter so that a test 
 reach it without a large changelog.
 
 .EXAMPLE
-pwsh build/New-ReleaseNotes.ps1 -Version 0.3.0 -Destination .work/notes.md
+pwsh build/New-ReleaseNotes.ps1 -Version 1.0.0 -Destination .work/notes.md
 #>
 #Requires -Version 7.2
 [CmdletBinding()]

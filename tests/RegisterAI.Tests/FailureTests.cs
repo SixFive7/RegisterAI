@@ -191,6 +191,9 @@ internal sealed class FailureTests
             yield return new($"{harness}, status of nothing", 0, ["status", harness], HasDeepSeek);
         }
 
+        yield return new("all, time limits that one of them does not have", 0, ["register", "all", "--startup-timeout", "60", "--tool-timeout", "600"], HasDeepSeek);
+        yield return new("all, a time limit Codex does not take", 6, ["register", "all", "--tool-timeout", "600"], HasDeepSeek + (bench => bench.Variables[CodexModel.LacksVariable] = "tool_timeout_sec"));
+        yield return new("all, a time limit DeepSeek Harness does not take", 6, ["register", "all", "--tool-timeout", "5"], OwnEntries + Answers("--profile", Faults[0].Outcome, from: 2));
         yield return new("a missing harness with all", 0, ["register", "all"], NoCodex) { Said = true };
         yield return new("a missing harness with all, status", 0, ["status", "all"], NoCodex) { Said = true };
         yield return new("an own entry with other arguments, which is kept", 0, codex, OldCodex);
@@ -493,7 +496,7 @@ internal sealed class FailureTests
     /// <param name="Plant">What makes it go that way.</param>
     private sealed record Row(string Name, int ExitCode, string[] Command, Action<Bench>? Plant = null)
     {
-        /// <summary>Whether an error is in the document: with every exit code but 0, and for a harness that <c>--harness all</c> did not find.</summary>
+        /// <summary>Whether an error is in the document: with every exit code but 0, and for a harness that a call for all did not find.</summary>
         public bool Said { get; init; } = ExitCode is not 0;
 
         /// <summary>How the row has to end.</summary>

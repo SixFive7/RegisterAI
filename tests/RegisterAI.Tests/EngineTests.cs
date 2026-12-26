@@ -480,7 +480,7 @@ internal sealed class EngineTests
         await Assert.That(Machine.Real().PackageFolders("not a family name").Count).IsEqualTo(0);
     }
 
-    /// <summary>The harnesses, always in the same order, whatever order they were asked in, and <c>all</c> for every harness there is.</summary>
+    /// <summary>The harnesses, always in the same order, whatever order they were asked in, and every harness there is for <c>all</c> and for a call that names none.</summary>
     /// <returns>The test.</returns>
     [Test]
     public async Task TheHarnessesAreListedInAFixedOrderWithDistinctIds()
@@ -489,7 +489,17 @@ internal sealed class EngineTests
         await Assert.That(Sequence(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "claude-code").Harnesses.Select(harness => harness.Info.Id)))
             .IsEqualTo("claude-code codex");
         await Assert.That(Bench.Parse("status", "--name", "demo", "--harness", "codex", "--harness", "codex").Harnesses.Single()).IsEqualTo(Bench.Codex);
-        await Assert.That(Bench.Parse("register", "--name", "demo", "--harness", "all", "--", "x.exe").Harnesses).IsEquivalentTo(HarnessList.All);
+
+        foreach (var verb in new[] { "status", "register", "unregister" })
+        {
+            foreach (var which in new string[][] { [], ["--harness", "all"], ["--harness", "codex", "--harness", "all"] })
+            {
+                var asked = Bench.Parse([verb, "--name", "demo", .. which, "--", "x.exe"]);
+
+                await Assert.That(asked.Harnesses).IsEquivalentTo(HarnessList.All);
+                await Assert.That(asked.AllHarnesses).IsTrue();
+            }
+        }
     }
 
     /// <summary>
@@ -627,6 +637,63 @@ internal sealed class EngineTests
         await Assert.That(result.Before.State).IsEqualTo(State.Ours);
         await Assert.That(result.Action).IsEqualTo(Change.None);
     }
+
+    /// <summary>
+    /// A call that writes waits while another one has its turn with a harness, and does not start
+    /// that harness until then: most read their file, change it and write it back whole, so of two
+    /// that do it at one moment one undoes the other. The harnesses before that one are done
+    /// meanwhile, and the file both calls go by is gone afterwards.
+    /// </summary>
+    /// <param name="verb">Which verb.</param>
+    /// <param name="harness">Which harness another call is busy with.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("register", "claude-code")]
+    [Arguments("register", "codex")]
+    [Arguments("unregister", "codex")]
+    [Arguments("register", "deepseek-harness")]
+    public async Task ACallThatWritesWaitsForAnotherThatDoes(string verb, string harness)
+    {
+        using var bench = Bench.Create("turn");
+        bench.InstallDeepSeek();
+        Task<EngineResult> run;
+        IEnumerable<string> begun() => bench.Runner.Calls.Select(call => Path.GetFileNameWithoutExtension(call.Executable)).Distinct();
+
+        await using (Hold(bench, harness))
+        {
+            run = bench.RunAsync([verb, "--name", "demo", "--owned-root", bench.Root, "--timeout", "60", .. verb is "register" ? ["--", bench.Server] : Array.Empty<string>()]);
+
+            await Task.Delay(TimeSpan.FromSeconds(1));
+
+            await Assert.That((run.IsCompleted, string.Join(' ', begun()))).IsEqualTo((false, harness switch { "claude-code" => "", "codex" => verb is "register" ? "claude" : "", _ => "claude codex" }));
+        }
+
+        await Assert.That((await run).ExitCode).IsEqualTo(0);
+        await Assert.That(Directory.EnumerateFileSystemEntries(bench.Machine.Temporary)).IsEmpty();
+    }
+
+    /// <summary>A call that writes nothing waits for none, and one that writes goes on after a third of its time, so that a harness that hangs in another call does not take this one along.</summary>
+    /// <param name="verb">Which verb.</param>
+    /// <param name="options">Its options beside the name.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("status", "--timeout 3600")]
+    [Arguments("register", "--timeout 3600 --dry-run")]
+    [Arguments("register", "--timeout 6")]
+    public async Task ACallDoesNotWaitWithoutNeedOrWithoutEnd(string verb, string options)
+    {
+        using var bench = Bench.Create("turn-none");
+        await using var claude = Hold(bench, "claude-code");
+        await using var codex = Hold(bench, "codex");
+
+        var result = await bench.RunAsync([verb, "--name", "demo", "--owned-root", bench.Root, .. options.Split(' '), "--", bench.Server]).WaitAsync(TimeSpan.FromSeconds(60));
+
+        await Assert.That(result.ExitCode).IsEqualTo(0);
+    }
+
+    /// <summary>Holds the file another call that writes to a harness would have open.</summary>
+    private static FileStream Hold(Bench bench, string harness) =>
+        new(Path.Combine(bench.Machine.Temporary, $"registerai-{harness}.lock"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
 
     /// <summary>A sequence as one string, so an assertion on it holds the order too.</summary>
     private static string Sequence(IEnumerable<string> items) => string.Join(' ', items);

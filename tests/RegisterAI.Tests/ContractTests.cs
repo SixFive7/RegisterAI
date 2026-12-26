@@ -38,15 +38,14 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "demo", "--name", "again"], "status");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--"], "register");
-        yield return () => (["register", "--name", "demo", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--env", "1BAD=x", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
         yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--take-over"], "unregister");
 
         // The approval and the time limits: a word or a whole number of seconds, by register
-        // only, and only for harnesses that have them. Each harness a row names is an
-        // executable no machine has, so not even a parser that let the row through could
-        // run a harness.
+        // only; a word only for harnesses that have it, and a limit is refused when the call
+        // names a harness that lacks it. Each harness a row names is an executable no machine
+        // has, so not even a parser that let the row through could run a harness.
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "never", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "Approve", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--startup-timeout", "0", "--", "x.exe"], "register");
@@ -55,7 +54,8 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "60s", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600", "--tool-timeout", "700", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness-exe", @"claude-code=X:\none\claude.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "all", .. Nowhere, "--tool-timeout", "600", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness-exe", @"claude-code=X:\none\claude.exe", "--tool-timeout", "600", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", .. Nowhere, "--tool-approval", "prompt", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
         yield return () => (["status", "--name", "demo", .. Nowhere, "--tool-approval", "approve"], "status");

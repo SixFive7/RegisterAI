@@ -35,7 +35,8 @@ other stays, and standard error says why. What the run did is done by then: `sta
 
 | Key | In | What it holds |
 |---|---|---|
-| `harness` | all | The harness's id. |
+| `harness` | all | The harness's id, for a program. |
+| `harnessName` | all | Its name, to show a person. |
 | `harnessPath` | all | The harness's program that was used, or null when none was found. |
 | `config` | all | The file the entry lives in, or would. |
 | `advice` | all | What a person still has to do or know. See [advice](#advice). |
@@ -102,7 +103,7 @@ does not change the exit code.
 |---|---|
 | `restart-session` | After any change to the entry. A session or thread that is open does not see it until a new one is started; the text says what to do in this harness. |
 | `restart-for-path` | In a harness that looks only on the PATH it was started with: the entry names a bare command found on the PATH. A harness started before that folder was on the PATH has to be started again. |
-| `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. It says which, what it reads and why. `status` says it in `error` alone. |
+| `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. It says which, what it reads and why. `status` says it in `error` alone. Also, without an error, where a call for every harness names a time limit that this harness does not have. |
 | `approval-overridden` | A rule outside the user's own settings, an organisation's or a project's, wins over the approval, or a settings file of theirs could not be read, so whether one wins is not known. It names the rule and its file, or that file. RegisterAI leaves both. |
 | `entry-differs` | `register` kept your entry, which names your command and has other arguments or variables than the call. It names what differs. `--replace` writes what you asked. |
 | `entry-disabled` | Your entry is switched off in the harness, so the server is not started. RegisterAI leaves it off, and says how to switch it on or gives the harness's reason. |
@@ -116,12 +117,12 @@ does not change the exit code.
 | 2 | A usage error: the command line was not understood. Nothing was run. | Correct the call. |
 | 3 | Refused: the entry belongs to somebody else. | Ask the person before you pass `--take-over`. |
 | 4 | A harness's configuration could not be read, so nothing was written there. | Show `error`. |
-| 5 | The harness's program was needed and not found. With `--harness all`, or `status` without `--harness`, only when that is so for all of them. `status` and `unregister` over all harnesses give 0 even then, because some are read from a file. | Say so, or name its program with `--harness-exe`. |
-| 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins gives no 6: `toolApproval` or an advice shows it. | The entry itself is done. Show `error`. |
+| 5 | The harness's program was needed and not found. In a call for all harnesses, only when that is so for every one. `status` and `unregister` for all harnesses give 0 even then, because some are read from a file. | Say so, or name its program with `--harness-exe`. |
+| 6 | The entry is as you asked, but its approval or a time limit is not; after `unregister`, the entry is gone and its approval can still be there; for `status`, they could not be read. A rule that a person or an organisation chose and that wins gives no 6: `toolApproval` or an advice shows it. A time limit that a harness does not have gives no 6 either, in a call for all of them. | The entry itself is done. Show `error`. |
 
 With more than one harness there is still one code: the first of 1, 4, 3, 5, 6 and 0 that
-applies. One harness can fail while another is done, so look at each result. With `--harness
-all`, a harness that was not found has an `error` as well, and does not change the code. For
+applies. One harness can fail while another is done, so look at each result. In a call for
+all harnesses, one that was not found has an `error` as well, and does not change the code. For
 `status` a foreign entry is an answer and not a refusal, so it gives 0. A dry run gives 1
 when it finds that the change would fail, and 6 when it finds that the approval or a time limit
 could not be set, or the approval not taken out.
@@ -181,6 +182,7 @@ command, for one harness:
   "results": [
     {
       "harness": "claude-code",
+      "harnessName": "Claude Code",
       "harnessPath": "C:\\Users\\<you>\\.local\\bin\\claude.exe",
       "config": "C:\\Users\\<you>\\.claude.json",
       "before": {

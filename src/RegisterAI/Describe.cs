@@ -107,9 +107,10 @@ internal static class Describe
             },
             "place": {
               "type": "object",
-              "required": ["harness", "harnessPath", "config"],
+              "required": ["harness", "harnessName", "harnessPath", "config"],
               "properties": {
                 "harness": { "enum": "@HARNESSES@" },
+                "harnessName": { "type": "string", "description": "Its name, to show a person." },
                 "harnessPath": { "type": ["string", "null"], "description": "The harness executable used, or null when none was found." },
                 "config": { "type": ["string", "null"], "description": "The file the entry lives in." }
               }
