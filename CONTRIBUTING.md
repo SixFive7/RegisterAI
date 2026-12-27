@@ -22,6 +22,7 @@ cd RegisterAI
 git config core.hooksPath build/hooks    # refuses a commit that has details of your PC in it
 pwsh build/Publish.ps1                   # writes artifacts\publish\RegisterAI.exe
 dotnet test                              # runs that file, so publish first
+dotnet test --treenode-filter '/*/*/(!Real*)/*'    # the same, without the real harnesses
 ```
 
 The tests run the program against a fake harness that plays every supported one. Where the real harnesses are

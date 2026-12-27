@@ -95,11 +95,12 @@ try {
         throw "The executable says it is '$printed', not '$Version'."
     }
 
-    # 3. The whole suite, a missing real harness being a failure.
+    # 3. The whole suite, a missing real harness being a failure. Six tests at a time,
+    #    because some measure time and fail on a PC that is too busy.
     $log = Join-Path $logs "test-$Version.log"
     $env:REGISTERAI_RELEASE_RUN = '1'
     try {
-        dotnet test --solution RegisterAI.slnx *> $log
+        dotnet test --solution RegisterAI.slnx --maximum-parallel-tests 6 *> $log
         if ($LASTEXITCODE -ne 0) {
             throw "The suite failed; see $log."
         }
