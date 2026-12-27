@@ -16,6 +16,11 @@ to write an entry.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-27
+
+This version repairs one fault of 1.0.0. No option, key, word or exit code changed, so a program that
+calls 1.0.0 needs no change.
+
 ### Fixed
 
 - 🐛 **`unregister` takes the approval out too when Claude Code is stopped right after its write.**
