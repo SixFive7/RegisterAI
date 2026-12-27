@@ -30,10 +30,11 @@ the approval away and writes none, and has to be passed every time.
 
 - **An approval can cover another program.** Where a harness keeps it as a rule beside the entry, the rule
   names the server and not its program. A project can define a server of the same name, and the harness can
-  start that one in place of yours. The rule then lets its tools run as well.
-- **One harness never asks.** The [list](README.md#supported-harnesses) says which. A call for every
-  harness registers there too, unless you
-  [leave it out](docs/guide.md#advanced-some-harnesses-and-not-all).
+  start that one in place of yours. The rule then lets its tools run as well. Two names that are nearly
+  the same, such as `demo_x` and `demo.x`, can share one rule too.
+- **One harness has no setting for it**, and runs the tools without asking. The
+  [list](README.md#supported-harnesses) says which. A call for every harness registers there too, unless
+  you [leave it out](docs/guide.md#advanced-some-harnesses-and-not-all).
 
 The page of each [harness](docs/harnesses/README.md) has the details, under "Tool approval".
 

@@ -13,7 +13,7 @@ When you use DeepSeek's models in another harness, the entry of that harness cou
 |---|---|
 | Program | The DeepSeek Harness desktop app, or the npm package `@deepseek-ai/dsh` |
 | The entry is in | `%USERPROFILE%\.dsh\cordis.patch.yml`, or `cordis.patch.yml` in the folder that `DSH_HOME` names. RegisterAI writes one line in it |
-| The approval | None: it runs every tool without asking |
+| The approval | None: it runs tools without asking |
 
 ## Where RegisterAI looks for it
 
@@ -79,6 +79,8 @@ looks at each call, and when it refuses one, the person is asked. A session in C
 | `--startup-timeout` | `startupTimeoutMs` | No limit on the whole start |
 | `--tool-timeout` | `toolCallTimeoutMs` | 60 seconds |
 
+This is for the line that RegisterAI writes. A server in the list of the harness's own MCP manager gets 30 seconds to start.
+
 You give seconds, and RegisterAI writes the milliseconds the harness wants. When a tool's time is up, the harness cancels the call
 and gives the model an error. Progress messages from the server do not extend it.
 
@@ -138,6 +140,7 @@ Tried on Windows 11 x64 on 2026-12-25, with the npm package 0.3.0-rc.4 and the d
 | A tool that takes longer than `toolCallTimeoutMs` is cancelled | npm |
 | A server that does not answer within `startupTimeoutMs` is ended | Both |
 | `serverName` takes letters, digits, `_` and `-`, at most 32 | npm, read in the package |
+| A server in the list of the MCP manager gets 30 seconds to start when none is set | Read in the public source of 0.3.0-rc.4, on 2026-12-27 |
 | The lock is `cordis.patch.yml.lock` with the process's number in it, waited for 2 seconds and taken over when that process is gone | npm |
 
 ## Not covered

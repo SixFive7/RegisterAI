@@ -1,8 +1,8 @@
 # Output
 
 `status`, `register`, `unregister` and every usage error write one JSON document to standard output,
-in UTF-8. `describe` writes [another one](#what-describe-prints), and `help`, `license` and `--version`
-write text. Everything else goes to standard error.
+in UTF-8. `describe` writes [another one](#what-describe-prints). `help`, `license` and `--version` write
+text, and so does a call without arguments. Everything else goes to standard error.
 
 Three whole documents, which the tests hold the program to: a
 [`register`](../../tests/RegisterAI.Tests/Golden/register.json), a
@@ -54,7 +54,7 @@ has these:
 | `env` | The names of its variables, never their values. |
 | `resolvesTo` | The full path of the program, as the harness would find it, also when that file is gone. Null when it cannot be told: for a bare name that is not on the PATH, or a path that is not full. |
 | `enabled` | Whether the entry is switched on. Null where the harness does not say. |
-| `toolApproval` | `approve` when the harness runs the server's tools without asking, `none` when nothing is set, or the harness's own word, which its page explains. A rule for one tool alone does not show here. |
+| `toolApproval` | `approve` when the harness runs the server's tools without asking, `none` when nothing is set, or else the harness's own word, such as `ask` or `prompt`. A rule for one tool alone does not show here. |
 | `settings` | The time limits in seconds, `startupTimeout` and `toolTimeout`, each null when it is not set. `error` says why they could not be read. Null for a harness in which RegisterAI sets none. |
 
 `toolApproval` and `settings` are null where there is no entry of yours, for `unregister`, and after a
@@ -71,14 +71,15 @@ write that failed. `toolApproval` is also null when it could not be read.
 | `unreadable` | The configuration could not be read. RegisterAI assumes nothing, and writes nothing. |
 | `unknown` | RegisterAI has to ask the harness, and did not find it. |
 
-Some harnesses are read from their file, which needs no program. When such a harness is not on the PC,
-its state is `absent` and its `harnessPath` is null.
+**To see whether a harness is on the PC, look at `harnessPath`** and not at the state. Some harnesses are
+read from their file, which needs no program: without one the state is `absent`, or that of an entry that
+is still in the file.
 
 ## Actions
 
 | Action | Meaning |
 |---|---|
-| `none` | No entry was written: yours was right already or, for `unregister`, there was none. |
+| `none` | No entry was written or removed: yours was right already or, for `unregister`, there was none. `error` can still name a setting that failed, and an `unregister` still takes out an approval that was left. |
 | `added` | The entry was written where there was none. |
 | `replaced` | Your entry, or one you took over, was written again. |
 | `updated` | The entry was kept, and its approval or a time limit was written. |
@@ -109,7 +110,7 @@ harness. An advice never changes the exit code.
 | Code | Name | Meaning | What to do |
 |---|---|---|---|
 | 0 | `done` | Every change was made and read back, or none was needed. | Show the advice. |
-| 1 | `failed` | A change could not be made or confirmed, or the document could not be written. | Show `error` and `manual`. |
+| 1 | `failed` | A change could not be made or confirmed, or the document could not be written. | Show `error`, and [`manual` where it fits](../installers.md#read-the-answer). |
 | 2 | `usage` | The command line was [not understood](commands.md#what-is-a-usage-error). No harness was run. | Correct the call. |
 | 3 | `foreign` | Refused: an entry is not known to be yours. | Ask the person before you pass `--take-over`. |
 | 4 | `unreadable` | Refused: a harness's configuration could not be read. | Show `error`. |
@@ -120,13 +121,14 @@ harness. An advice never changes the exit code.
 of 1, 4, 3, 5, 6 and 0 that a result gives. Some cases need a word more:
 
 - When an `error` says that the time was too short, call again with a longer `--timeout`.
-- In a call for every harness, one that is not found does not count, unless none of them was found.
-  One that you left out counts as not found when its `harnessPath` is null.
+- In a call for every harness, `harness-not-found` counts only when every result has it, or is of a
+  harness that you left out and that was not found either. When you name harnesses with `--harness`, each
+  one counts.
 - `status` never gives 3: a `foreign` entry is its answer.
 - A `register` gives 0 also when there is no file at the path you gave. The state is then `ours-stale`.
 - Three things give only an advice, and no 6: a rule that a person or an organisation chose and that
   wins, a time limit that RegisterAI does not set in one harness of a call for all, and `unset` as the
-  approval in a harness that never asks.
+  approval in a harness that has no setting for it.
 - When nobody reads the document, code 0 becomes 1 and standard error says why. The changes have been
   made by then, and `status` shows them.
 
@@ -137,8 +139,8 @@ and `manual` shows `<value>`. `entry-differs` names a variable with another valu
 a configuration cannot be read, `error` gives the place in it and not what stands there.
 
 RegisterAI also takes the values of your `--env` out of what a harness prints. That is not certain for a
-value of one or two characters, or for one that the harness prints in another form. And some things are
-shown as they are:
+value of one or two characters, for one that the harness prints in another form, or for two that overlap
+in what it prints. And some things are shown as they are:
 
 - the arguments of the server, so give it a secret with `--env` and not as an argument;
 - the rest of an `--env` that your shell cut at a space, in a usage error: put quotes around it;

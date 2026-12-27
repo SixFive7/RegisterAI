@@ -51,9 +51,9 @@ leave that to the harness:
 registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-approval unset -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-Pass `unset` every time, because the next `register` without it approves the tools again. It cannot make
-a harness ask that never does. [Tool approval](reference/rules.md#tool-approval) has every case, and the
-page of each [harness](harnesses/README.md) says how to make it always ask.
+Pass `unset` every time, because the next `register` without it approves the tools again.
+[Tool approval](reference/rules.md#tool-approval) has every case, and the page of each
+[harness](harnesses/README.md) says how to make it always ask, where it can.
 
 ## Change an entry
 
@@ -63,8 +63,8 @@ Run `register` again.
   old folder with a second `--owned-root`.
 - **Other arguments or variables:** add `--replace`. Without it your entry keeps the old ones, and the
   advice `entry-differs` says so.
-- **An entry that somebody else wrote:** look at it first. Then choose another name, or pass
-  `--take-over` when you are sure that nobody needs it.
+- **An entry that somebody else wrote:** look at it first, in each harness. Then choose another name, or
+  pass `--take-over` when you are sure that nobody needs any of them.
 
 Each time, give every argument and every variable the server needs: what you leave out is gone.
 
@@ -85,10 +85,11 @@ program.
 ## Do it without RegisterAI
 
 Every result of `register` and `unregister` has a key `manual`: the PowerShell line that adds or removes
-the entry without RegisterAI. Before you add an entry by hand, look whose is there now, and remove it if
-it is yours. The line does not set the approval and the time limits. The page of each
-[harness](harnesses/README.md) says how to do that, under "By hand", and also what to do when `manual`
-is null.
+the entry without RegisterAI. The line does not look whose entry is there, so do that yourself first. An
+entry you add over your own can lose what you set in it, such as the switch that kept it off.
+
+The line does not set the approval and the time limits. The page of each [harness](harnesses/README.md)
+says how to do that, under "By hand", and also what to do when `manual` is null.
 
 ## Advanced: some harnesses and not all
 
@@ -109,7 +110,7 @@ its server by itself does not know what you chose here.
 A harness stops waiting for a server that takes too long. A server that answers quickly needs nothing
 here. When yours cannot, `--tool-timeout 600` gives one call of a tool 600 seconds, and
 `--startup-timeout 60` gives the server 60 seconds to start.
-[Some harnesses have no such setting](harnesses/README.md#side-by-side), and an advice then says so.
+[RegisterAI does not set them in every harness](harnesses/README.md#side-by-side), and an advice then says so.
 
 ```powershell
 registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'

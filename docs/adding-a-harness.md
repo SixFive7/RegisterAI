@@ -1,95 +1,76 @@
 # Adding a harness
 
-In the program, one more harness is one folder with one class, and one line in a list. The engine, the
-command line and the output stay as they are.
-
-You do not have to write code to help. The facts of step 1, tried out well, are half of the work, and an
-[issue](https://github.com/SixFive7/RegisterAI/issues/new?template=harness.yml) is the place for them. If
-you want to write the code, open that issue first as well.
+Open an [issue](https://github.com/SixFive7/RegisterAI/issues/new?template=harness.yml) first. You can
+help with just the checks in step 1. Adding support to the program takes one folder and one line in a
+list. The engine, command line and output stay the same.
 
 ## Can it be supported?
 
-A harness fits when all of these hold:
-
-- it runs on Windows x64 and starts local MCP servers;
-- an entry can belong to the user, and not only to one project;
-- an entry can be read back exactly: the command, each argument and the name of each variable. A table made
-  for people, with the arguments joined, is not enough;
-- it has a command that adds and removes a server without a question and without a window. If it has none,
-  it needs a file that RegisterAI can change safely: the harness has to be able to try a changed copy first.
+The harness must run on Windows x64 and start local MCP servers for a user across projects.
+RegisterAI needs to read back the exact command, each argument separately and each variable name.
+The harness must either add and remove entries without prompting or opening a window, or be able to
+check an edited copy of its file before RegisterAI replaces the original.
 
 ## 1. Find out the facts
 
-Work in scratch: point the harness's own configuration variable, `USERPROFILE`, `HOME` and the folders for
-application data and temporary files at an empty folder. Write down the version and the day of each fact.
+Point the harness's configuration variable, `USERPROFILE`, `HOME`, application data and temporary files
+at empty scratch folders. Record the version and date for each answer.
 
-| Question | What it decides |
-|---|---|
-| What is its program called, and where do its installers put it? Is there another program of that name? | `Places`, `NotThisProgram`; `Launch` when it is a batch file |
-| Which command adds a server for the user, and in which order do name, variables and command go? | `AddArguments` |
-| What happens when the name exists already, and when there is nothing to remove? | `RewriteAsync`: whether a remove and an add lose something |
-| Which command or file shows an entry? Does it show the values of variables? | `ReadAsync`. When the harness prints stars in place of a value, set `HasValue` of the entry to null, or every write with a variable fails |
-| Which file holds the entries, and which variable moves it? | `ConfigFile`, `Info.Home` and the tests |
-| Do quotes, `%`, `$`, a backslash at the end and an accented letter come back unchanged? | Whether it can be supported |
-| Does it replace variables in a command, and in which spelling? | `Expand` |
-| Does it ask before it runs a tool? What stops that for one server, and what wins over it? | `ReadSettingsAsync`, `ApplySettingsAsync` |
-| Has it time limits for a start and for a tool, and what are they when none is set? | `Info.Settings` |
-| Can an entry be switched off, and does the harness say so? | `ReadAsync`, and `Info.SwitchOn` |
-| When does an open session see a change? | `Info.AfterChange` |
-| What does a project's entry of the same name do? | Its page |
-| How long does a write take, and what is left when it is cut off? | Whether [3 seconds](reference/rules.md#a-write-starts-only-while-there-is-time) are enough. If not, say so in the issue |
+- **Find it.** What is the program called? Where do installers put it? How can you tell it from another
+  program of the same name?
+- **Add and remove a user entry.** Where do the name, variables and command go? Try adding an existing name
+  and removing a missing one. What do you lose if you remove an entry and add it again? What if a project
+  uses the same server name?
+- **Read it back.** Which file holds the entries and which variable moves it? Which command or file shows
+  them? Are variable values visible? Try quotes, `%`, `$`, a trailing backslash and an accented letter.
+  Does each come back unchanged? Which variables does the harness expand in a command, and how?
+- **Use it.** Can you tell if an entry is off? When does an open session see a change? Which tools need
+  approval? How do you approve one server's tools, and what can override that choice?
+- **Time it.** What limits apply at startup and on each tool call? Can you change them? How long does
+  a write take and what happens if it stops halfway? Mention it in the issue if
+  [3 seconds](reference/rules.md#a-write-starts-only-while-there-is-time) is too short.
 
 ## 2. Write the class
 
-Start from [the sample](../tests/RegisterAI.Tests/Support/SampleHarness.cs), a whole harness that the tests
-run. Copy it to `src/RegisterAI/Harnesses/<Name>/<Name>Harness.cs`, give it the namespace
-`RegisterAI.Harnesses.<Name>`, and add `new <Name>.<Name>Harness(),` to
-[the list](../src/RegisterAI/Harnesses/HarnessList.cs). Nothing else in the program names your harness, and
-a test holds that.
+Copy [the working sample](../tests/RegisterAI.Tests/Support/SampleHarness.cs) to
+`src/RegisterAI/Harnesses/<Name>/<Name>Harness.cs`. Use the namespace `RegisterAI.Harnesses.<Name>`.
+Add `new <Name>.<Name>Harness(),` to [the list](../src/RegisterAI/Harnesses/HarnessList.cs).
+A test checks that no other product code names the harness.
 
-[`Harness`](../src/RegisterAI/Harnesses/Harness.cs) has four members that you have to write:
+Every [`Harness`](../src/RegisterAI/Harnesses/Harness.cs) needs four members.
 
-| Member | What it answers |
+| Member | What to provide |
 |---|---|
-| `Info` | Its id, name and program, the variable and the folder of its configuration, the texts for `describe`, and what a person does after a change |
-| `Places(machine)` | Where its installers put the program, in the order to look, after the PATH and `.local\bin` |
-| `ConfigFile(machine)` | The file its entries are in, whether it exists or not |
-| `ReadAsync(run)` | The entry; or that there is none; or why it could not be read; or, when the harness has to be asked and is not there, that it is not known |
+| `Info` | Id, name, executable, configuration variable and folder (`Home`), text for `describe` and instructions for users (`AfterChange`, `SwitchOn`). List supported limits in `Settings`. Set `ReadsFile` and `WritesFile` for direct reads and edits respectively. |
+| `Places(machine)` | Install locations in search order. RegisterAI checks the PATH and `.local\bin` first. |
+| `ConfigFile(machine)` | The path to the configuration file, even if it does not exist yet. |
+| `ReadAsync(run)` | Return the entry with its switch state, `Reading.Nothing` for no entry, `Reading.Unknown` if a required program is missing, or a reason if you cannot read it. Leave `HasValue` null if the harness masks values. |
 
-The others have an answer already, the one of a harness that lacks the thing. Override one only when yours
-has it:
+Override a default only if your harness needs something different.
 
-| Member | Without it |
+| Member | Default |
 |---|---|
+| `NotThisProgram`, `Launch` | Accept a matching file name and run the file directly. Batch files are refused. Override `Launch` to supply the actual executable, leading arguments and variables. |
 | `AddArguments`, `RemoveArguments` | `mcp add <name> --env KEY=VALUE -- <command> <args>` and `mcp remove <name>` |
-| `AddAsync`, `RemoveAsync` | Those two commands are run. Yours returns what went wrong as a sentence, or null |
-| `RewriteAsync` | An entry that has to change is removed and added again |
-| `NotThisProgram` | Any file of the right name is taken |
-| `Launch` | The file that was found is started, and a batch file is refused. Yours can name another program, arguments that go first, and variables |
-| `Expand` | Variables in a command stay as they are |
-| `ReadSettingsAsync` | The approval and the time limits are those that `ReadAsync` gave with the entry |
-| `ApplySettingsAsync` | No approval or time limit is written, and an advice says so |
-| `AfterUnregisterAsync` | Nothing is left outside the entry after `unregister` |
+| `AddAsync`, `RemoveAsync` | Run those commands. Return null on success or a sentence explaining the failure. |
+| `RewriteAsync` | Remove and add again. With `WritesFile`, `AddAsync` alone handles replacements. |
+| `Expand` | Leave variables in the command unchanged. |
+| `ReadSettingsAsync` | Use the approval and limits from `ReadAsync`. |
+| `ApplySettingsAsync` | Write no settings. With `--tool-approval`, give advice. With `approve`, also report an error. |
+| `AfterUnregisterAsync` | Do nothing. Override if the harness stores settings outside the entry. |
 
-`Info` has more, such as `Settings` for the time limits it takes and `WritesFile` for a harness without a
-command. Set what holds for yours.
-
-- **Run every command through the `HarnessRun` you are given:** `RunAsync` to read and `WriteAsync` to
-  change. It keeps the time, records each command for the answer and takes values out of it. Give
-  `WriteAsync` a masked copy of the arguments to show.
+- **Run commands through `HarnessRun`.** Use `RunAsync` to read and `WriteAsync` to make changes.
+  It tracks the time and records commands for the report. Give `WriteAsync` a second copy of the
+  arguments with variable values masked for display.
 - **Take folders, registry values and the PATH from `run.Machine`.** The tests give their own.
-- **Keep nothing in the class itself**, because one object serves every call. `run.Once` keeps what one
-  call reads in one step and needs in the next.
-- **Write every error and advice for a person** who sees it in the window of some program. Say what happened
-  and name the harness. Do not name an option of RegisterAI or a key of the document: the tests look for
-  those.
+- **Keep data for one call in `run.Once`.** All calls share the same harness object.
+- **Write errors and advice for the person using the server.** Name the harness and say what happened.
+  Leave out RegisterAI options and JSON keys. Tests check for them.
 
 ## 3. Teach the fake harness
 
-The tests run against `tests/FakeHarness`, one program that plays every harness: a copy that is named like
-the harness's program answers as that harness. Add `<Name>Model.cs` there, and one line to `Models` in
-`HarnessModel.cs`. Let it answer what you saw the real one answer, mistakes included, and nothing you did
-not see.
+The tests run `tests/FakeHarness` under the name of the program it plays. Add `<Name>Model.cs` and a line
+to `Models` in `HarnessModel.cs`. Match what you saw the real program do, including its mistakes.
 
 ## 4. Test it
 
@@ -102,9 +83,9 @@ name every harness on purpose, so yours goes in there too:
 - `Support/RealHarnesses.cs` finds the real program and knows a person's own files, which a test looks at
   last to show that it left nothing there.
 
-[Build and test](../CONTRIBUTING.md#build-and-test) says how to run them. Then try the real program, with
-its folders in scratch. RegisterAI asks Windows for the profile and does not look at `USERPROFILE`, so set the
-harness's own variable too.
+[Build and test](../CONTRIBUTING.md#build-and-test) explains how to run them. For a manual trial, use
+the scratch folders from step 1 and pass `--harness <id>`. A default call needs every harness's own
+variable set to scratch. RegisterAI gets the profile from Windows even if you set `USERPROFILE`.
 
 ## 5. Write its page
 

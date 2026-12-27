@@ -66,7 +66,7 @@ S, R and U stand for `status`, `register` and `unregister`. You can also write a
 
 | Option | For | Meaning |
 |---|---|---|
-| `--name <server>` | S R U | Required. The server's name in the harness: ASCII letters, digits, `-` and `_`. A name of at most 32 characters, without `__` and without `_` at the end, works in every harness. |
+| `--name <server>` | S R U | Required. The server's name in the harness: ASCII letters, digits, `-` and `_`. A name of at most 32 characters that begins with a letter or a digit, without `__` and without `_` at the end, works in every harness. |
 | `--owned-root <folder>` | S R U | The full path of your server's folder. An entry that starts a program in it is yours. Repeatable. |
 | `--env KEY=VALUE` | R | An environment variable for the server. The key has ASCII letters, digits and `_`, and does not begin with a digit. Its value is [kept out of the output](output.md#values-that-are-kept-out). Repeatable. |
 | `--tool-approval <word>` | R | Left out: approve the tools where nothing is set. `approve`: also where a setting for this server asks. `unset`: take an approval away and write none. [Every case](rules.md#tool-approval) |
@@ -88,8 +88,8 @@ A call without these is for every harness, and right for nearly everybody.
 | `--harness-exe <id>=<path>` | S R U | The full path of this harness's program, in place of the search. Repeatable, once for each harness. |
 
 **A time limit** goes to every harness that RegisterAI can set it in. For any other the advice
-`settings-not-set` says so, and the exit code stays as it is. It is a usage error only when you name
-such a harness with `--harness`.
+`settings-not-set` says so, unless you gave `unset`, and the exit code stays as it is. It is a usage
+error only when you name such a harness with `--harness`.
 
 **Some harnesses have more words for `--tool-approval`.** Such a word fits that harness alone, so name
 it with `--harness`. The [comparison](../harnesses/README.md#side-by-side) shows who has which.
@@ -118,4 +118,4 @@ number outside its range, these are usage errors:
 - `--except-harness` together with `--harness`, or with the word `all`;
 - an `--owned-root` or `--harness-exe` that is not a full path;
 - a `.cmd` or `.bat` file as `--harness-exe`, [unless that harness has one](../how-it-works.md#what-to-leave-as-it-is);
-- anything after `--version` or `--help`, and more than one command after `help`.
+- anything after a `--version` or `--help` that stands first, and more than one command after `help`.

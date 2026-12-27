@@ -33,19 +33,20 @@ result of your harness: its `error` and `advice` say most of what is below.
    in double quotes before RegisterAI sees it.
 4. **Look at `enabled`.** False means that the entry is switched off in the harness. The advice says how to switch it
    on, or why it is off.
-5. **Look at `resolvesTo`.** Null means that the harness finds no program for the command. Not every harness replaces a
-   variable such as `${LOCALAPPDATA}`; a full path works in all of them.
+5. **Look at `resolvesTo`.** Null means that RegisterAI could not work out the full path of the program. Not every harness
+   replaces a variable such as `${LOCALAPPDATA}`; a full path works in all of them.
 6. **Look in the project.** It can have [an entry of the same name](reference/rules.md#where-an-entry-counts).
    RegisterAI does not show that one.
-7. **Start the server yourself**, with the `command` and `args` that `status` shows. RegisterAI does not start it, so
-   it cannot tell whether it works.
+7. **Start the server yourself**, with the `command` and `args` that `status` shows, and with its variables, of which it
+   shows the names. RegisterAI does not start it, so it cannot tell whether it works.
 
 ## The entry belongs to somebody else
 
-There is an entry of that name that does not start your program. Look at its `command`.
+There is an entry of that name that does not start your program. Look at its `command`, in every harness that has one.
 
 - It is yours, from another folder: name that folder with a second `--owned-root`.
-- It is not yours: choose another `--name`. Pass `register --take-over` only when you are sure that nobody needs it.
+- It is not yours: choose another `--name`. Pass `register --take-over` only when you are sure that nobody needs it. That
+  replaces every such entry; add `--harness <id>` to replace the one in a single harness.
 - You gave neither `--owned-root` nor a command after `--`: every entry is `foreign` then.
 
 ## The configuration cannot be read
@@ -56,11 +57,12 @@ that `error` names, or start the harness and let it say what is wrong. When `err
 
 ## The harness was not found
 
-When you do not use that harness, there is nothing to do. When you do, `error` names every place RegisterAI looked, and
-each file it passed over with the reason. Name the program yourself:
+When you do not use that harness, there is nothing to do. When you do, run your `register` line: the `error` of that
+harness names every place RegisterAI looked, and each file it passed over with the reason. Then name the program yourself,
+in this call and in every later one:
 
 ```powershell
-registerai status --name demo --harness-exe 'codex=C:\Tools\codex.exe'
+registerai register --name demo --owned-root 'C:\Apps\Demo' --harness-exe 'codex=C:\Tools\codex.exe' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
 It has to be the program itself. A `.cmd` or `.bat` file is refused, unless the harness's page takes it.
@@ -111,8 +113,9 @@ Look at `toolApproval` and at the `advice`.
 Run `register` with `--tool-approval unset`, and pass that every time. A program that registers its server by itself has
 to pass it too, or its next `register` approves the tools again.
 
-To keep a harness asking whatever a program passes, set that in the harness. Its [page](harnesses/README.md) says how,
-under "Tool approval". One harness never asks, and its page says so.
+To keep a harness asking after a `register` without `--tool-approval`, set that in the harness. Its
+[page](harnesses/README.md) says how, under "Tool approval", or that it has no setting for it. A program that passes
+`--tool-approval approve` can still change it.
 
 ## A tool is cut off
 

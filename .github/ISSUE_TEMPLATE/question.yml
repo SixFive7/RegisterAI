@@ -8,7 +8,7 @@ body:
     id: question
     attributes:
       label: Your question or idea
-      description: Say what you want to reach, not only how. That often shows a shorter way.
+      description: What are you trying to do? If you have tried something already, say what happened.
     validations:
       required: true
   - type: input

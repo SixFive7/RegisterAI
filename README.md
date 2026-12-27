@@ -30,11 +30,11 @@ It is one file of about 4 MB for Windows x64. It needs no runtime and no adminis
 
 ## Supported harnesses
 
-| Harness | Asks before it runs the server's tools |
+| Harness | Can ask before it runs your server's tools |
 |---|---|
-| [**Claude Code**](docs/harnesses/claude-code.md) | Only if you want it to |
-| [**Codex**](docs/harnesses/codex.md) | Only if you want it to |
-| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No, never |
+| [**Claude Code**](docs/harnesses/claude-code.md) | Yes, if you want it to |
+| [**Codex**](docs/harnesses/codex.md) | Yes, if you want it to |
+| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No, it has no setting for that |
 
 It is the harness that counts, and not whose model you use in it. Is yours not here?
 [Ask for it, or add it](docs/adding-a-harness.md).
@@ -54,17 +54,20 @@ Invoke-WebRequest "$release/SHA256SUMS" -OutFile SHA256SUMS
 **2. Register your server.** Put your own name, folder and program in place of `demo`, `C:\Apps\Demo`
 and `demo-mcp.exe`. What follows the `--` that stands alone is the command that starts your server.
 
+> [!IMPORTANT]
+> After this, your harnesses run the tools of this server without asking you. If you do not want that,
+> add `--tool-approval unset` before the `--` that stands alone, every time you run `register`. A harness
+> goes by the server's name, so [a project can use the approval too](SECURITY.md#what-to-know-about-the-approval).
+
 ```powershell
 .\RegisterAI.exe register --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-> [!IMPORTANT]
-> Your harnesses now run the tools of this server without asking you. If you do not want that, add
-> `--tool-approval unset` before the `--` that stands alone, every time you run `register`. A harness
-> goes by the server's name, so [a project can use the approval too](SECURITY.md#what-to-know-about-the-approval).
+Name a folder that only your server uses. An entry named `demo` that starts any program in it counts as
+yours, and can be replaced.
 
-The answer is a JSON document. `"exitCode": 0` near its top means that all went well. If it is another
-number, `error` says what went wrong.
+The answer is a JSON document. `"exitCode": 0` near its top means that nothing failed. With another
+number, an `error` says what went wrong. Read the `advice` of your harness too.
 
 **3. Look at the result.** To use the server, start a new session in your harness.
 
@@ -81,8 +84,9 @@ Codex            ours   C:\Apps\Demo\demo-mcp.exe approve
 DeepSeek Harness absent
 ```
 
-`ours` means that your entry is there and its program exists. A harness that is not on this PC says
-`absent` or `unknown`. When you install one later, run the `register` line again.
+`ours` means that your entry is there and its program exists. `ours-stale` means that the program is not
+there: run step 2 again with the right path. `absent` means that there is no entry, and `unknown` that the
+harness was not found. When you install a harness later, run step 2 again.
 
 **4. Take it out again**, whenever you want:
 

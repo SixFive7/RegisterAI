@@ -48,7 +48,7 @@ to write an entry.
 
 - ✨ **A server that needs it can get more time, with `--startup-timeout` and `--tool-timeout`.**
   They say how long the harness waits for the server to start and for one call of a tool. Codex and DeepSeek
-  Harness take them. Claude Code has no such setting, and its result says so.
+  Harness take them. In Claude Code RegisterAI sets none, and its result says so.
 
 - ✨ **Every change is read back before it counts.**
   A change that cannot be confirmed is a failure. The result then has the line that makes the change by hand,
@@ -86,7 +86,8 @@ to write an entry.
 - 🔒 **`register` approves the server's tools, so the harness runs them without asking.**
   `--tool-approval unset`, passed every time, takes the approval away and writes none. A setting that refuses always
   stays. In Claude Code the approval goes by the server's name, so
-  [a project can use it too](SECURITY.md#what-to-know-about-the-approval). DeepSeek Harness never asks.
+  [a project can use it too](SECURITY.md#what-to-know-about-the-approval). DeepSeek Harness has no setting for it,
+  and runs the tools without asking.
 
 - 🔒 **The program is not signed: compare it with `SHA256SUMS` before you run it.**
   The [quick start](README.md#quick-start) has the lines for that.

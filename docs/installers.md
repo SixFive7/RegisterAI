@@ -49,7 +49,8 @@ registerai status --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-
 - **`--tool-approval unset` on every `register`, when the harness should decide whether it asks.** Without it, the
   harness runs your server's tools without asking. Tell the person what you chose, and
   [what an approval covers](../SECURITY.md#what-to-know-about-the-approval).
-- **`--take-over` only when the person has just asked** to replace an entry that is not yours.
+- **`--take-over` only when the person has just asked** to replace an entry that is not yours. It replaces every entry of
+  that name in the harnesses of the call, so add `--harness <id>` when the person said yes to one.
 - **No `--harness`.** A list of harnesses in your code is out of date with the next one. For a switch per harness,
   [see below](#let-the-person-choose-per-harness).
 - **No time limits.** Let your server start within 30 seconds and answer every call within 60, which are the shortest
@@ -76,7 +77,7 @@ foreach ($result in $answer.results) {
     }
     if ($result.after.state -eq 'ours-stale' -and $result.action -notin 'failed', 'harness-not-found', 'excepted') { "  Problem: there is no program at $($result.after.command)" }
     if ($result.error -and $result.action -ne 'harness-not-found') { "  Problem: $($result.error)" }
-    if ($result.action -eq 'failed' -and $result.manual) { "  By hand: $($result.manual)" }
+    if ($result.action -eq 'failed' -and $result.after.state -eq 'absent' -and $result.manual) { "  By hand: $($result.manual)" }
 }
 ```
 
@@ -86,7 +87,9 @@ foreach ($result in $answer.results) {
 - **At a silent start, show a problem once** and not at every start. Look for it also when the exit code is 0 and the
   action is `none`: the state `ours-stale` means that there is no file at the path you gave, and the advice
   `entry-differs` that the entry kept its old arguments or variables.
-- **After `failed`, look at `after`** or run `status` before you try again. The old entry can be gone.
+- **After `failed`, look at `after`** or run `status` before you try again. The old entry can be gone. Show `manual` only
+  where the state is `absent`: a new entry over an old one loses what the person set there, such as the switch that kept
+  it off.
 - **Exit code 6 is no failed registration.** The entry is done, but its approval or a time limit is not as you asked.
   [Exit codes](reference/output.md#exit-codes) has them all.
 - **Accept keys and words you do not know**: [Compatibility](reference/output.md#compatibility).
@@ -110,15 +113,15 @@ You do not need this. If you want a switch for each harness in your window, your
    registerai register --name demo --owned-root 'C:\Apps\Demo' --except-harness codex -- 'C:\Apps\Demo\demo-mcp.exe'
    ```
 
-4. **Then take out what is still there.** `register` never removes an entry. When the result of a harness you left out has
-   an `after.state` of `ours`, `ours-stale` or `unreadable`, run this for it:
+4. **Then take out what is still there**, because leaving a harness out does not remove its entry:
 
    ```powershell
    registerai unregister --name demo --owned-root 'C:\Apps\Demo' --harness codex
    ```
 
-Do steps 3 and 4 when the person uses a switch and at every start, one call after the other. A removal that failed is then
-tried again.
+Do steps 3 and 4 one after the other when the person switches a harness off. In step 4 `refused-foreign` is no problem,
+because that entry was never yours. Do both at every start too, so that a removal that failed is tried again. Step 4 is
+then needed only when the result of the harness you left out has an `after.state` of `ours`, `ours-stale` or `unreadable`.
 
 An id that RegisterAI does not know is a usage error, and then no harness is registered. That can happen when a person goes
 back to an older version of your program. So pass a kept id only when `registerai describe` lists it under `harnesses`.

@@ -105,7 +105,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         }
     }
 
-    /// <summary>Writes the command, the arguments and the variables in one step. Every other key and comment of the entry stays.</summary>
+    /// <summary>Writes the command, the arguments and the variables in one step. Every other key of the entry stays, and every comment outside those three.</summary>
     private async Task RewriteAsync(IConversation conversation, Request rewritten, CancellationToken cancellationToken)
     {
         if (!await conversation.SendAsync(BatchWrite(rewritten), cancellationToken))

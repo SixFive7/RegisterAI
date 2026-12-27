@@ -108,7 +108,7 @@ server, because whoever registers a server has chosen to use it.
 - **Pass `unset` every time.** An entry without an approval looks like a new one, so the next
   `register` without the option approves it.
 - **`unset` cannot make a harness ask.** What a harness does when nothing is set is its own choice,
-  and one of them never asks.
+  and one of them has no setting for it.
 - **A rule of a project or an organisation can win** over the approval. An advice then names it.
 - **`unregister` takes the approval away too**, unless another entry needs the same rule.
 

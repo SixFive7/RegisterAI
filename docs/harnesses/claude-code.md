@@ -68,20 +68,24 @@ your file cannot be read.
 - **The rule names the server and not its program.** It holds for every server of that name, also one that a project
   defines. A `claude -p` run starts that one without a question, also in a folder that nobody trusted, and the rule then
   lets its tools run. Without a rule they are refused.
-- **`unregister` takes the rule out**, unless your configuration still has another entry of that name. It does not know
-  the entries in the `.mcp.json` of a project.
-- **For a name that has `__` in it or ends in `_`, RegisterAI writes no rule**, because Claude Code would read it as a
-  rule for another server as well. The exit code is then 6, unless you pass `--tool-approval unset`. A rule that is
-  there already counts.
+- **Other names can use the same rule.** `demo.x` has the rule of `demo_x`, because Claude Code writes both as `demo_x`,
+  and the rule of `demo` also covers `demo__x`.
+- **`unregister` takes the rule out**, unless another entry in your configuration has the same rule. It does not know the
+  entries in the `.mcp.json` of a project.
+- **For a name that has `__` in it or ends in `_`, RegisterAI writes no rule and takes none out**, because Claude Code
+  would read it as a rule for another server as well. A rule that is there already counts. The exit code is 6 when the
+  approval is then not as you asked.
 
 **To be asked after every later `register` as well**, put `mcp__<name>__*` under `permissions.ask` in that file.
 RegisterAI leaves it there, unless you pass `--tool-approval approve`.
 
-**What can win over it.** A rule that asks or refuses wins in every file Claude Code reads. For your own entry RegisterAI
-also reads an organisation's settings on this PC, in the registry and in `%ProgramFiles%\ClaudeCode`, and the settings of
-each project on a fixed drive that Claude Code lists. When a rule there wins, the advice `approval-overridden` names it
-and its file. It also names what it could not read: a damaged file, one that is only online, one of more than a megabyte,
-or a project there was no time for. RegisterAI never writes in those files.
+**What can win over it.** A rule that asks or refuses wins in every file Claude Code reads. An organisation can let only its
+own rules count: then your rules have no effect, also one that refuses. For your own entry RegisterAI also reads an
+organisation's settings on this PC, in the registry and in `%ProgramFiles%\ClaudeCode`, and the settings of each project on
+a fixed drive that Claude Code lists. When something there changes the answer, the advice `approval-overridden` names it
+and its file. It also names what it could not read: a damaged file of the organisation, a project's file that it could not
+open, that is only online or that has more than a megabyte, or a project there was no time for. A project's file that is
+not valid JSON has no rules, for Claude Code as well, and is not named. RegisterAI never writes in those files.
 
 **How the file is written.** Only when a rule changes, in one step, with Claude Code's own lock, and in the layout Claude
 Code itself writes. Every key and value stays, in its order. A file is left as it is, and `error` says so, when a write
@@ -163,6 +167,8 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
   uses another.
 - Which entry a session with a screen uses. Only `claude mcp get`, `claude mcp list` and `claude -p` were tried.
 - A rule for one tool: `toolApproval` can be `approve` while such a rule asks or refuses.
+- Other settings in `settings.json`. When one of them is wrong in a way that makes Claude Code ignore the file,
+  `toolApproval` can still be `approve`.
 - Rules in a folder that Claude Code does not list, settings that an organisation sends from Anthropic's server, lists of
   allowed and denied servers, and hooks.
 - Whether an entry is switched off: Claude Code keeps that per project, and `enabled` is null here.

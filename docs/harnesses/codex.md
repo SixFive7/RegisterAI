@@ -29,8 +29,9 @@ RegisterAI writes no file here. Codex makes every change.
 | Remove it | `codex mcp remove <name>` |
 | Write your entry again, its approval or a time limit | `codex app-server`, through which Codex's own apps change its configuration |
 
-**Your own entry is written again in place.** Its command, its arguments and all its variables become those of the call.
-Everything else a person put there stays, such as comments, a rule for one tool, `disabled_tools` and `enabled = false`.
+**Your own entry is written again in place.** Its `command`, `args` and `env` become those of the call, and a comment
+inside one of them can go. Everything else a person put there stays: a rule for one tool, `disabled_tools`,
+`enabled = false`, other comments, and `env_vars`, which hands on variables that Codex itself has.
 
 **An entry you take over** is removed and added again. It keeps none of its settings, because they were chosen for another
 server.
@@ -51,7 +52,9 @@ The approval is a key of the entry, `default_tools_approval_mode`. Without it th
 | `--tool-approval auto`, `prompt` or `writes` | That mode, which is Codex's own. It needs `--harness codex` |
 | `--tool-approval unset` | Takes out `approve`, and leaves any other mode |
 
-`toolApproval` in the output is the mode, or `none` when the entry has none.
+`toolApproval` in the output is the mode, or `none` when the entry has none. With `approve` Codex does not ask, and
+with `prompt` it always does. With `writes` it asks for a tool that the server does not mark as read-only. `auto` is the
+same, but does not ask when the server marks that tool as neither destructive nor open to the world.
 
 - **To be asked after every later `register` as well**, set `prompt` once. A `register` without the option leaves it.
 - **To take out a mode such as `prompt`**, set `approve` first and `unset` after that, both with `--harness codex`, or
@@ -120,6 +123,8 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 | `mcp add` over an existing name writes a fresh entry, without the approval and the time limits | Three versions | 2026-12-25 |
 | `mcp get` prints the approval and both time limits as text; the JSON forms leave the approval out | 0.178.0-alpha.5 | 2026-12-15 |
 | The app-server's `config/value/write` sets one key, and `config/batchWrite` writes command, arguments and variables and leaves every other key and comment | Three versions | 2026-12-25 |
+| It writes `args` and `env` as a whole, so a comment between their values goes | Read in its source, 0.179.0-alpha.5.1 | 2026-12-27 |
+| When each mode asks | Read in its source, 0.180.0-alpha.5.1 | 2026-12-27 |
 | With plugins on, the app-server starts a `git ls-remote` that outlives it, so RegisterAI starts it with `-c features.plugins=false` | 0.178.0-alpha.5 | 2026-12-15 |
 | The time limits are 30 and 300 seconds when none is set, and progress messages do not extend them | 0.178.0-alpha.5 | 2026-12-21 |
 | No variable in a command is replaced | 0.155.0-alpha.9.2 | 2026-09-24 |

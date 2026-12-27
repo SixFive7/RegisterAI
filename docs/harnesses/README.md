@@ -18,7 +18,7 @@ Every command works on all of them, and with a later version also on those it ad
 | A variable that moves it | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `DSH_HOME` |
 | Files RegisterAI writes itself | `settings.json`, one rule in it | None | `cordis.patch.yml`, one line in it |
 | Replaces variables in a command | Yes: `${NAME}` and `${NAME:-default}` | No | No |
-| The approval is | One rule in the user's `settings.json` | A key of the entry | Not needed: it never asks |
+| The approval is | One rule in the user's `settings.json` | A key of the entry | None: it runs tools without asking |
 | Own words for `--tool-approval` | None | `auto`, `prompt`, `writes` | None |
 | `--startup-timeout`, `--tool-timeout` | No | Yes | Yes |
 | Says when an entry is switched off | No: it keeps that per project | Yes | Yes |
