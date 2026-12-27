@@ -16,6 +16,15 @@ to write an entry.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
+RegisterAI is a small Windows program that adds your MCP server to the AI coding programs on your PC,
+and takes it out again. These pages call such a program a harness. One command does it for Claude
+Code, Codex and, as a preview, DeepSeek Harness, and answers in JSON, so an installer can use it too.
+
+This is the first version to build on. The caller does not have to know any harness: a later version
+that knows one more needs no change in the program that calls it.
+
 ### Added
 
 - ✨ **RegisterAI adds a local MCP server to your harnesses, and takes it out again.**
