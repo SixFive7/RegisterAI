@@ -340,6 +340,7 @@ internal sealed class ClaudeElsewhereTests
         var status = await StatusAsync(bench);
 
         await Assert.That(status.After.Held.ToolApproval).IsEqualTo(word);
+        await Assert.That(status.Error?.StartsWith("It is not known how the user's settings approve this server's tools: ", StringComparison.Ordinal)).IsEqualTo(user is "broken" ? true : null);
         await Assert.That(status.Advice.Single().Text).IsEqualTo($"An organisation's settings in '{alone}' let only their own rules count, so the rules in the user's settings have no effect. By the {list} rule mcp__demo in '{rule}' Claude Code {(word is "deny" ? "does not offer the server's tools" : "runs the server's tools without asking")}. RegisterAI changes nothing there.");
     }
 

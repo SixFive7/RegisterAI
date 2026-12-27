@@ -49,8 +49,8 @@ With a file it cannot read, DeepSeek Harness does not start at all. So RegisterA
 Every other line stays, comments included, and so does what a person added in RegisterAI's line. RegisterAI also knows its line
 when the harness has broken it over several, and one that a person copied from this page.
 
-- **An entry in another form stays.** A person can write a server in this file in other ways, also in a group. `--take-over`
-  and `--replace` fail on such an entry, and so does `unregister` when it is yours: take it out yourself.
+- **An entry in another form stays.** A person can write a server in this file in other ways, also in a group.
+  RegisterAI does not change or remove such an entry, also not with `--take-over` or `--replace`: do that by hand.
 - **An entry from the Connectors tab** of the app's Plugins page is in the file of the profile,
   `profiles\desktop\cordis.patch.yml` in the same folder, and `config` in the output names that file. `--take-over` and
   `--replace` put yours in its place, and one that was yours already keeps its switch and its time limits. After `unregister` it

@@ -177,7 +177,7 @@ internal sealed class DeepSeekHarnessTests
         var same = Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal);
         var app = AppFile(bench, same.Replace("serverName: demo", "serverName: other", StringComparison.Ordinal));
 
-        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error!).Contains("another row has the id 'mcp-server-demo', and only one of the two can count, so one has to be taken out by hand");
+        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error!).Contains("another row has the id 'mcp-server-demo', and only one of the two can count, so that row has to be changed or taken out by hand");
         await Assert.That(File.Exists(bench.DeepSeekFile)).IsFalse();
 
         await File.WriteAllTextAsync(app, same);
@@ -684,7 +684,7 @@ internal sealed class DeepSeekHarnessTests
         {
             var replaced = await RunAsync(bench, "register", ["--replace", .. options, "--", bench.Server]);
 
-            await Assert.That((replaced.Action, replaced.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count, so one has to be taken out by hand."));
+            await Assert.That((replaced.Action, replaced.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count, so that row has to be changed or taken out by hand."));
         }
 
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(mine);
@@ -702,7 +702,7 @@ internal sealed class DeepSeekHarnessTests
         {
             var result = await RunAsync(bench, "register", ["--tool-timeout", "5", .. options, "--", bench.Server]);
 
-            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count, so one has to be taken out by hand."));
+            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count, so that row has to be changed or taken out by hand."));
         }
     }
 

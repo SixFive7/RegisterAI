@@ -49,8 +49,8 @@ registerai status --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-
 - **`--tool-approval unset` on every `register`, when the harness should decide whether it asks.** Without it, the
   harness runs your server's tools without asking. Tell the person what you chose, and
   [what an approval covers](../SECURITY.md#what-to-know-about-the-approval).
-- **`--take-over` only when the person has just asked** to replace an entry that is not yours. It replaces each one that the
-  call meets. When the person said yes to one, make a call of its own for it, with `--harness <id>`.
+- **`--take-over` only when the person has just asked** to replace an entry that is not yours. It is for each one that
+  the call meets. When the person said yes to one, make a call of its own for it, with `--harness <id>`.
 - **No `--harness`.** A list of harnesses in your code is out of date with the next one. For a switch per harness,
   [see below](#let-the-person-choose-per-harness).
 - **No time limits.** Let your server start within 30 seconds and answer every call within 60, which are the shortest
@@ -122,7 +122,7 @@ You do not need this. If you want a switch for each harness in your window, your
 Do steps 3 and 4 one after the other when the person switches a harness off. In step 4 `refused-foreign` is no problem,
 because that entry was never yours. Do both at every start too, so that a removal that failed is tried again. Step 4 is
 then needed only when the result of the harness you left out has an `after.state` of `ours`, `ours-stale` or `unreadable`,
-or when step 4 gave exit code 6 the last time: the entry is gone then, and its approval may not be.
+or when step 4 gave exit code 1 or 6 the last time: the entry can be gone then, and its approval still there.
 
 An id that RegisterAI does not know is a usage error, and then no harness is registered. That can happen when a person goes
 back to an older version of your program. So pass a kept id only when `registerai describe` lists it under `harnesses`.

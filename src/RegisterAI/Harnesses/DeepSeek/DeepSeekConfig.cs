@@ -121,7 +121,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         Tried = Read(server);
 
         return isWanted is null ? own ? "DeepSeek Harness still has the entry without it" : null
-            : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and only one of the two can count, so one has to be taken out by hand"
+            : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and only one of the two can count, so that row has to be changed or taken out by hand"
             : server is null ? "DeepSeek Harness does not show the new entry"
             : !own ? ByHand(server)
             : server.Entry is { } shown && isWanted(shown) && Request.Settings.All(limit => shown.Held.Settings?[limit.Key] == limit.Value) ? null

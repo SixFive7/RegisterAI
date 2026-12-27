@@ -182,7 +182,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(run.ExitCode).IsEqualTo(6);
         await Assert.That(result.Action).IsEqualTo(Change.Added);
         await Assert.That(result.After.Held.ToolApproval).IsNull();
-        await Assert.That(result.Error!).Contains("the way Claude Code reads it");
+        await Assert.That(result.Error!).StartsWith($"It is not known how the user's settings approve this server's tools, and RegisterAI wrote nothing: '{settings}' cannot be read the way Claude Code reads it: ");
         await Assert.That(result.Advice.Single(item => item.Code == NotSet).Text).IsEqualTo(result.Error);
         await Assert.That((await File.ReadAllBytesAsync(settings)).AsSpan().SequenceEqual(before)).IsTrue();
 
@@ -190,7 +190,7 @@ internal sealed class ClaudeApprovalTests
 
         await Assert.That(status.ExitCode).IsEqualTo(6);
         await Assert.That(status.Results[0].Before.Held.ToolApproval).IsNull();
-        await Assert.That(status.Results[0].Error!).StartsWith($"RegisterAI cannot tell how Claude Code approves this server's tools: '{settings}' cannot be read the way Claude Code reads it: ");
+        await Assert.That(status.Results[0].Error!).StartsWith($"It is not known how the user's settings approve this server's tools: '{settings}' cannot be read the way Claude Code reads it: ");
     }
 
     /// <summary>What stands in the file can be a secret, so the error names only the place where reading stops.</summary>

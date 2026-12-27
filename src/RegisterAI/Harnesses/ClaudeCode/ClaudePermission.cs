@@ -20,7 +20,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         return new(Elsewhere.Word(user))
         {
             Advice = Overridden(user),
-            Problem = user.Problem is { } unread ? $"RegisterAI cannot tell how Claude Code approves this server's tools: {unread}." : null,
+            Problem = user.Problem is { } unread ? $"It is not known how the user's settings approve this server's tools: {unread}." : null,
         };
     }
 
@@ -140,7 +140,7 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
 
         if (read.Problem is { } unread)
         {
-            return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The server's entry is not affected by that.";
+            return $"It is not known how the user's settings approve this server's tools, and RegisterAI wrote nothing: {unread}. The server's entry is not affected by that.";
         }
 
         var rule = ClaudeSettings.Rule(Name);

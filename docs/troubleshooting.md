@@ -31,7 +31,7 @@ result of your harness: its `error` and `advice` say most of what is below.
    itself, look whether it has a switch for this harness. `ours-stale` means that the program of the entry is gone, or
    is not the one you gave: run `register` with the right path. Use single quotes, because PowerShell changes a `$`
    in double quotes before RegisterAI sees it. `foreign` means that
-   [the entry belongs to somebody else](#the-entry-belongs-to-somebody-else).
+   RegisterAI [cannot tell that the entry is yours](#the-entry-belongs-to-somebody-else).
 4. **Look at `enabled`.** False means that the entry is switched off in the harness. The advice says how to switch it
    on, or why it is off.
 5. **Look at `resolvesTo`.** Null means that RegisterAI could not work out the full path of the program. Not every harness
@@ -47,7 +47,7 @@ There is an entry of that name that does not start your program. Look at its `co
 
 - It is yours, from another folder: name that folder with a second `--owned-root`.
 - It is not yours: choose another `--name`. Pass `register --take-over` only when you are sure that nobody needs it. That
-  replaces every such entry; add `--harness <id>` to replace the one in a single harness.
+  is for every such entry; add `--harness <id>` for the one in a single harness.
 - You gave neither `--owned-root` nor a command after `--`: every entry is `foreign` then.
 
 ## The configuration cannot be read
