@@ -109,8 +109,8 @@ after your next message.
 - **`settings.json` cannot be read or written.** The entry is registered, the exit code is 6, and `error` says why.
 - **Another program holds the lock on `settings.json`, or the file itself while it is replaced.** RegisterAI tries for
   about 2 seconds. It then writes without the lock, as Claude Code does, or leaves the file as it was.
-- **`claude mcp add` was cut off.** Claude Code can leave its lock, `.claude.json.lock`. The next add then takes 10 to 13
-  seconds, so do not set `--timeout` below 30.
+- **`claude mcp add` or `claude mcp remove` was cut off.** Claude Code can leave its lock, `.claude.json.lock`. The next
+  change then takes 9 to 14 seconds, so do not set `--timeout` below 30.
 
 ## By hand
 
@@ -143,6 +143,7 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 | `claude mcp get` shows a `timeout` that a person put in an entry; `mcp remove` and `mcp add` leave none | 2.1.358 | 2026-12-26 |
 | `mcp add` and `mcp remove` take 0.5 to 1.75 seconds on a PC in normal use | 2.1.353 | 2026-12-21 |
 | An add that was cut off left the lock in 3 of 13 tries | Version not noted | 2026-12-15 |
+| A remove that was stopped right after its write left the lock in 3 of 3 tries. The next `register` took 13 seconds in two of them, and 2 seconds in the one where the lock was deleted first | 2.1.358 | 2026-12-27 |
 | The rule in `permissions.allow` lets the server's tools run, except one the server marks with `anthropic/requiresUserInteraction`, and a rule that asks or refuses wins over it | 2.1.353 | 2026-12-21 |
 | A rule `mcp__a__b__*` approves the server `a__b`, and also the tools of a server `a` whose names begin with `b__` | 2.1.353 | 2026-12-21 |
 | An open session reads a changed rule before its next answer | 2.1.353 | 2026-12-21 |

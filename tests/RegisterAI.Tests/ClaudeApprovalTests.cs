@@ -325,6 +325,37 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": []\n  }\n}\n");
     }
 
+    /// <summary>Claude Code can be stopped, or fail, after it wrote its file. The entry is gone then, and its approval has to go with it.</summary>
+    [Test]
+    [Arguments(null, true)]
+    [Arguments(1, false)]
+    public async Task ARemovalThatReadsBackCountsAlsoWhenClaudeCodeWasStoppedAfterItsWrite(int? exitCode, bool timedOut)
+    {
+        using var bench = Bench.Create("claude-stopped");
+
+        _ = await bench.RunAsync(Register(bench));
+        await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo__*");
+
+        bench.Runner.Answer = _ =>
+        {
+            if (bench.Runner.Verbs[^1] is not "remove")
+            {
+                return null;
+            }
+
+            File.WriteAllText(bench.ClaudeUserFile, "{}");
+
+            return new RunOutcome(exitCode, string.Empty, timedOut, null) { Printed = string.Empty };
+        };
+
+        var run = await bench.RunAsync(Unregister(bench));
+        var result = run.Results[0];
+
+        await Assert.That((run.ExitCode, result.Action, result.After.State, result.Error)).IsEqualTo((0, Change.Removed, State.Absent, null));
+        await Assert.That((result.Ran[^1].ExitCode, result.Ran[^1].TimedOut)).IsEqualTo((exitCode, timedOut));
+        await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).DoesNotContain("mcp__demo__*");
+    }
+
     [Test]
     public async Task ARuleThatCannotBeLookedForIsNotSaidToBeThere()
     {

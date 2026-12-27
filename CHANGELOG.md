@@ -16,6 +16,13 @@ to write an entry.
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛 **`unregister` takes the approval out too when Claude Code is stopped right after its write.**
+  The entry was gone, but the answer was `failed` with exit code 1, and nothing said that the approval was still in
+  `settings.json`. The next `unregister` took it out. Now a removal counts once the entry is gone, and its
+  approval goes with it.
+
 ## [1.0.0] - 2026-12-27
 
 RegisterAI is a small Windows program that adds your MCP server to the AI coding programs on your PC,

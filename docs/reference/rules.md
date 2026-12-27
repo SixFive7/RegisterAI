@@ -58,7 +58,8 @@ is `ours-stale`. Neither says that the server works: RegisterAI does not start i
 After every write RegisterAI reads the entry again. A `register` counts when the harness's command
 succeeded and the entry has the command, the arguments and the variables you asked for. Their
 values are compared as well where the harness shows them. An `unregister` counts when your entry is
-gone. Anything else is `failed`, whatever the harness said.
+gone, also when the harness was stopped or failed after it took the entry out. Anything else is
+`failed`, whatever the harness said.
 
 There is one exception: when a harness stops while it changes your entry in place, before it says
 whether it did, the write counts if the entry is now as you asked and was not before.

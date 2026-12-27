@@ -300,8 +300,15 @@ internal static class Engine
         var error = change is Change.Removed ? removeError : await harness.AddAsync(run);
         var reading = await harness.ReadAsync(run);
         var after = run.View(reading);
+        var unlike = NotDone(run, reading);
 
-        if (error is null && NotDone(run, reading) is { } unlike)
+        // The harness can stop or fail after its write. The entry is gone then, and its approval has to go too.
+        if (change is Change.Removed && unlike is null)
+        {
+            error = null;
+        }
+
+        if (error is null && unlike is not null)
         {
             error = $"{(info.WritesFile ? $"'{run.Config}' was written" : $"{info.Executable} ended without an error")}, but {unlike}.";
         }
