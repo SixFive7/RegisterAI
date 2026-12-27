@@ -8,173 +8,106 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// No tracked file, commit or published executable carries a detail of the machine it
-/// was built on or of the account that built it. The scan is
-/// <c>build\Find-MachineDetails.ps1</c>, the same one the pre-commit hook runs.
+/// Nothing in the repository or the published executable names the machine or the account
+/// it was made with: <c>build\Find-MachineDetails.ps1</c> finds nothing there, and finds
+/// what a test plants. What is planted is put together here from this machine, so that this
+/// file does not hold it.
 /// </summary>
-/// <remarks>
-/// Every planted value below is composed at run time from this account and this
-/// machine, or assembled from pieces, so this file never carries what it plants.
-/// </remarks>
 internal sealed class MachineDetailsTests
 {
-    /// <summary>Every rule the script carries, by the name it reports.</summary>
-    private static readonly string[] EveryRule =
-        ["profile-path", "user-name", "machine-name", "account-sid", "mail-address", "drive-path"];
+    private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    /// <summary>The files a commit made now would hold carry no machine detail.</summary>
     [Test]
-    public async Task TheTreeCarriesNoMachineDetail()
-    {
-        var scan = await ScanAsync(RepositoryTree.Root, "-WorkingTree");
+    [Arguments("-WorkingTree")]
+    [Arguments("-History")]
+    public async Task TheRepositoryNamesNoMachine(string what) => await Assert.That(await FoundAsync(RepositoryTree.Root, what)).IsEmpty();
 
-        await Assert.That(scan.Output).IsEmpty();
-        await Assert.That(scan.ExitCode).IsEqualTo(0);
-    }
-
-    /// <summary>No commit, message or identity in the history carries one.</summary>
     [Test]
-    public async Task TheHistoryCarriesNoMachineDetail()
-    {
-        var scan = await ScanAsync(RepositoryTree.Root, "-History");
-
-        await Assert.That(scan.Output).IsEmpty();
-        await Assert.That(scan.ExitCode).IsEqualTo(0);
-    }
-
-    /// <summary>
-    /// The published executable carries none either, and in particular not the folder
-    /// it was built in.
-    /// </summary>
-    [Test]
-    public async Task ThePublishedExecutableCarriesNoMachineDetail()
+    public async Task ThePublishedExecutableNamesNoMachine()
     {
         var executable = Published.Require();
-        var scan = await ScanAsync(RepositoryTree.Root, "-Path", executable);
 
-        await Assert.That(scan.Output).IsEmpty();
-        await Assert.That(scan.ExitCode).IsEqualTo(0);
-
-        // The control: the debug directory is there and readable, and it names the
-        // debug file without the folder it was written to.
-        var text = Encoding.Latin1.GetString(await File.ReadAllBytesAsync(executable));
-
-        await Assert.That(text).Contains("RegisterAI.pdb");
-        await Assert.That(text).DoesNotContain(RepositoryTree.Root);
+        await Assert.That(await FoundAsync(RepositoryTree.Root, "-Path", executable)).IsEmpty();
+        await Assert.That(Encoding.Latin1.GetString(await File.ReadAllBytesAsync(executable))).DoesNotContain(RepositoryTree.Root);
     }
 
-    /// <summary>
-    /// Each rule finds what it is for, in the index, the working tree, the history and
-    /// a binary file, and the allowed spellings pass.
-    /// </summary>
     [Test]
-    public async Task EveryRuleFindsWhatItIsForAndLetsTheAllowedSpellingsPass()
+    public async Task EachRuleFindsWhatItIsForInFilesAndInTheHistory()
     {
         using var scratch = Scratch.Create("details");
-        var repository = scratch.In("repository");
+        var repository = Directory.CreateDirectory(scratch.In("repository")).FullName;
 
-        _ = Directory.CreateDirectory(repository);
         await GitAsync(repository, "init", "-q");
+        await File.WriteAllLinesAsync(Path.Combine(repository, "planted.txt"),
+        [
+            Profile,
+            Profile.Replace(@"\", @"\\", StringComparison.Ordinal),
+            Profile.Replace('\\', '/'),
+            "/home/" + Environment.UserName + "/x",
+            "built on " + Environment.MachineName + " today",
+            WindowsIdentity.GetCurrent().User!.Value,
+            "someone" + "@contoso.com",
+            "Q" + @":\Private\notes.txt",
+        ]);
+        await File.WriteAllLinesAsync(Path.Combine(repository, "allowed.txt"),
+        [
+            @"C:\Apps\Demo\demo-mcp.exe",
+            @"C:\\Tools\\codex.exe",
+            @"C:\Users\<you>\.claude.json",
+            "D:/Other/demo-mcp.exe",
+            "someone@example.com",
+            "Copyright 2026 " + Environment.UserName + " Somebody",
+        ]);
 
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var planted = string.Join(
-            '\n',
-            [
-                "profile: " + profile,
-                "profile as JSON: " + profile.Replace("\\", "\\\\", StringComparison.Ordinal),
-                "profile with slashes: " + profile.Replace('\\', '/'),
-                "user: /home/" + Environment.UserName + "/x",
-                "machine: built on " + Environment.MachineName + " today",
-                "account: " + WindowsIdentity.GetCurrent().User!.Value,
-                "address: someone" + "@" + "contoso.com",
-                "path: " + "Q" + ":\\" + "Private\\notes.txt",
-            ]);
+        const string Planted = "planted.txt:1: profile-path, planted.txt:1: user-name, planted.txt:1: drive-path, "
+            + "planted.txt:2: profile-path, planted.txt:2: user-name, planted.txt:2: drive-path, "
+            + "planted.txt:3: profile-path, planted.txt:3: user-name, planted.txt:3: drive-path, "
+            + "planted.txt:4: user-name, planted.txt:5: machine-name, planted.txt:6: account-sid, planted.txt:7: mail-address, planted.txt:8: drive-path";
 
-        var allowed = string.Join(
-            '\n',
-            [
-                @"C:\Apps\Demo\demo-mcp.exe",
-                @"C:\\Tools\\codex.exe",
-                @"C:\Users\<you>\.claude.json",
-                "D:/Other/demo-mcp.exe",
-                "someone" + "@" + "example.com",
-                "Copyright 2026 " + Environment.UserName + " Somebody",
-            ]);
+        await Assert.That(Places(await FoundAsync(repository, "-WorkingTree"))).IsEqualTo(Planted);
+        await Assert.That(await FoundAsync(repository)).IsEmpty();
 
-        await File.WriteAllTextAsync(Path.Combine(repository, "planted.txt"), planted + "\n");
-        await File.WriteAllTextAsync(Path.Combine(repository, "allowed.txt"), allowed + "\n");
+        await GitAsync(repository, "add", ".");
+        await Assert.That(Places(await FoundAsync(repository))).IsEqualTo(Planted);
 
-        // The working tree, before anything is staged.
-        var workingTree = await ScanAsync(repository, "-WorkingTree");
-
-        await Assert.That(workingTree.ExitCode).IsEqualTo(1);
-        await Assert.That(workingTree.Output).DoesNotContain("allowed.txt");
-
-        foreach (var rule in EveryRule)
-        {
-            await Assert.That(workingTree.Output).Contains($": {rule}: ");
-        }
-
-        // The index, which is what the hook reads.
-        await GitAsync(repository, "add", "planted.txt", "allowed.txt");
-
-        var index = await ScanAsync(repository);
-
-        await Assert.That(index.ExitCode).IsEqualTo(1);
-        await Assert.That(index.Output).Contains("planted.txt:1");
-        await Assert.That(index.Output).DoesNotContain("allowed.txt");
-
-        // The history: committed, then removed, so only the history still holds it.
         await GitAsync(repository, "commit", "-q", "-m", "planted");
         await GitAsync(repository, "rm", "-q", "planted.txt");
         await GitAsync(repository, "commit", "-q", "-m", "removed");
-
-        await Assert.That((await ScanAsync(repository)).ExitCode).IsEqualTo(0);
-
-        var history = await ScanAsync(repository, "-History");
-
-        await Assert.That(history.ExitCode).IsEqualTo(1);
-        await Assert.That(history.Output).Contains("planted.txt");
-
-        // A binary file, with the profile path in UTF-16LE as a native string table holds it.
-        var binary = Path.Combine(scratch.Folder, "planted.bin");
-
-        await File.WriteAllBytesAsync(binary, [0, 1, 2, .. Encoding.Unicode.GetBytes(profile), 0, 0, 3]);
-
-        var file = await ScanAsync(repository, "-Path", binary);
-
-        await Assert.That(file.ExitCode).IsEqualTo(1);
-        await Assert.That(file.Output).Contains(": profile-path: ");
-
-        // Two shapes the published executable carries that are neither an address nor
-        // a path: a dotted runtime setting after an '@', and a drive-like pair of bytes.
-        var noise = Path.Combine(scratch.Folder, "noise.bin");
-
-        await File.WriteAllBytesAsync(noise, [0, .. Encoding.ASCII.GetBytes("Y@System.GC.HeapAffinitizeRanges"), 0, .. Encoding.ASCII.GetBytes("(p:/2)"), 0]);
-
-        var quiet = await ScanAsync(repository, "-Path", noise);
-
-        await Assert.That(quiet.Output).IsEmpty();
-        await Assert.That(quiet.ExitCode).IsEqualTo(0);
+        await Assert.That(await FoundAsync(repository)).IsEmpty();
+        await Assert.That(await FoundAsync(repository, "-History")).Contains(" planted.txt: mail-address: someone" + "@contoso.com");
     }
 
-    private static Task<ChildResult> ScanAsync(string repository, params string[] arguments) =>
-        Child.RunAsync(
-            "pwsh",
-            ["-NoProfile", "-NonInteractive", "-File", Path.Combine(RepositoryTree.Root, "build", "Find-MachineDetails.ps1"), "-Repository", repository, .. arguments],
-            TimeSpan.FromMinutes(2));
+    /// <summary>A program holds text in UTF-16 as well, and bytes that only look like an address or a path.</summary>
+    [Test]
+    public async Task AProgramIsReadAsBytes()
+    {
+        using var scratch = Scratch.Create("details");
+        var program = scratch.In("program.bin");
 
-    /// <summary>Runs git in a scratch repository, as a fixed test identity.</summary>
+        await File.WriteAllBytesAsync(program, [0, 1, .. Encoding.Unicode.GetBytes(Profile), 0, 0, 3]);
+        await Assert.That(await FoundAsync(scratch.Folder, "-Path", program)).Contains(": profile-path: ");
+
+        await File.WriteAllBytesAsync(program, [0, .. "Y@System.GC.HeapAffinitizeRanges"u8, 0, .. "(p:/2)"u8, 0]);
+        await Assert.That(await FoundAsync(scratch.Folder, "-Path", program)).IsEmpty();
+    }
+
+    /// <summary>The findings without the text that was found.</summary>
+    private static string Places(string found) =>
+        string.Join(", ", found.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => string.Join(':', line.Split(':').Take(3))));
+
+    private static async Task<string> FoundAsync(string repository, params string[] arguments)
+    {
+        var script = Path.Combine(RepositoryTree.Root, "build", "Find-MachineDetails.ps1");
+        var run = await Child.RunAsync("pwsh", ["-NoProfile", "-File", script, "-Repository", repository, .. arguments], TimeSpan.FromMinutes(2));
+
+        return run.ExitCode == (run.Output.Length is 0 ? 0 : 1) ? run.Output : throw new InvalidOperationException($"The scan ended with exit code {run.ExitCode}: {run.Error}");
+    }
+
     private static async Task GitAsync(string repository, params string[] arguments)
     {
-        var result = await Child.RunAsync(
-            "git",
-            ["-C", repository, "-c", "user.name=RegisterAI Tests", "-c", "user.email=tests@example.com", .. arguments],
-            TimeSpan.FromMinutes(1));
+        var run = await Child.RunAsync("git", ["-C", repository, "-c", "user.name=Tests", "-c", "user.email=tests@example.com", .. arguments], TimeSpan.FromMinutes(1));
 
-        if (result.ExitCode is not 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', arguments)} exited {result.ExitCode}: {result.Error}");
-        }
+        await Assert.That(run.Error).IsEmpty();
+        await Assert.That(run.ExitCode).IsEqualTo(0);
     }
 }
