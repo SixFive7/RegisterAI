@@ -4,7 +4,7 @@
 |---|---|---|
 | [**Claude Code**](claude-code.md) | `claude-code` | 2.1.358, on 2026-12-26 |
 | [**Codex**](codex.md) | `codex` | codex-cli 0.180.0-alpha.5.1, on 2026-12-25 |
-| [**DeepSeek Harness**](deepseek-harness.md), a preview | `deepseek-harness` | 0.3.0-rc.5, on 2026-12-26 |
+| [**DeepSeek Harness**](deepseek-harness.md), a preview | `deepseek-harness` | 0.4.0-rc.1, on 2026-12-27 |
 
 Every command works on all of them, and with a later version also on those it adds. You need the id only for
 `--harness`, `--except-harness` and `--harness-exe`, which are seldom needed.

@@ -122,6 +122,9 @@ harness from starting.
 ## What RegisterAI relies on
 
 Tried on Windows 11 x64 on 2026-12-25, with the npm package 0.3.0-rc.4 and the desktop app 0.3.0-rc.5.
+Tried again on 2026-12-27 with the desktop app 0.4.0-rc.1: an entry is written, read back and removed, the app starts and ends
+the server while it runs, and in `headless` a tool marked as destructive runs without a question, in Read Only and in Workspace
+Write.
 
 | Fact | Seen in |
 |---|---|
