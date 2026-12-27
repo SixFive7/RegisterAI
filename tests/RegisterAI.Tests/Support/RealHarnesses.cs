@@ -17,17 +17,16 @@ internal static class RealHarnesses
 
     private static readonly SemaphoreSlim CopyGate = new(1, 1);
 
-    /// <summary>Claude Code and Codex as copies, or a skip when one of them is not installed.</summary>
-    public static async Task<FakeHarnesses> RequireAsync()
+    /// <summary>Claude Code and Codex, or only the one named, as copies. A skip when one is not installed.</summary>
+    public static async Task<FakeHarnesses> RequireAsync(params Harness[] needed)
     {
-        var claude = Installed(Bench.Claude);
-        var codex = Installed(Bench.Codex);
+        var programs = (needed is [] ? [Bench.Claude, Bench.Codex] : needed).ToDictionary(harness => harness, Installed);
 
         await CopyGate.WaitAsync();
 
         try
         {
-            return new FakeHarnesses(new Dictionary<Harness, string> { [Bench.Claude] = Copy(claude), [Bench.Codex] = Copy(codex) });
+            return new FakeHarnesses(programs.ToDictionary(each => each.Key, each => Copy(each.Value)));
         }
         finally
         {

@@ -14,8 +14,8 @@ internal static class EntryDialect
     private const string Server = @"C:\Apps\Demo\demo-mcp.exe";
 
     public const string Expected =
-        "claude: add 0 | stored " + Server + " --stdio DEMO_HOME | again 1 already-exists | remove 0 | again 1 none-user"
-        + " || codex: add 0 | again 0 | listed 0 " + Server + " --stdio DEMO_HOME | remove 0 | again 0";
+        "claude: add 0 | stored stdio " + Server + " --stdio DEMO_HOME | again 1 already-exists | remove 0 | again 1 none-user"
+        + " || codex: add 0 | again 0 | listed 0 demo stdio " + Server + " --stdio DEMO_HOME | remove 0 | again 0";
 
     public static async Task<string> HeardAsync(FakeHarnesses harnesses, Scratch scratch)
     {
@@ -41,11 +41,12 @@ internal static class EntryDialect
         var listed = await say(harnesses.Codex, "list", "--json");
         removed = await say(harnesses.Codex, "remove", "demo");
         removedAgain = await say(harnesses.Codex, "remove", "demo");
+        var entry = JsonNode.Parse(listed.Output)!.AsArray().Single()!;
 
-        return $"{claude} || codex: add {added.ExitCode} | again {addedAgain.ExitCode} | listed {listed.ExitCode} {Shape(JsonNode.Parse(listed.Output)!.AsArray().Single()!["transport"]!)}"
+        return $"{claude} || codex: add {added.ExitCode} | again {addedAgain.ExitCode} | listed {listed.ExitCode} {entry["name"]} {Shape(entry["transport"]!)}"
             + $" | remove {removed.ExitCode} | again {removedAgain.ExitCode}";
     }
 
     private static string Shape(JsonNode entry) =>
-        string.Join(' ', [entry["command"]!.GetValue<string>(), .. entry["args"]!.AsArray().Select(argument => argument!.GetValue<string>()), .. entry["env"]!.AsObject().Select(variable => variable.Key)]);
+        string.Join(' ', [entry["type"]!.GetValue<string>(), entry["command"]!.GetValue<string>(), .. entry["args"]!.AsArray().Select(argument => argument!.GetValue<string>()), .. entry["env"]!.AsObject().Select(variable => variable.Key)]);
 }

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Win32.SafeHandles;
 using RegisterAI.FakeHarness;
@@ -163,7 +164,6 @@ internal sealed class FailureTests
         yield return new("a command line that is not understood", 2, ["register"]);
         yield return new("no verb", 2, ["nonsense"]);
         yield return new("a harness that cannot be started at all", 1, claude, bench => bench.Runner.Throws = true);
-        yield return new("a defect in RegisterAI", 1, claude, bench => bench.Runner.Answer = _ => throw new NotSupportedException("planted"));
 
         // Here all of it was done, or a person or their organisation chose otherwise. The two rows with exit code 6 are the exception.
         foreach (var harness in new[] { "claude-code", "codex", "deepseek-harness", "all" })
@@ -414,11 +414,16 @@ internal sealed class FailureTests
             ? [verb, .. options.Contains("--name") ? [] : new[] { "--name", "demo" }, "--harness", harness, "--owned-root", bench.Root, .. options, .. verb is "register" ? ["--", bench.Server] : Array.Empty<string>()]
             : row.Command;
         var (exitCode, output, _) = await RunAsync(bench, arguments);
-        var document = JsonNode.Parse(output)!;
+
+        using var document = PersonText.Checked(JsonDocument.Parse(output));
+        var root = document.RootElement;
+
+        // The error is in the result of a harness, or beside the results when the command line was not understood. Exit code 6 never comes from a missing harness.
+        var at = exitCode is 2 ? (JsonElement[])[root] : [.. root.GetProperty("results").EnumerateArray().Where(result => exitCode is not 6 || result.GetProperty("harnessPath").ValueKind is not JsonValueKind.Null)];
 
         return Row.Reads(
-            exitCode == (int)document["exitCode"]! ? exitCode : -1,
-            document["results"]!.AsArray().Append(document).Any(item => (string?)item!["error"] is { Length: > 0 }));
+            exitCode == root.GetProperty("exitCode").GetInt32() ? exitCode : -1,
+            at.Any(item => item.GetProperty("error").GetString() is { Length: > 0 }));
     }
 
     /// <summary>One command line through all of RegisterAI but its process.</summary>

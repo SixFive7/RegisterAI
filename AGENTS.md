@@ -11,10 +11,10 @@ Keep it small: one product project, one test project, one fake harness.
 | Every source file opens with the two lines of the licence | `HouseRuleTests` |
 | A warning is an error, and no build file switches one off | `Directory.Build.props`, `HouseRuleTests` |
 | No text file has a character that nobody types: a long dash, an ellipsis, a curly quote, a no-break or zero-width space, a byte order mark | `HouseRuleTests` |
-| `HarnessProcess` starts every harness, and `Child` every program in a test: without a window, and with its output read as UTF-8 | `build/BannedSymbols.txt` |
+| In the product `HarnessProcess` alone starts a process, and in the tests `Child` | `build/BannedSymbols.txt` |
 | No process is found by its name, no process tree is ended, no folder is deleted with all that is in it, and nothing reads the console | `build/BannedSymbols.txt` |
 | No test is switched off. One that needs a real harness skips itself where that is not installed | `build/BannedSymbols.txt` |
-| The product writes to stdout and stderr through `Terminal` alone, and nothing in the registry | `src/RegisterAI/BannedSymbols.txt` |
+| The product writes to stdout and stderr through `Terminal` alone, and makes no .NET call that writes in the registry | `src/RegisterAI/BannedSymbols.txt` |
 | General code names no harness. In `src/`, comments included, a harness is named in its own folder in `Harnesses/` and in `HarnessList.cs` | `HouseRuleTests` |
 | A harness has a folder in `Harnesses/`, a line in `HarnessList.All` and a page in `docs/harnesses` named after its id | `HouseRuleTests` |
 | The `error` of a result and the `text` of an advice are for a person: no option, no key of the document, no word for the caller | `PersonText`, for every result a test gets |
@@ -41,6 +41,8 @@ Keep it small: one product project, one test project, one fake harness.
   the same commit.
 - Changelog entries go under `[Unreleased]` as the work lands. The release commit moves them under
   `## [x.y.z] - <date>`, dated the day of that commit, and leaves `[Unreleased]` empty.
+- Every process is started without a window, and its output is read as UTF-8. The product writes nothing in
+  the registry by a native call either.
 - Tests never write a real harness configuration, and one check alone reads it: at its end,
   a real-harness test looks for its own scratch folder's name in the person's files
   (`RealHarnesses.RealFilesHoldingAsync`), and answers with file names only. The published

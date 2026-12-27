@@ -75,6 +75,19 @@ internal sealed class MachineDetailsTests
         await Assert.That(await FoundAsync(repository, "-History")).Contains(" planted.txt: mail-address: someone" + "@contoso.com");
     }
 
+    /// <summary>Whoever commits has an address, which is no finding. The name of the machine in it is one, for the author and for the committer.</summary>
+    [Test]
+    public async Task TheMachineInACommittersAddressIsFound()
+    {
+        using var scratch = Scratch.Create("details");
+
+        await GitAsync(scratch.Folder, "init", "-q");
+        await GitAsync(scratch.Folder, "commit", "-q", "--allow-empty", "-m", "here");
+        await GitAsync(scratch.Folder, "-c", "user.email=tests@" + Environment.MachineName + ".local", "commit", "-q", "--allow-empty", "-m", "there");
+
+        await Assert.That((await FoundAsync(scratch.Folder, "-History")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(line => line.Split(": ", 2)[^1])).IsEquivalentTo(["machine-name: " + Environment.MachineName, "machine-name: " + Environment.MachineName]);
+    }
+
     /// <summary>A program holds text in UTF-16 as well, and bytes that only look like an address or a path.</summary>
     [Test]
     public async Task AProgramIsReadAsBytes()
@@ -84,6 +97,10 @@ internal sealed class MachineDetailsTests
 
         await File.WriteAllBytesAsync(program, [0, 1, .. Encoding.Unicode.GetBytes(Profile), 0, 0, 3]);
         await Assert.That(await FoundAsync(scratch.Folder, "-Path", program)).Contains(": profile-path: ");
+
+        // What stands right before a text in UTF-16 must not take its first letter.
+        await File.WriteAllBytesAsync(program, [.. "abc"u8, .. Encoding.Unicode.GetBytes("Q" + @":\Private\notes.txt")]);
+        await Assert.That(await FoundAsync(scratch.Folder, "-Path", program)).Contains(": drive-path: ");
 
         await File.WriteAllBytesAsync(program, [0, .. "Y@System.GC.HeapAffinitizeRanges"u8, 0, .. "(p:/2)"u8, 0]);
         await Assert.That(await FoundAsync(scratch.Folder, "-Path", program)).IsEmpty();

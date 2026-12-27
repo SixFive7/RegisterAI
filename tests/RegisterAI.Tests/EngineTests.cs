@@ -31,6 +31,10 @@ internal sealed class EngineTests
         await Assert.That(result.ExitCode).IsEqualTo(3);
         await Assert.That(result.Results[0].Action).IsEqualTo(Change.RefusedForeign);
         await Assert.That(bench.Runner.Calls).IsEmpty();
+
+        var both = await bench.RunAsync("status", "--name", "demo", "--owned-root", bench.Root, "--owned-root", bench.Root + "Tools", "--harness", "claude-code");
+
+        await Assert.That(both.Results[0].Before.State).IsEqualTo(State.OursStale);
     }
 
     [Test]
@@ -650,6 +654,7 @@ internal sealed class EngineTests
             folder + @"\\" + file,
             folder + @"\..\Demo\" + file,
             folder + @"\.\" + file,
+            FileNames.Short(bench.Server),
         ];
 
         foreach (var harness in new[] { "codex", "claude-code" })
@@ -689,24 +694,6 @@ internal sealed class EngineTests
 
         await Assert.That(relinked.Before.State).IsEqualTo(State.OursStale);
         await Assert.That(relinked.Action).IsEqualTo(Change.Replaced);
-    }
-
-    [Test]
-    public async Task AnOwnEntryNamingTheCommandByItsShortNameIsCurrent()
-    {
-        using var bench = Bench.Create("shortname");
-        var shortName = FileNames.Short(bench.Server);
-
-        await Assert.That(shortName).IsNotEqualTo(bench.Server)
-            .Because("this row needs the repository on a volume that makes 8.3 names, as its volume did when the row was written; on one that makes none, no short spelling exists to test");
-
-        bench.WriteCodexEntry(bench.CodexHome, shortName);
-        Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", "approve"));
-
-        var result = (await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
-
-        await Assert.That(result.Before.State).IsEqualTo(State.Ours);
-        await Assert.That(result.Action).IsEqualTo(Change.None);
     }
 
     /// <summary>Most harnesses read their file, change it and write it back whole, so of two calls at the same moment one would undo the other.</summary>

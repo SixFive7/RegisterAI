@@ -18,7 +18,7 @@ internal sealed partial class HouseRuleTests
         await Assert.That(await WrongAsync(isSource, text => Header().IsMatch(text) ? [] : ["no header"])).IsEmpty();
 
         static bool isSource(string file) =>
-            Path.GetExtension(file) is ".cs" or ".ps1" or ".csproj" or ".props" or ".slnx"
+            Path.GetExtension(file) is ".cs" or ".ps1" or ".csproj" or ".props" or ".targets" or ".slnx"
             || Path.GetFileName(file) is "BannedSymbols.txt" or "pre-commit" or ".editorconfig" or ".gitattributes" or ".gitignore" or "nuget.config";
     }
 
@@ -30,10 +30,11 @@ internal sealed partial class HouseRuleTests
     }
 
     [Test]
-    public async Task NoBuildFileSuppressesAWarning()
+    public async Task WarningsAreErrorsAndNoBuildFileSuppressesOne()
     {
-        await Assert.That(await WrongAsync(file => Path.GetExtension(file) is ".csproj" or ".props", text => Suppression().Matches(text).Select(found => found.Value))).IsEmpty();
+        await Assert.That(await WrongAsync(file => Path.GetExtension(file) is ".csproj" or ".props" or ".targets", text => Suppression().Matches(text).Select(found => found.Value))).IsEmpty();
         await Assert.That(Suppression().IsMatch("<NoWarn>CA1000</NoWarn>")).IsTrue();
+        await Assert.That(await RepositoryTree.ReadTextAsync("Directory.Build.props")).Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>");
     }
 
     /// <summary>A harness is named in its own folder and in the list, and nowhere else in the product: not in code, a text or a comment.</summary>

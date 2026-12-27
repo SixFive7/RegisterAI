@@ -36,6 +36,7 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--env", "1BAD=x", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--env", "DEMO=one", "--env", "demo=two", "--", "x.exe"], "register");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
         yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--take-over"], "unregister");
 
@@ -71,6 +72,10 @@ internal sealed partial class ContractTests
         var stamped = System.Diagnostics.FileVersionInfo.GetVersionInfo(Published.Require()).ProductVersion;
         await Assert.That(run.Output).IsEqualTo(stamped + "\n");
         await Assert.That(run.Error).IsEmpty();
+
+        using var describe = Tool.Document(await Tool.RunAsync(Tool.Sandbox(scratch), "describe"));
+
+        await Assert.That(describe.RootElement.GetProperty("version").GetString()).IsEqualTo(stamped);
     }
 
     [Test]

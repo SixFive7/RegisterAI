@@ -51,6 +51,8 @@ internal sealed partial class ChangelogTests
         The release before.
         """;
 
+    private static readonly string[] Icons = [.. Legend.Split('\n').Skip(2).Select(line => line.Split('|', StringSplitOptions.TrimEntries)).SelectMany(cells => new[] { cells[1], cells[3] })];
+
     private static readonly string[] Groups = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"];
 
     [Test]
@@ -65,6 +67,7 @@ internal sealed partial class ChangelogTests
     [Test]
     [Arguments("✨ **A thing", "🎉 **A thing")]
     [Arguments("- ✨ **A thing", "- **A thing")]
+    [Arguments("- ✨ **A thing", "- fix **A thing")]
     [Arguments("**A thing was added in 1.2.3.**", "A thing was added in 1.2.3.")]
     [Arguments("in 1.2.3.**", "in 1.2.3**")]
     [Arguments("in 1.2.3.**", "in 1.2.3. It is new.**")]
@@ -166,7 +169,7 @@ internal sealed partial class ChangelogTests
         }
 
         wrong.AddRange(changelog.Split('\n').Where(line => line.StartsWith("- ", StringComparison.Ordinal)).Where(line =>
-            !(Entry().Match(line) is { Success: true } entry && Legend.Contains($"| {entry.Groups[1].Value} |", StringComparison.Ordinal) && entry.Groups[2].Length <= 100))
+            !(Entry().Match(line) is { Success: true } entry && Icons.Contains(entry.Groups[1].Value) && entry.Groups[2].Length <= 100))
             .Select(line => $"This entry does not open with an icon of the legend and a bold headline of one sentence and at most 100 characters: {line}"));
 
         return wrong;

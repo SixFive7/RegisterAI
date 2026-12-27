@@ -228,10 +228,13 @@ internal sealed class EndToEndTests
 
         await Assert.That(await run(["register", "--name", "demo", "--startup-timeout", "60", "--tool-timeout", "600", .. fakes.Arguments, "--", server])).IsEqualTo(
             "Claude Code: added ours approve, settings-not-set\nCodex: added ours approve 60 600\nDeepSeek Harness: added ours approve 60 600");
+
+        const string Removed = "Claude Code: removed absent -\nCodex: removed absent -\nDeepSeek Harness: removed absent -";
+
+        await Assert.That(await run(["unregister", "--name", "demo", "--dry-run", .. fakes.Arguments, "--", server])).IsEqualTo(Removed);
         await Assert.That(await run(["status", "--name", "demo", .. fakes.Arguments, "--", server])).IsEqualTo(
             "Claude Code: ours approve\nCodex: ours approve 60 600\nDeepSeek Harness: ours approve 60 600");
-        await Assert.That(await run(["unregister", "--name", "demo", .. fakes.Arguments, "--", server])).IsEqualTo(
-            "Claude Code: removed absent -\nCodex: removed absent -\nDeepSeek Harness: removed absent -");
+        await Assert.That(await run(["unregister", "--name", "demo", .. fakes.Arguments, "--", server])).IsEqualTo(Removed);
     }
 
     /// <summary>The calls that docs/installers.md gives a program with a switch for each harness.</summary>
@@ -273,6 +276,11 @@ internal sealed class EndToEndTests
         var schema = describe.RootElement.GetProperty("output");
         var definitions = schema.GetProperty("$defs");
         var names = describe.RootElement.GetProperty("harnesses").EnumerateArray().ToDictionary(harness => harness.GetProperty("id").GetString()!, harness => harness.GetProperty("name").GetString());
+
+        foreach (var limit in new[] { "startupTimeout", "toolTimeout" })
+        {
+            await Assert.That(definitions.GetProperty("settings").GetProperty("oneOf")[1].GetProperty("properties").GetProperty(limit).GetProperty("type").EnumerateArray().Select(type => type.GetString()!)).IsEquivalentTo(["number", "null"]);
+        }
 
         string[][] runs =
         [
@@ -332,13 +340,13 @@ internal sealed class EndToEndTests
     /// <summary>The document with placeholders for the scratch folder and the version, as in the files in Golden.</summary>
     private static string Normalize(string output, string scratch)
     {
-        var escaped = JsonSerializer.Serialize(scratch)[1..^1];
+        var options = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         var node = JsonNode.Parse(output)!;
 
         node["version"] = "<version>";
 
-        return node.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })
-            .Replace(escaped, "<scratch>", StringComparison.OrdinalIgnoreCase)
+        return node.ToJsonString(options)
+            .Replace(JsonSerializer.Serialize(scratch, options)[1..^1], "<scratch>", StringComparison.OrdinalIgnoreCase)
             .ReplaceLineEndings("\n") + "\n";
     }
 

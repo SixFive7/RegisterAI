@@ -329,17 +329,9 @@ internal sealed class ClaudeElsewhereTests
 
     private static string Rules(string list, string rule) => $"{{\"permissions\":{{\"{list}\":[\"{rule}\"]}}}}";
 
-    private static string Project(Bench bench, string name, string file, string text) => Write(Path.Combine(bench.Scratch.In("projects"), name, ".claude", file), text);
+    private static string Project(Bench bench, string name, string file, string text) => Scratch.Write(Path.Combine(bench.Scratch.In("projects"), name, ".claude", file), text);
 
-    private static string Managed(Bench bench, string file, string text) => Write(Path.Combine(bench.Machine.ProgramFiles, "ClaudeCode", file), text);
-
-    private static string Write(string file, string text)
-    {
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, text);
-
-        return file;
-    }
+    private static string Managed(Bench bench, string file, string text) => Scratch.Write(Path.Combine(bench.Machine.ProgramFiles, "ClaudeCode", file), text);
 
     /// <summary>Claude Code's user file with the caller's entry, and with these folders as its projects.</summary>
     private static void List(Bench bench, params string[] names) =>

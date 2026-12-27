@@ -8,7 +8,8 @@ Writes the text of a version's release page from its section of CHANGELOG.md.
 .DESCRIPTION
 The page opens with the section's paragraphs. Each entry becomes one line: its icon, its
 bold headline and a link to its lines in the changelog of the version's tag. The page
-closes with the icon legend and a link to the section.
+closes with the icon legend and a link to the section. The lines are counted in the file
+on disk, so run it on the commit of the tag.
 
 ChangelogTests holds the changelog to the shape this script reads.
 

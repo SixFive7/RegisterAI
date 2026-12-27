@@ -174,6 +174,10 @@ internal sealed class CodexSettingsTests
         await Assert.That(Values(removed.After.Held)).IsEqualTo("- - -");
         await Assert.That(Keys(bench)).IsEqualTo(string.Empty);
 
+        var afresh = (await bench.RunAsync(Register(bench, "--replace", "--tool-approval", "unset"))).Results[0];
+
+        await Assert.That((afresh.Action, Values(afresh.After.Held))).IsEqualTo((Change.Replaced, "- - -"));
+
         foreach (var mode in new[] { "auto", "prompt", "writes" })
         {
             Bench.SetCodexKeys(bench.CodexHome, ("default_tools_approval_mode", mode));
@@ -651,27 +655,6 @@ internal sealed class CodexSettingsTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list");
     }
 
-    /// <summary>Codex prints no settings of a disabled entry, so the read switches it on for that one call, which Codex does not save.</summary>
-    [Test]
-    public async Task TheSettingsOfADisabledEntryAreReadAndItStaysDisabled()
-    {
-        using var bench = Bench.Create("disabled");
-
-        _ = await bench.RunAsync(Register(bench, "--tool-timeout", "700"));
-        Bench.SetCodexKeys(bench.CodexHome, ("enabled", false));
-
-        var status = (await bench.RunAsync(Status(bench))).Results[0];
-
-        await Assert.That(Values(status.Before.Held)).IsEqualTo("approve - 700");
-
-        bench.Runner.Calls.Clear();
-        var same = (await bench.RunAsync(Register(bench, "--tool-timeout", "700"))).Results[0];
-
-        await Assert.That(same.Action).IsEqualTo(Change.None);
-        await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
-        await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" enabled=false tool_timeout_sec=700");
-    }
-
     /// <summary>The advice is for the caller's own entry alone. RegisterAI reads no such switch in Claude Code, so there it is null.</summary>
     [Test]
     public async Task ASwitchedOffEntryIsShownAsSwitchedOffAndStaysSo()
@@ -680,7 +663,7 @@ internal sealed class CodexSettingsTests
 
         using var bench = Bench.Create("off");
 
-        var added = (await bench.RunAsync(Register(bench))).Results[0];
+        var added = (await bench.RunAsync(Register(bench, "--tool-timeout", "700"))).Results[0];
 
         await Assert.That(added.Before.Entry?.Enabled).IsNull();
         await Assert.That(added.After.Entry?.Enabled).IsTrue();
@@ -690,21 +673,29 @@ internal sealed class CodexSettingsTests
 
         var status = (await bench.RunAsync(Status(bench))).Results[0];
 
+        // The read switches the entry on for that one call, so its settings are visible.
+        await Assert.That(Values(status.Before.Held)).IsEqualTo("approve - 700");
         await Assert.That(status.Before.Entry?.Enabled).IsFalse();
         await Assert.That(status.Advice.Single(item => item.Code is Code).Text)
             .IsEqualTo($"The entry is switched off in Codex, so Codex does not start the server. To switch it on, set enabled = true for it in '{Path.Combine(bench.CodexHome, "config.toml")}'.");
 
-        var kept = (await bench.RunAsync(Register(bench))).Results[0];
+        foreach (var request in new[] { Register(bench), Register(bench, "--tool-timeout", "700") })
+        {
+            bench.Runner.Calls.Clear();
+            var kept = (await bench.RunAsync(request)).Results[0];
 
-        await Assert.That(kept.Action).IsEqualTo(Change.None);
-        await Assert.That(kept.Advice.Count(item => item.Code is Code)).IsEqualTo(1);
+            await Assert.That(kept.Action).IsEqualTo(Change.None);
+            await Assert.That(kept.Advice.Count(item => item.Code is Code)).IsEqualTo(1);
+            await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get");
+            await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" enabled=false tool_timeout_sec=700");
+        }
 
-        var predicted = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--dry-run", "--replace", "--", bench.Server])).Results[0];
+        var predicted = (await bench.RunAsync(Register(bench, "--dry-run", "--replace"))).Results[0];
 
         await Assert.That(predicted.Action).IsEqualTo(Change.Replaced);
         await Assert.That(predicted.After.Entry?.Enabled).IsFalse();
 
-        var rewritten = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--replace", "--", bench.Server])).Results[0];
+        var rewritten = (await bench.RunAsync(Register(bench, "--replace"))).Results[0];
 
         await Assert.That(rewritten.Action).IsEqualTo(Change.Replaced);
         await Assert.That(rewritten.After.Entry?.Enabled).IsFalse();

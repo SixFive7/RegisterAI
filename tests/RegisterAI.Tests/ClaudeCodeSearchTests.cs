@@ -119,7 +119,7 @@ internal sealed class ClaudeCodeSearchTests
 
         await Assert.That(Locate(bench)).IsEqualTo(active);
 
-        ExtensionsJson(bench, ("anthropic.claude-code", "2.1.347", ActiveFolder), ("ANTHROPIC.CLAUDE-CODE", "2.1.346", Path.GetFileName(Folder(older))));
+        ExtensionsJson(bench, ("ANTHROPIC.CLAUDE-CODE", "2.1.347", ActiveFolder), ("anthropic.claude-code", "2.1.346", Path.GetFileName(Folder(older))));
 
         await Assert.That(Locate(bench)).IsEqualTo(active);
     }

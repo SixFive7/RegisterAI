@@ -19,7 +19,7 @@ not read everything.
 Read the files on disk instead, and those git does not know yet and does not ignore.
 
 .PARAMETER History
-Read every commit of every branch and tag: its message, names, and each line it added.
+Read every commit of every branch and tag: its message, who made it, and each line of its change.
 
 .PARAMETER Path
 Read these files as bytes, for text in ASCII and in UTF-16.
@@ -87,18 +87,20 @@ try {
         foreach ($file in $Path) {
             $text = [System.Text.Encoding]::Latin1.GetString([System.IO.File]::ReadAllBytes($file))
 
-            foreach ($run in [regex]::Matches($text, '[\x20-\x7E]{4,}|(?:[\x20-\x7E]\x00){4,}')) {
-                $text = $run.Value.Replace("`0", '')
-                if ($hint.IsMatch($text)) { Find-In "$file@$($run.Index)" $text }
+            # Looked for apart, because the first letter in UTF-16 can stand right behind text in ASCII.
+            foreach ($run in '[\x20-\x7E]{4,}', '(?:[\x20-\x7E]\x00){4,}' | ForEach-Object { [regex]::Matches($text, $_) }) {
+                $line = $run.Value.Replace("`0", '')
+                if ($hint.IsMatch($line)) { Find-In "$file@$($run.Index)" $line }
             }
         }
     }
     elseif ($History) {
-        foreach ($line in Invoke-Git log --all -m -p -U0 --no-renames --no-color --dst-prefix=b/ --format='commit %H%n%an%n%cn%n%B') {
+        foreach ($line in Invoke-Git log --all -m -p -U0 --no-renames --no-color --dst-prefix=b/ --format='commit %H%n%an%n%cn%n%x01%ae%n%x01%ce%n%B') {
             if ($line -match '^commit [0-9a-f]{40}$') { $commit = $where = $line }
             if ($line -like '+++ b/*') { $where = "$commit $($line.Substring(6))" }
             # Behind the second @@ git repeats a line, cut off.
-            if ($hint.IsMatch($line) -and $line -notlike '@@ *') { Find-In $where ($line -replace '^[+-]') }
+            # A committer's address may be there, but not what the rules look for in its two halves.
+            if ($hint.IsMatch($line) -and $line -notlike '@@ *') { Find-In $where ($line -replace '^\x01(.*)@', '$1 ' -replace '^[+-]') }
         }
     }
     else {

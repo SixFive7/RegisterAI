@@ -55,6 +55,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Before.State).IsEqualTo(State.Foreign);
         await Assert.That(result.Before.Held.Settings).IsNull();
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
+        await Assert.That(result.After.Held).IsEqualTo(new Held("approve", new EntrySettings(null, null)));
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list remove add list get app-server get");
         await Assert.That(Kept(CodexModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo("default_tools_approval_mode=\"approve\"");
         await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();

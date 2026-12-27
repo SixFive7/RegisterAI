@@ -24,7 +24,7 @@ internal sealed class RealHarnessTests
     [Test]
     public async Task ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex()
     {
-        var real = await RealHarnesses.RequireAsync();
+        var real = await RealHarnesses.RequireAsync(Bench.Codex);
 
         using var scratch = Scratch.Create("settings-e2e");
         var sandbox = Tool.Sandbox(scratch);
@@ -65,12 +65,13 @@ internal sealed class RealHarnessTests
             .IsEqualTo(("status", "prompt - -", "-"));
         // Codex's plugin sync makes this folder, and RegisterAI starts the app-server without it.
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
+        await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
     [Test]
     public async Task ThePublishedRegisterRewritesTheRealCodexEntryInPlace()
     {
-        var real = await RealHarnesses.RequireAsync();
+        var real = await RealHarnesses.RequireAsync(Bench.Codex);
 
         using var scratch = Scratch.Create("inplace-e2e");
         var sandbox = Tool.Sandbox(scratch);
@@ -111,11 +112,12 @@ internal sealed class RealHarnessTests
         await Assert.That(after).Contains("disabled_tools = [\"x\"]\n");
         await Assert.That(after).Contains("[mcp_servers.demo.tools.send]\napproval_mode = \"prompt\"\n");
         await Assert.That(after.Contains("OLD", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
     /// <summary>For Claude Code the approval is a rule in settings.json, which is still there after Claude Code writes that file itself.</summary>
     [Test]
-    public async Task ThePublishedRegisterApprovesByDefaultOnTheRealCodex()
+    public async Task TheDefaultApprovalHoldsInCodexAndClaudeCodeKeepsItsRule()
     {
         var real = await RealHarnesses.RequireAsync();
 
@@ -366,7 +368,7 @@ internal sealed class RealHarnessTests
     [Test]
     public async Task ClaudeCodeKeepsItsUserEntriesInConfigJsonWhenThatFileExists()
     {
-        var real = await RealHarnesses.RequireAsync();
+        var real = await RealHarnesses.RequireAsync(Bench.Claude);
 
         using var scratch = Scratch.Create("configjson");
         var sandbox = Tool.Sandbox(scratch);
