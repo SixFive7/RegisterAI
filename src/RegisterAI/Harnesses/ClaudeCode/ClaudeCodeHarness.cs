@@ -5,21 +5,7 @@ using System.Text;
 
 namespace RegisterAI.Harnesses.ClaudeCode;
 
-/// <summary>
-/// Anthropic's Claude Code. Its command writes and removes an entry, its file is read, and
-/// the approval of a server's tools is a rule in the user's settings.json
-/// (<see cref="ClaudePermission"/>).
-/// </summary>
-/// <remarks>
-/// <para>
-/// It exits 1 for every failure it has, a duplicate included.
-/// </para>
-/// <para>
-/// A write cut off half way: measured 2026-12-15, an add ended in the middle left Claude
-/// Code's own lock behind in 3 of 13 tries, and the next add took 10 to 13 s. A whole write
-/// took 0.47 to 2.4 s then, and 0.47 to 1.75 s in 90 tries on 2026-12-21.
-/// </para>
-/// </remarks>
+/// <summary>Anthropic's Claude Code. Its command writes and removes the user's entry. RegisterAI reads it from the file, and writes the approval of its tools in settings.json.</summary>
 internal sealed class ClaudeCodeHarness : Harness
 {
     /// <summary>The product name in the version resource of its own executable. The Claude desktop app has a <c>claude.exe</c> as well.</summary>
@@ -55,14 +41,7 @@ internal sealed class ClaudeCodeHarness : Harness
         var product => $"whose product name is '{product}'",
     };
 
-    /// <summary>
-    /// <c>.config.json</c> inside its configuration folder when that file exists, and
-    /// otherwise <c>.claude.json</c>: inside <c>CLAUDE_CONFIG_DIR</c> when that is set, beside
-    /// the profile's <c>.claude</c> when it is not. Read from its own code on 2026-09-22 at
-    /// 2.1.278.
-    /// </summary>
-    /// <param name="machine">The machine.</param>
-    /// <returns>The file.</returns>
+    /// <summary>A <c>.config.json</c> in the configuration folder, which older versions wrote, goes before <c>.claude.json</c>.</summary>
     public override string ConfigFile(Machine machine)
     {
         var home = Info.HomeFolder(machine);
@@ -74,18 +53,11 @@ internal sealed class ClaudeCodeHarness : Harness
     /// <inheritdoc/>
     public override Task<Reading> ReadAsync(HarnessRun run) => Task.FromResult(Entries.FromJsonFile(run.Config, "mcpServers", run.Request.Name));
 
-    /// <summary>
-    /// The general arguments with the scope named, so that the entry is the user's. The
-    /// variables stay after the name: <c>--env</c> takes every value up to the next option,
-    /// and a name written after it would be read as one more.
-    /// </summary>
-    /// <param name="request">The request.</param>
-    /// <returns>The arguments.</returns>
-    public override IReadOnlyList<string> AddArguments(Request request) => ["mcp", "add", request.Name, "--scope", "user", .. base.AddArguments(request).Skip(3)];
+    /// <summary>The name stands before <c>--env</c>, which takes every value up to the next option.</summary>
+    public override IReadOnlyList<string> AddArguments(Request request) =>
+        ["mcp", "add", request.Name, "--scope", "user", .. base.AddArguments(request).Skip(3)];
 
-    /// <summary>The scope is named, so that a remove never reaches a project's entry.</summary>
-    /// <param name="name">The server's name.</param>
-    /// <returns>The arguments.</returns>
+    /// <inheritdoc/>
     public override IReadOnlyList<string> RemoveArguments(string name) => ["mcp", "remove", name, "--scope", "user"];
 
     /// <summary>
@@ -94,44 +66,38 @@ internal sealed class ClaudeCodeHarness : Harness
     /// </summary>
     public override string Expand(string command, Func<string, string?> variable)
     {
-        if (!command.Contains("${", StringComparison.Ordinal))
+        var open = command.IndexOf("${", StringComparison.Ordinal);
+
+        if (open < 0)
         {
             return command;
         }
 
         var result = new StringBuilder(command.Length);
-        var index = 0;
+        var start = 0;
 
-        while (index < command.Length)
+        while (open >= 0)
         {
-            var open = command.IndexOf("${", index, StringComparison.Ordinal);
-            var close = open < 0 ? -1 : command.IndexOf('}', open + 2);
+            var close = command.IndexOf('}', open + 2);
 
-            if (open < 0 || close < 0)
+            if (close < 0)
             {
-                _ = result.Append(command, index, command.Length - index);
                 break;
             }
 
-            _ = result.Append(command, index, open - index);
-
             var inner = command[(open + 2)..close];
             var marker = inner.IndexOf(":-", StringComparison.Ordinal);
-            var name = marker < 0 ? inner : inner[..marker];
-            var found = variable(name);
+            var value = variable(marker < 0 ? inner : inner[..marker]);
 
-            _ = result.Append(found switch
-            {
-                { Length: > 0 } => found,
-                _ when marker >= 0 => inner[(marker + 2)..],
-                null => command[open..(close + 1)],
-                _ => found,
-            });
-
-            index = close + 1;
+            _ = result.Append(command, start, open - start);
+            _ = result.Append(marker >= 0 && string.IsNullOrEmpty(value)
+                ? inner[(marker + 2)..]
+                : value ?? command[open..(close + 1)]);
+            start = close + 1;
+            open = command.IndexOf("${", start, StringComparison.Ordinal);
         }
 
-        return result.ToString();
+        return result.Append(command, start, command.Length - start).ToString();
     }
 
     /// <inheritdoc/>

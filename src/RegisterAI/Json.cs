@@ -26,12 +26,13 @@ internal static class Json
 
     /// <summary>One document as UTF-8, followed by a line feed.</summary>
     /// <param name="body">What it says.</param>
+    /// <param name="options">The format when a harness requires its own.</param>
     /// <returns>The bytes.</returns>
-    public static byte[] Document(Action<Utf8JsonWriter> body)
+    public static byte[] Document(Action<Utf8JsonWriter> body, JsonWriterOptions? options = null)
     {
         using var document = new MemoryStream();
 
-        using (var writer = new Utf8JsonWriter(document, WriterOptions))
+        using (var writer = new Utf8JsonWriter(document, options ?? WriterOptions))
         {
             body(writer);
         }

@@ -134,6 +134,7 @@ internal sealed class ClaudeElsewhereTests
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
     [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{}", "approve", null)]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the approval in the user's settings has no effect and Claude Code asks before each of the server's tools.")]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":\"true\"}", Approved, "none", "An organisation's settings in '@' let only their own rules count")]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", null)]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__other\"]}}", Approved, "approve", null)]
     [Arguments("not json", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
@@ -292,6 +293,7 @@ internal sealed class ClaudeElsewhereTests
     [Arguments(null, null, null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "ask")]
     [Arguments(null, "{}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "ask")]
     [Arguments(null, "{\"model\":\"any\"}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments(null, "{\"model\":null}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "ask")]
     [Arguments(null, "not json", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
     [Arguments(null, "{\"\\ud800\":1}", null, "{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "approve")]
     [Arguments("{\"model\":\"any\",\"managedSourcesBehavior\":\"\\ud800\"}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "approve")]
@@ -350,6 +352,26 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(foreign.Before.State).IsEqualTo(State.Foreign);
         await Assert.That(foreign.Before.Held.ToolApproval).IsNull();
         await Assert.That(foreign.Advice.Any(item => item.Code is Overridden)).IsFalse();
+    }
+
+    /// <summary>Where an organisation's rule decides, register says that alone, and not what the user's own rule would have done.</summary>
+    /// <param name="managed">What the organisation's file holds.</param>
+    /// <param name="user">What the user's settings.json holds.</param>
+    /// <param name="word">The word.</param>
+    [Test]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "deny")]
+    public async Task RegisterNamesOnlyTheRuleThatDecides(string managed, string user, string word)
+    {
+        using var bench = Bench.Create("elsewhere-decides");
+        _ = Managed(bench, "managed-settings.json", managed);
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, user);
+
+        var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--tool-approval", "approve", "--", bench.Server);
+
+        await Assert.That(register.ExitCode).IsEqualTo(0);
+        await Assert.That(register.Results[0].After.Held.ToolApproval).IsEqualTo(word);
+        await Assert.That(register.Results[0].Advice.Any(item => item.Code is "settings-not-set")).IsFalse();
     }
 
     private static async Task<HarnessResult> StatusAsync(Bench bench) =>

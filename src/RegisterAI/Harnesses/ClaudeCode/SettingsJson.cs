@@ -45,18 +45,7 @@ internal static class SettingsJson
     /// <param name="root">The object.</param>
     /// <returns>The bytes.</returns>
     /// <exception cref="InvalidOperationException">It holds an escaped half of a surrogate pair, which UTF-8 cannot hold.</exception>
-    public static byte[] Write(JsonObject root)
-    {
-        using var stream = new MemoryStream();
-
-        using (var writer = new Utf8JsonWriter(stream, Format))
-        {
-            root.WriteTo(writer);
-        }
-
-        stream.WriteByte((byte)'\n');
-        return stream.ToArray();
-    }
+    public static byte[] Write(JsonObject root) => Json.Document(writer => root.WriteTo(writer), Format);
 
     private static ReadOnlyMemory<byte> Text(byte[]? bytes)
     {

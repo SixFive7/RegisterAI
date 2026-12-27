@@ -3,37 +3,17 @@
 
 using System.Text;
 using System.Text.Json;
-using System.Text.Unicode;
 
 namespace RegisterAI.Harnesses.ClaudeCode;
 
 /// <summary>A rule outside the user's settings.json that covers every tool of the server.</summary>
-/// <param name="Word"><see cref="ClaudeSettings.Deny"/>, <see cref="ClaudeSettings.Ask"/> or, of an organisation, <see cref="ApprovalWords.Approve"/>.</param>
-/// <param name="Rule">The rule as it is written.</param>
-/// <param name="Where">The file or registry key it is in.</param>
 internal sealed record ClaudeRule(string Word, string Rule, string Where);
 
 /// <summary>
-/// Claude Code's permission rules outside the user's settings.json, read and never written:
-/// an organisation's, which hold in every project, and those of the projects Claude Code
-/// lists. A deny wins over an ask and an ask over an allow, whatever file each is in, so a
-/// rule here can win over the approval register writes.
+/// The rules outside the user's settings.json, read and never written: an organisation's, which
+/// hold in every project, and those of the projects Claude Code lists. Of all of them a deny wins
+/// over an ask, and an ask over an allow.
 /// </summary>
-/// <remarks>
-/// <para>
-/// An organisation's places, by rank: the machine's registry policy, the file
-/// <c>managed-settings.json</c> with the parts in <c>managed-settings.d</c>, and the user's
-/// registry policy, which counts only where neither other is present. The first that sets
-/// anything counts alone, unless it says <c>merge</c>. Read 2026-12-25 in Claude Code's
-/// documentation and the program text of 2.1.281; not measured.
-/// </para>
-/// <para>
-/// A project's files are <c>.claude\settings.json</c> and <c>.claude\settings.local.json</c>
-/// in the folder a session starts in, measured 2026-12-25 at 2.1.358. The folders come from
-/// <c>projects</c> in Claude Code's user file, which names a repository by its root and
-/// leaves some folders out, so a project that is not named here can still have a rule.
-/// </para>
-/// </remarks>
 internal sealed class ClaudeElsewhere
 {
     private const string AloneKey = "allowManagedPermissionRulesOnly";
@@ -46,109 +26,85 @@ internal sealed class ClaudeElsewhere
     /// <summary>A file whose bytes are elsewhere and come when it is read: offline, recalled on open, recalled on read.</summary>
     private const FileAttributes Recalled = FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000;
 
-    /// <summary>The places that are there and were not read, in which a rule could win.</summary>
+    private static readonly JsonElement Empty = JsonElement.Parse("{}");
+
     private readonly List<string> _unread = [];
-
-    /// <summary>The organisation's rule that wins, or null when it has none for the server.</summary>
     private ClaudeRule? _organisation;
-
-    /// <summary>The place whose settings let only an organisation's rules count, or null.</summary>
     private string? _alone;
 
-    /// <summary>The rule that wins in each project that has one, a deny or an ask; none where only an organisation's rules count.</summary>
+    /// <summary>The strongest ask or deny in each project.</summary>
     public IReadOnlyList<ClaudeRule> Projects { get; private set; } = [];
 
-    /// <summary>Reads the rules for a server.</summary>
-    /// <param name="machine">Where an organisation's settings are read.</param>
-    /// <param name="config">Claude Code's user file, which lists the projects.</param>
-    /// <param name="settings">The user's settings.json, which is a project's file only by its folder.</param>
-    /// <param name="name">The server's name.</param>
-    /// <param name="timeLeft">Whether there is time to read another project.</param>
-    /// <returns>What was found.</returns>
+    /// <summary>Reads an organisation's settings, and those of the projects where they can count.</summary>
     public static ClaudeElsewhere Read(Machine machine, string config, string settings, string name, Func<bool> timeLeft)
     {
         var found = new ClaudeElsewhere();
 
         found.ReadOrganisation(machine, name);
-        found.Projects = [.. (found._alone is null ? Folders(config) : [])
-            .Where(folder => timeLeft() || (Directory.Exists(Path.Combine(folder, ".claude")) && found.NotRead(folder)))
-            .Select(folder => Strongest(ProjectFiles
-                .Select(file => Path.Combine(folder, ".claude", file))
-                .Where(file => !string.Equals(file, Path.GetFullPath(settings), StringComparison.OrdinalIgnoreCase))
-                .Select(file => Rule(found.Project(file), file, name))))
-            .OfType<ClaudeRule>()
-            .Where(rule => rule.Word is ClaudeSettings.Deny or ClaudeSettings.Ask)];
+
+        if (found._alone is null)
+        {
+            found.Projects = [.. Folders(config)
+                .Select(folder => found.Project(folder, settings, name, timeLeft()))
+                .OfType<ClaudeRule>()];
+        }
 
         return found;
     }
 
-    /// <summary>
-    /// Whether Claude Code's user file still holds an entry whose tools the rule for a name
-    /// covers, anywhere it keeps one: at user scope, or at local scope in any project it
-    /// lists. Claude Code puts every character of a server's name other than an ASCII
-    /// letter, a digit, <c>_</c> and <c>-</c> as <c>_</c> into its tools' names, so the rule
-    /// for <c>demo_x</c> covers <c>demo.x</c> as well; names are compared that way.
-    /// </summary>
-    /// <param name="file">Claude Code's user file.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>Whether it does, or null when the file cannot be read, is not UTF-8 or is not JSON.</returns>
-    /// <remarks>Called once the entry of the name is removed, so that entry no longer counts.</remarks>
+    private ClaudeRule? Project(string folder, string settings, string name, bool timeLeft)
+    {
+        var home = Path.Combine(folder, ".claude");
+
+        if (!timeLeft)
+        {
+            if (Directory.Exists(home))
+            {
+                _unread.Add(folder);
+            }
+
+            return null;
+        }
+
+        return ProjectFiles.Select(file => Path.Combine(home, file))
+            .Where(file => !string.Equals(file, Path.GetFullPath(settings), StringComparison.OrdinalIgnoreCase))
+            .Select(file => ProjectRule(file, name))
+            .OfType<ClaudeRule>()
+            .Where(rule => rule.Word is ClaudeSettings.Deny or ClaudeSettings.Ask)
+            .MaxBy(rule => Rank(rule.Word));
+    }
+
+    /// <summary>Whether the user's file still has an entry that uses the rule, the user's own or one of a project; null when it cannot be read.</summary>
     public static bool? HoldsAnywhere(string file, string name)
     {
         try
         {
-            if (SettingsFile.Read(file) is not { } bytes)
-            {
-                return false;
-            }
+            var root = SettingsJson.Read(SettingsFile.Read(file));
 
-            var text = Json.WithoutMark(bytes);
-
-            if (!Utf8.IsValid(text.Span))
-            {
-                return null;
-            }
-
-            using var document = JsonDocument.Parse(text, Json.Nested);
-            var root = document.RootElement;
-
-            if (root.ValueKind is not JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            if (holds(root, name))
-            {
-                return true;
-            }
-
-            return root.TryGetProperty("projects", out var projects)
-                && projects.ValueKind is JsonValueKind.Object
-                && projects.EnumerateObject().Any(project => project.Value.ValueKind is JsonValueKind.Object && holds(project.Value, name));
+            return holds(root) || ProjectEntries(root).Any(project => holds(project.Value));
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
-            // An escaped half of a surrogate pair is JSON, and no name can be made of it.
             return null;
         }
 
-        static bool holds(JsonElement owner, string name) =>
-            owner.TryGetProperty("mcpServers", out var servers)
+        bool holds(JsonElement owner) =>
+            owner.ValueKind is JsonValueKind.Object
+            && owner.TryGetProperty("mcpServers", out var servers)
             && servers.ValueKind is JsonValueKind.Object
             && servers.EnumerateObject().Any(server => ClaudeSettings.Names(server.Name, name));
     }
 
-    /// <summary>How the server's tools are approved in every project: by the user's settings and the organisation's together.</summary>
-    /// <param name="user">What the user's settings.json says.</param>
-    /// <returns>The word, or null when the user's file could not be read and counts.</returns>
+    private static JsonElement.ObjectEnumerator ProjectEntries(JsonElement root) =>
+        (root.TryGetProperty("projects", out var projects) && projects.ValueKind is JsonValueKind.Object ? projects : Empty).EnumerateObject();
+
+    /// <summary>The word that holds in every project: the user's and the organisation's together.</summary>
     public string? Word(ClaudeApproval user) =>
         _alone is not null ? _organisation?.Word ?? ApprovalWords.None
             : user.Word is not null && Rank(_organisation?.Word) > Rank(user.Word) ? _organisation!.Word
             : user.Word;
 
     /// <summary>What wins over the user's settings, and what was not read and could, as sentences, or null when there is neither.</summary>
-    /// <param name="user">What the user's settings.json says.</param>
-    /// <returns>The text.</returns>
     public string? Advice(ClaudeApproval user)
     {
         var word = Word(user);
@@ -191,93 +147,88 @@ internal sealed class ClaudeElsewhere
         _ => 0,
     };
 
-    private static ClaudeRule? Strongest(IEnumerable<ClaudeRule?> rules) => rules.OfType<ClaudeRule>().MaxBy(rule => Rank(rule.Word));
+    private static ClaudeRule? Rule(ClaudeApproval approval, string where) =>
+        approval is { Word: { } word, Rule: { } rule } ? new ClaudeRule(word, rule, where) : null;
 
-    /// <summary>The rule of one file that wins for the server; null for none, and for a file Claude Code would not read, whose rules do not count.</summary>
-    private static ClaudeRule? Rule(byte[]? bytes, string where, string name) =>
-        ClaudeSettings.Of(bytes, where, name) is { Word: { } word, Rule: { } rule } ? new ClaudeRule(word, rule, where) : null;
-
-    /// <summary>Takes the organisation's rule from the places that count.</summary>
+    // The machine's registry key goes before the files, and alone unless it says "merge". The
+    // user's key counts only when neither of the two sets anything and both could be read.
     private void ReadOrganisation(Machine machine, string name)
     {
-        var first = true;
-        var merge = false;
-        var used = new List<ClaudeRule?>();
+        var policy = Take(Policy(machine, forMachine: true), name);
 
-        take(Policy(machine, forMachine: true));
-        take(Files(Path.Combine(machine.ProgramFiles, "ClaudeCode")));
-
-        if (first && _unread.Count is 0)
+        if (policy is Source.Only)
         {
-            take(Policy(machine, forMachine: false));
+            return;
         }
 
-        _organisation = Strongest(used);
+        var files = Take(Files(Path.Combine(machine.ProgramFiles, "ClaudeCode")), name);
 
-        void take(List<Part> parts)
+        if (policy is Source.Empty && files is Source.Empty && _unread.Count is 0)
         {
-            if (!first && !merge)
-            {
-                return;
-            }
-
-            _unread.AddRange(parts.Where(part => part.Top is null || (part.Bytes is { Length: > 0 } && ClaudeSettings.Of(part.Bytes, part.Where, name).Problem is not null)).Select(part => part.Where));
-
-            if (!parts.Any(part => part.Sets))
-            {
-                return;
-            }
-
-            used.AddRange(parts.Select(part => Rule(part.Bytes, part.Where, name)));
-
-            if (parts.LastOrDefault(part => part.Key(AloneKey) is not null) is { } last && last.Key(AloneKey)!.Value.ValueKind is JsonValueKind.True)
-            {
-                _alone = last.Where;
-            }
-
-            merge |= parts.Any(part => part.Key(MergeKey)?.GetRawText() is "\"merge\"");
-            first = false;
+            _ = Take(Policy(machine, forMachine: false), name);
         }
     }
 
-    /// <summary>One text of an organisation's settings.</summary>
-    /// <param name="Where">The file or registry key.</param>
-    /// <param name="Bytes">What it holds, or null when it cannot be read.</param>
-    private sealed record Part(string Where, byte[]? Bytes)
+    private enum Source
     {
-        /// <summary>The object it holds, or null when it holds none that can be read.</summary>
-        public JsonElement? Top { get; } = Object(Bytes);
+        Empty,
+        Only,
+        Merge,
+    }
 
-        /// <summary>Whether it sets anything, beside the two keys that only say how places are read.</summary>
-        public bool Sets => Top is { } top && top.EnumerateObject().Any(member => member.Name is not (MergeKey or "wslInheritsWindowsSettings"));
+    // The lists of a source's parts are added up. Of a switch the last part that sets it counts.
+    private Source Take(IEnumerable<(string Where, byte[]? Bytes)> parts, string name)
+    {
+        var sets = false;
+        var merge = false;
+        string? alone = null;
 
-        /// <summary>The value of a key at the top, or null.</summary>
-        public JsonElement? Key(string name) => Top is { } top && top.TryGetProperty(name, out var value) ? value : null;
-
-        private static JsonElement? Object(byte[]? bytes)
+        foreach (var (where, bytes) in parts)
         {
+            if (bytes is null)
+            {
+                _unread.Add(where);
+                continue;
+            }
+
             try
             {
-                // Claude Code reads an empty managed file as one that sets nothing.
-                JsonElement? top = bytes is null ? null : SettingsJson.Read(bytes.Length is 0 ? null : bytes);
+                // An empty file is {}. Every key is read before anything of the part counts,
+                // because one that is no text makes all of it unreadable.
+                var top = SettingsJson.Read(bytes.Length is 0 ? null : bytes);
 
-                // A name no text can be made of throws here, and nowhere later.
-                return top?.EnumerateObject().All(member => member.Name is not null) is true ? top : null;
+                sets |= top.EnumerateObject().Select(member => member.Name is not (MergeKey or "wslInheritsWindowsSettings") && member.Value.ValueKind is not JsonValueKind.Null).ToList().Contains(true);
+                merge |= top.TryGetProperty(MergeKey, out var mode) && mode.GetRawText() is "\"merge\"";
+
+                if (top.TryGetProperty(AloneKey, out var value))
+                {
+                    // Claude Code takes any other value for true, so that a mistake lets nothing through.
+                    alone = value.GetRawText() is "null" or "false" or "\"false\"" ? null : where;
+                }
+
+                var rule = Rule(ClaudeSettings.From(top, name), where);
+
+                if (rule is not null && Rank(rule.Word) > Rank(_organisation?.Word))
+                {
+                    _organisation = rule;
+                }
             }
             catch (Exception failure) when (failure is JsonException or InvalidOperationException)
             {
-                return null;
+                _unread.Add(where);
             }
         }
+
+        _alone ??= alone;
+        return !sets ? Source.Empty : merge ? Source.Merge : Source.Only;
     }
 
-    private static List<Part> Policy(Machine machine, bool forMachine) =>
+    private static List<(string Where, byte[]? Bytes)> Policy(Machine machine, bool forMachine) =>
         machine.RegistryText(forMachine, PolicyKey, "Settings") is { } text
-            ? [new((forMachine ? @"HKLM\" : @"HKCU\") + PolicyKey, Encoding.UTF8.GetBytes(text))]
+            ? [((forMachine ? @"HKLM\" : @"HKCU\") + PolicyKey, Encoding.UTF8.GetBytes(text))]
             : [];
 
-    /// <summary>The managed file and its parts, those in alphabetical order.</summary>
-    private static List<Part> Files(string folder)
+    private static IEnumerable<(string Where, byte[]? Bytes)> Files(string folder)
     {
         var parts = Path.Combine(folder, "managed-settings.d");
         List<string> files = [Path.Combine(folder, "managed-settings.json")];
@@ -295,57 +246,37 @@ internal sealed class ClaudeElsewhere
             files.Add(parts);
         }
 
-        return [.. files.Where(Path.Exists).Select(file => new Part(file, ClaudeSettings.Load(file).Bytes))];
+        foreach (var file in files.Where(Path.Exists))
+        {
+            yield return (file, ClaudeSettings.Load(file).Bytes);
+        }
     }
 
-    /// <summary>Notes a place that is there and not read; false.</summary>
-    private bool NotRead(string place)
-    {
-        _unread.Add(place);
-
-        return false;
-    }
-
-    /// <summary>
-    /// A project's settings file, or null when there is none, and when it is not read: it cannot
-    /// be, that would fetch it from elsewhere, or it has more than a megabyte, which no
-    /// settings need and which somebody else can have put in the project.
-    /// </summary>
-    private byte[]? Project(string file)
+    // A project's file can be anybody's: a large one, and one that has to be fetched first, is not read.
+    private ClaudeRule? ProjectRule(string file, string name)
     {
         var left = new FileInfo(file) is { Exists: true } info && ((info.Attributes & Recalled) is not 0 || info.Length > 1 << 20);
         var loaded = left ? null : ClaudeSettings.Load(file);
 
         if (loaded is not { Problem: null })
         {
-            _ = NotRead(file);
+            _unread.Add(file);
+            return null;
         }
 
-        return loaded?.Bytes;
+        return loaded.Bytes is null ? null : Rule(ClaudeSettings.Of(loaded.Bytes, file, name), file);
     }
 
-    /// <summary>The project folders Claude Code's user file lists that are on a fixed drive of this machine, each once.</summary>
     private static List<string> Folders(string config)
     {
         try
         {
-            if (SettingsFile.Read(config) is not { } bytes)
-            {
-                return [];
-            }
-
-            using var document = JsonDocument.Parse(Json.WithoutMark(bytes), Json.Nested);
-
-            return document.RootElement.ValueKind is JsonValueKind.Object
-                && document.RootElement.TryGetProperty("projects", out var projects)
-                && projects.ValueKind is JsonValueKind.Object
-                ? [.. projects.EnumerateObject()
-                    .Select(project => project.Name)
-                    .Where(key => key.Length > 3 && char.IsAsciiLetter(key[0]) && key[1] is ':' && key[2] is '/' or '\\')
-                    .Select(Path.GetFullPath)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Where(folder => new DriveInfo(folder[..1]).DriveType is DriveType.Fixed)]
-                : [];
+            return [.. ProjectEntries(SettingsJson.Read(SettingsFile.Read(config)))
+                .Select(project => project.Name)
+                .Where(key => key.Length > 3 && char.IsAsciiLetter(key[0]) && key[1] is ':' && key[2] is '/' or '\\')
+                .Select(Path.GetFullPath)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(folder => new DriveInfo(folder[..1]).DriveType is DriveType.Fixed)];
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException)
         {

@@ -3,24 +3,16 @@
 
 namespace RegisterAI.Harnesses.ClaudeCode;
 
-/// <summary>
-/// The approval of the tools of the caller's own server in one run: the rule
-/// <c>mcp__&lt;name&gt;__*</c> in the user's settings.json, read, written and taken out
-/// (<see cref="ClaudeSettings"/>), beside the rules elsewhere that win over it
-/// (<see cref="ClaudeElsewhere"/>).
-/// </summary>
-/// <param name="run">The run.</param>
-/// <param name="settings">The user's settings.json.</param>
+/// <summary>The approval of the server's tools in one run: the rule in the user's settings.json, read and written, and the rules elsewhere, read.</summary>
 internal sealed class ClaudePermission(HarnessRun run, string settings)
 {
     private string Name => run.Request.Name;
 
-    /// <summary>The rules outside the user's settings.json, read once in a run: RegisterAI changes none of them.</summary>
+    // Read once, because RegisterAI changes nothing there.
     private ClaudeElsewhere Elsewhere =>
         run.Once(() => ClaudeElsewhere.Read(run.Machine, run.Config, settings, Name, () => run.Left > TimeSpan.Zero));
 
-    /// <summary>How the server's tools are approved, by the user's settings and an organisation's together.</summary>
-    /// <returns>The word, with what wins over the user's own and why it is not known.</returns>
+    /// <summary>How the tools are approved.</summary>
     public Held Held()
     {
         var user = Now();
@@ -32,84 +24,67 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         };
     }
 
-    /// <summary>
-    /// Makes Claude Code approve the server's tools as asked: the rule is added where the files
-    /// say nothing about the server, over a word of its own with <c>--tool-approval approve</c>,
-    /// and taken out with <c>unset</c>. The file is edited and read back before it counts. A
-    /// running session picks the rule up on its next turn, so a kept entry whose rule was
-    /// written is updated and needs no restart.
-    /// </summary>
-    /// <param name="result">What was done so far.</param>
-    /// <returns>The result.</returns>
+    /// <summary>Makes Claude Code approve the tools as asked. A kept entry whose rule changed is updated.</summary>
     public async Task<HarnessResult> ApproveAsync(HarnessResult result)
     {
-        // Without the option, a word the files have, the server's or its tools', stays.
+        // Without the option a word the file has stays.
         var option = run.Request.ToolApproval;
         var quiet = option is null && Now().Word is not ApprovalWords.None;
 
         // A rule Claude Code reads as another server's as well is neither written nor taken out.
         var another = ClaudeSettings.ReadAsAnother(Name);
         var rule = quiet || another is not null ? null : ClaudeSettings.Register(option, settings, Name);
-        ClaudeApproval read;
-        bool written;
-        string? failed;
+        var wrote = rule is null || run.Request.DryRun ? default : await WriteAsync(rule);
+        var loaded = ClaudeSettings.Load(settings);
 
-        if (run.Request.DryRun)
+        if (run.Request.DryRun && rule is not null)
         {
-            var user = Predicted(rule, ClaudeSettings.Load(settings));
+            var change = Plan(rule, loaded);
 
-            read = ClaudeSettings.View(settings, user.After, Name);
-            written = user.Written;
-            failed = user.Failed;
-        }
-        else
-        {
-            var user = rule is null ? new Wrote(false, null) : await WriteAsync(rule);
+            wrote = new Wrote(change.Bytes is not null, change.Problem);
 
-            read = Now();
-            written = user.Written;
-            failed = user.Problem;
+            if (change.Bytes is not null)
+            {
+                loaded = new Loaded(change.Bytes, null);
+            }
         }
 
+        var read = ClaudeSettings.View(settings, loaded, Name);
+        var word = Elsewhere.Word(read);
         var taken = option switch
         {
             ApprovalWords.Approve => read.Word is ApprovalWords.Approve,
-            ApprovalWords.Unset => read.Word is ApprovalWords.None || (failed is null && read.Word is ClaudeSettings.Ask or ClaudeSettings.Deny),
+            ApprovalWords.Unset => read.Word is ApprovalWords.None || (wrote.Problem is null && read.Word is ClaudeSettings.Ask or ClaudeSettings.Deny),
             _ => read.Word is not (null or ApprovalWords.None),
         };
+
+        // Where an organisation's rule decides, the user's is not said to.
+        var elsewhere = word != read.Word && (wrote.Problem ?? read.Problem) is null;
         var told = another is not null && !quiet
             ? option is ApprovalWords.Unset
                 ? $"RegisterAI took no rule out of '{settings}': {another}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI."
                 : $"RegisterAI wrote no approval of this server's tools into '{settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule."
-            : taken ? null : NotTaken(read, failed, written && !run.Request.DryRun);
+            : taken || elsewhere ? null : NotTaken(read, wrote.Problem, wrote.Written && !run.Request.DryRun);
 
         // A rule of a person that wins over the one written is their choice, and no error.
-        var chosen = another is null && failed is null && read.Word is ClaudeSettings.Ask or ClaudeSettings.Deny;
+        var chosen = another is null && wrote.Problem is null && read.Word is ClaudeSettings.Ask or ClaudeSettings.Deny;
 
-        // What was written counts, also beside a rule that wins over it: the advice says so.
         return result with
         {
-            Action = result.Action is Change.None && written ? Change.Updated : result.Action,
-            After = result.After with { Held = new(Elsewhere.Word(read)) },
+            Action = result.Action is Change.None && wrote.Written ? Change.Updated : result.Action,
+            After = result.After with { Held = new(word) },
             Advice = [.. result.Advice, .. told is null ? [] : new AdviceItem[] { new(Vocabulary.SettingsNotSet, told) }, .. Overridden(read)],
             Error = taken || chosen ? null : told,
         };
     }
 
     /// <summary>
-    /// Takes out what register wrote once the entry is gone, so that no later server of that
-    /// name is approved in advance. The rule stays while Claude Code's user file still holds
-    /// an entry of that name, at user scope or at local scope in a project, because that entry
-    /// uses it; a project's .mcp.json elsewhere cannot be seen from here. A rule a person wrote
-    /// in another form is not register's, and stays. The file is read again before the rule
-    /// counts as gone.
+    /// Takes the rule out once the entry is gone, so that no later server of the name is approved
+    /// in advance. It stays while the user's file has another entry that uses it. The entries in
+    /// the projects' own .mcp.json files are not known here.
     /// </summary>
-    /// <param name="result">What was done so far.</param>
-    /// <returns>The result.</returns>
     public async Task<HarnessResult> ForgetAsync(HarnessResult result)
     {
-        // RegisterAI writes no rule for a name Claude Code reads as another server's as
-        // well, and a rule of that form may be that server's: it stays.
         if (ClaudeSettings.ReadAsAnother(Name) is not null)
         {
             return result;
@@ -126,12 +101,11 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         }
         else if (used is false || dryRun)
         {
-            // In a dry run the entry is still there, and counts as one that uses the rule.
             var plan = ClaudeSettings.Unregister(settings, Name);
             var wrote = dryRun ? default : await WriteAsync(plan, afterRemove: result.Action is Change.Removed);
-            var left = Predicted(plan, ClaudeSettings.Load(settings));
+            var left = Plan(plan, ClaudeSettings.Load(settings));
 
-            if ((left.Failed ?? (left.Written && !dryRun ? wrote.Problem ?? "it is there again" : null)) is { } problem)
+            if ((left.Problem ?? (left.Bytes is not null && !dryRun ? wrote.Problem ?? "it is there again" : null)) is { } problem)
             {
                 told = $"RegisterAI could not make sure that the approval {rule} is out of '{settings}': {problem}. While it is there, Claude Code runs the tools of a server named '{Name}' without asking.";
             }
@@ -140,49 +114,23 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         return told is null ? result : result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, told)], Error = told };
     }
 
-    /// <summary>How the user's settings.json approves the server's tools now.</summary>
     private ClaudeApproval Now() => ClaudeSettings.View(settings, ClaudeSettings.Load(settings), Name);
 
-    /// <summary>The advice that names each rule outside the user's settings.json that wins over it.</summary>
     private IReadOnlyList<AdviceItem> Overridden(ClaudeApproval user) =>
         Elsewhere.Advice(user) is { } text ? [new("approval-overridden", text)] : [];
 
-    /// <summary>
-    /// Writes the user's settings.json with the time that is left. It is started only with
-    /// what a write needs, because one cut off half way leaves Claude Code's lock folder
-    /// behind as well; too late, the reason is the problem an advice names. After the entry
-    /// was removed it is started with whatever is left, also with nothing: a later status
-    /// reads the entry absent, so no later call would take the approval out.
-    /// </summary>
+    // Once the entry is gone the rule is taken out with whatever time is left: a later call
+    // finds no entry, and leaves the rule.
     private async Task<Wrote> WriteAsync(Func<byte[]?, Planned> plan, bool afterRemove = false) =>
         !afterRemove && run.TooLate($"writing '{settings}'") is { } late
             ? new Wrote(false, late)
             : await SettingsFile.WriteAsync(settings, plan, run.Left);
 
-    /// <summary>What a plan would make of the file, without writing it.</summary>
-    private static Prediction Predicted(Func<byte[]?, Planned>? plan, Loaded loaded)
-    {
-        if (plan is null)
-        {
-            return new Prediction(loaded, false, null);
-        }
-
-        if (loaded.Problem is { } unread)
-        {
-            return new Prediction(loaded, false, unread);
-        }
-
-        var planned = plan(loaded.Bytes);
-
-        return planned.Problem is { } refused ? new Prediction(loaded, false, refused)
-            : planned.Bytes is { } bytes ? new Prediction(new Loaded(bytes, null), true, null)
-            : new Prediction(loaded, false, null);
-    }
+    // What a plan would write: of a dry run, and of the file after a real removal.
+    private static Planned Plan(Func<byte[]?, Planned> plan, Loaded loaded) =>
+        loaded.Problem is { } problem ? Planned.Refused(problem) : plan(loaded.Bytes);
 
     /// <summary>Why the approval does not read as asked, as a sentence.</summary>
-    /// <param name="read">How the user's settings.json approves the server's tools now.</param>
-    /// <param name="failed">Why a write failed, or null.</param>
-    /// <param name="ruleWritten">Whether the rule was written into the user's settings.json in this run.</param>
     private string NotTaken(ClaudeApproval read, string? failed, bool ruleWritten)
     {
         if (failed is not null)
@@ -209,10 +157,4 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
             _ => $"'{settings}' does not approve this server's tools: the rule {rule} is not in it.",
         };
     }
-
-    /// <summary>What a dry run predicts of the settings file.</summary>
-    /// <param name="After">What the file would hold.</param>
-    /// <param name="Written">Whether it would be written.</param>
-    /// <param name="Failed">Why it could not be, or null.</param>
-    private sealed record Prediction(Loaded After, bool Written, string? Failed);
 }
