@@ -39,7 +39,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         var what = took
             ? $"Codex's app-server took the entry's command, arguments and variables in place, but {unlike}."
             : NotTaken(talked, reading, reading.Entry is { } found && before.Entry is { } old && found.Reads(old.Command, old.Arguments, old.EnvironmentNames));
-        var again = talked.Outcome.TimedOut ? "Try again." : "Try again, after an update of Codex if it keeps failing.";
+        var again = talked.Outcome.TimedOut ? "Try again." : "Try again. If it keeps failing, update Codex.";
 
         return run.Result(before, Change.Failed, after) with
         {
@@ -102,11 +102,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
         if (result.Before.IsOwn && current.Settings?.Error is { } unread)
         {
-            var untold = Request.ToolApproval is ApprovalWords.Unset
-                ? $"is {ApprovalWords.Approve}, and it took nothing away"
-                : $"is set, and it did not write its default, {ApprovalWords.Approve}";
-
-            return new(Vocabulary.SettingsNotSet, $"The entry's Codex settings could not be read, so RegisterAI cannot tell whether {approval.Key} {untold}. {unread}");
+            return new(Vocabulary.SettingsNotSet, $"RegisterAI could not read in Codex how the server's tools are approved, so it left that as it was. {unread}");
         }
 
         var word = approval.In(current);

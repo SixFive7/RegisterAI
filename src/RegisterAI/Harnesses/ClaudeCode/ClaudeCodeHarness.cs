@@ -23,11 +23,11 @@ internal sealed class ClaudeCodeHarness : Harness
             "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list",
             "in all of these, PATH included, only a file whose product name is Claude Code is taken",
         ],
-        "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.")
+        "Start a new Claude Code session to use the change.")
     {
         ReadsFile = true,
         ExpandsVariables = ["${NAME}", "${NAME:-default}"],
-        Writing = "Claude Code has no command that approves a server's tools, so RegisterAI adds one rule, mcp__<name>__*, to the user's settings.json itself, and keeps every other key and value in it.",
+        Writing = "Claude Code: the approval is the rule mcp__<name>__* in the user's settings.json. It covers a project's server of the same name too.",
     };
 
     /// <inheritdoc/>

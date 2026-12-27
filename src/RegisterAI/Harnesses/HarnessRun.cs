@@ -52,7 +52,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
 
         return RecordAsync(
             shown ?? arguments,
-            left > TimeSpan.Zero ? null : string.Create(CultureInfo.InvariantCulture, $"the {request.Timeout.TotalSeconds} s allowed were over"),
+            left > TimeSpan.Zero ? null : string.Create(CultureInfo.InvariantCulture, $"the {request.Timeout.TotalSeconds} s allowed had run out"),
             () => machine.Runner.RunAsync(Launch.Executable, [.. Launch.Leading, .. arguments], machine.Profile, Variables(home), left));
     }
 

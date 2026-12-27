@@ -23,9 +23,9 @@ internal sealed class CodexHarness : Harness
             "the Codex desktop app's manifest, %LOCALAPPDATA%\\OpenAI\\Codex\\chrome-native-hosts-v2.json",
             "an npm global install, %APPDATA%\\npm\\node_modules\\@openai\\codex",
         ],
-        "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.")
+        "Start a new Codex thread to use the change.")
     {
-        Writing = "Codex keeps a server's approval and time limits in its entry, as default_tools_approval_mode, startup_timeout_sec and tool_timeout_sec. RegisterAI has Codex's own app-server write them, and reads them back.",
+        Writing = "Codex: the approval and the time limits are keys of the entry in config.toml. Codex itself writes them.",
         ApprovalWords = ["auto", "prompt", "writes"],
         Settings = [Setting.StartupTimeout, Setting.ToolTimeout],
         KeepsStartPath = true,

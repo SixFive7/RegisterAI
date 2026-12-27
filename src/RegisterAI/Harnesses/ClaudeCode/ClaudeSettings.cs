@@ -40,7 +40,7 @@ internal static class ClaudeSettings
         var tail = name + "__*";
         var end = tail.IndexOf("__", StringComparison.Ordinal);
 
-        return end == name.Length ? null : $"Claude Code reads the rule {Rule(name)} as one for the tools of the server '{tail[..end]}' whose names match '{tail[(end + 2)..]}' as well";
+        return end == name.Length ? null : $"In Claude Code the rule {Rule(name)} also covers the tools of the server '{tail[..end]}' whose names match '{tail[(end + 2)..]}'";
     }
 
     /// <summary>A settings file's bytes, or why they could not be read.</summary>

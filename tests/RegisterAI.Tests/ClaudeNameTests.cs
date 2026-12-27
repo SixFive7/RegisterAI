@@ -35,7 +35,7 @@ internal sealed class ClaudeNameTests
     {
         using var bench = Bench.Create("claude-name");
         var settings = bench.ClaudeSettingsFile;
-        var why = $"Claude Code reads the rule mcp__{name}__* as one for the tools of the server '{server}' whose names match '{tools}' as well";
+        var why = $"In Claude Code the rule mcp__{name}__* also covers the tools of the server '{server}' whose names match '{tools}'";
 
         var run = await bench.RunAsync(Register(bench, name));
         var added = run.Results[0];
@@ -45,7 +45,7 @@ internal sealed class ClaudeNameTests
         await Assert.That(added.After.Held.ToolApproval).IsEqualTo("none");
         await Assert.That(File.Exists(settings)).IsFalse();
         await Assert.That(added.Advice.Single(item => item.Code is NotSet).Text).IsEqualTo(
-            $"RegisterAI wrote no approval of this server's tools into '{settings}': {why}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule.");
+            $"RegisterAI wrote no approval into '{settings}'. {why}. Give the server a name without '__' and without a '_' at its end.");
         await Assert.That(added.Error).IsEqualTo(added.Advice.Single(item => item.Code is NotSet).Text);
 
         var text = $"{{\n  \"permissions\": {{\n    \"allow\": [\n      \"mcp__{name}__*\"\n    ],\n    \"ask\": [\n      \"mcp__{name}\"\n    ]\n  }}\n}}\n";
@@ -55,7 +55,7 @@ internal sealed class ClaudeNameTests
 
         await Assert.That(approved.Action).IsEqualTo(Change.None);
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(text);
-        await Assert.That(approved.Advice.Single(item => item.Code is NotSet).Text).StartsWith($"RegisterAI wrote no approval of this server's tools into '{settings}': {why}");
+        await Assert.That(approved.Advice.Single(item => item.Code is NotSet).Text).StartsWith($"RegisterAI wrote no approval into '{settings}'. {why}");
         await Assert.That(approved.Error).IsEqualTo(approved.Advice.Single(item => item.Code is NotSet).Text);
 
         var unset = (await bench.RunAsync(Register(bench, name, "--tool-approval", "unset"))).Results[0];
@@ -63,7 +63,7 @@ internal sealed class ClaudeNameTests
         await Assert.That(unset.Action).IsEqualTo(Change.None);
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(text);
         await Assert.That(unset.Advice.Single(item => item.Code is NotSet).Text).IsEqualTo(
-            $"RegisterAI took no rule out of '{settings}': {why}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI.");
+            $"RegisterAI took no rule out of '{settings}'. {why}, so it can be meant for that server.");
         await Assert.That(unset.Error).IsNull();
 
         var removed = (await bench.RunAsync(["unregister", "--name", name, "--harness", "claude-code", "--owned-root", bench.Root])).Results[0];

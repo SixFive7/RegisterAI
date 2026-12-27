@@ -46,7 +46,7 @@ internal sealed class DeepSeekHarnessTests
         var kept = await RunAsync(bench, "register", ["--tool-timeout", "600", "--env", "TOKEN=x", "--env", "DEMO_HOME=x", "--", server, .. Awkward]);
 
         await Assert.That((kept.Action, kept.Error, kept.Ran.Count)).IsEqualTo((Change.None, null, 1));
-        await Assert.That(string.Join('|', kept.Advice.Select(advice => advice.Text))).IsEqualTo("The entry in DeepSeek Harness is kept, though a new one would be different: variables with another value: TOKEN.");
+        await Assert.That(string.Join('|', kept.Advice.Select(advice => advice.Text))).IsEqualTo("The entry in DeepSeek Harness was kept as it is, and differs from what was asked: variables with another value: TOKEN.");
 
         var replaced = await RunAsync(bench, "register", "--replace", "--", bench.Server);
 
@@ -220,7 +220,7 @@ internal sealed class DeepSeekHarnessTests
         var replaced = await RunAsync(bench, "register", "--replace", "--", bench.Server, "--stdio");
 
         await Assert.That((replaced.Action, replaced.Error, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, false));
-        await Assert.That(replaced.Advice.Single(advice => advice.Code is "entry-disabled").Text).Contains($"to switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{bench.DeepSeekFile}'.");
+        await Assert.That(replaced.Advice.Single(advice => advice.Code is "entry-disabled").Text).Contains($"To switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{bench.DeepSeekFile}'.");
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).Contains("\"cwd\":\"work\"");
 
         var other = await bench.RunAsync("register", "--name", "demo", "--harness", "deepseek-harness", "--take-over", "--", Theirs);
@@ -259,7 +259,7 @@ internal sealed class DeepSeekHarnessTests
     {
         using var bench = Installed("ds-app");
         var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo\n      disabled: true", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
-        const string Off = "The entry is switched off in DeepSeek Harness, so DeepSeek Harness does not start the server. RegisterAI leaves it off; to switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{0}'.";
+        const string Off = "The entry is switched off in DeepSeek Harness, so DeepSeek Harness does not start the server. To switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{0}'.";
         var byHand = $"'{bench.DeepSeekFile}' was not changed: RegisterAI's own line for this server is not in it, so the entry has to be changed or taken out by hand. The entry is in '{app}'.";
 
         var status = await RunAsync(bench, "status");
@@ -292,7 +292,7 @@ internal sealed class DeepSeekHarnessTests
         var removed = await RunAsync(bench, "unregister");
 
         await Assert.That(status.Config).IsEqualTo(app);
-        await Assert.That(status.Advice.Single().Text).EndsWith($"to switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{app}'.");
+        await Assert.That(status.Advice.Single().Text).EndsWith($"To switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{app}'.");
         await Assert.That(removed.Error!).EndsWith($"The entry is in '{app}'.");
     }
 

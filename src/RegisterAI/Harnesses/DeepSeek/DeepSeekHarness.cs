@@ -26,10 +26,10 @@ internal sealed class DeepSeekHarness : Harness
             "the DeepSeek Harness app, DeepSeek Harness.exe in the folder its installer noted in the registry and then in %LOCALAPPDATA%\\Programs\\DeepSeek Harness",
             "an npm global install, %APPDATA%\\npm\\dsh.cmd",
         ],
-        "A DeepSeek Harness that is running picks this change up within seconds. Start a new session to use it.")
+        "Start a new DeepSeek Harness session to use the change.")
     {
         WritesFile = true,
-        Writing = "DeepSeek Harness has no command that adds a server, so RegisterAI writes one line of its own into cordis.patch.yml, once DeepSeek Harness has read a copy of the changed file as asked. It runs a server's tools without asking, and has no setting per server for that.",
+        Writing = "DeepSeek Harness: the entry is one line in cordis.patch.yml, which RegisterAI writes once the harness has read a copy as asked. It runs every tool without asking, and has no setting for that.",
         Settings = [Setting.StartupTimeout, Setting.ToolTimeout],
         KeepsStartPath = true,
         SwitchOn = "take \"disabled\": true or \"enabled\": false out of its row",

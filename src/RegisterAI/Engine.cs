@@ -373,7 +373,7 @@ internal static class Engine
     /// <summary>A kept entry that differs from the one asked for stays as it is, and the caller is told.</summary>
     private static AdviceItem[] DifferenceAdvice(Harness harness, EntryView before, Request request) =>
         before.Entry is { } entry && Differs(entry, request) is { } differs
-            ? [new("entry-differs", $"The entry in {harness.Info.Name} is kept, though a new one would be different: {differs}.")]
+            ? [new("entry-differs", $"The entry in {harness.Info.Name} was kept as it is, and differs from what was asked: {differs}.")]
             : [];
 
     /// <summary>What keeps the server from starting: an entry that is switched off, or a harness that still has the old PATH.</summary>
@@ -386,14 +386,14 @@ internal static class Engine
         {
             var remedy = view.Entry.DisabledReason is { } reason
                 ? $"{name} gives as the reason: {reason}."
-                : $"RegisterAI leaves it off; to switch it on, {harness.Info.SwitchOn} in '{view.Entry.File ?? run.Config}'.";
+                : $"To switch it on, {harness.Info.SwitchOn} in '{view.Entry.File ?? run.Config}'.";
 
             advice.Add(new("entry-disabled", $"The entry is switched off in {name}, so {name} does not start the server. {remedy}"));
         }
 
         if (harness.Info.KeepsStartPath && view is { Entry.Command: { } command, ResolvesTo: { } file } && Ownership.IsBareName(command))
         {
-            advice.Add(new("restart-for-path", $"'{command}' is found on PATH at '{file}'. A {name} started before that folder was on PATH does not find it until {name} is restarted."));
+            advice.Add(new("restart-for-path", $"'{command}' is found on PATH at '{file}'. If that folder was added to PATH after {name} was started, restart {name}."));
         }
 
         return advice;

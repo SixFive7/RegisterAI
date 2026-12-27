@@ -235,7 +235,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Ran[1].ExitCode).IsNull();
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(nothing.After.State).IsEqualTo(State.Absent);
-        await Assert.That(nothing.Error!).StartsWith("claude.exe could not be started for writing the entry: the 30 s allowed were over");
+        await Assert.That(nothing.Error!).StartsWith("claude.exe could not be started for writing the entry: the 30 s allowed had run out");
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(run.ExitCode).IsEqualTo(1);
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
-        await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started for writing the entry: the 30 s allowed were over");
+        await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started for writing the entry: the 30 s allowed had run out");
         await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one was found.");
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
@@ -299,7 +299,7 @@ internal sealed class TimeLeftTests
         await Assert.That(one).IsEqualTo("list");
         await Assert.That(nothing.Ran.Count).IsEqualTo(2);
         await Assert.That(nothing.Ran[1].ExitCode).IsNull();
-        await Assert.That(nothing.Before.Held.Settings!.Error!).Contains("could not be started: the 30 s allowed were over");
+        await Assert.That(nothing.Before.Held.Settings!.Error!).Contains("could not be started: the 30 s allowed had run out");
     }
 
     /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>

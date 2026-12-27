@@ -319,7 +319,7 @@ internal sealed class FailureTests
 
         await Assert.That(exitCode).IsEqualTo(1);
         await Assert.That((int)document["exitCode"]!).IsEqualTo(1);
-        await Assert.That((string)document["error"]!).IsEqualTo("RegisterAI stopped on an unexpected error: NotSupportedException: planted. Run 'registerai status' to see what each harness holds.");
+        await Assert.That((string)document["error"]!).IsEqualTo("RegisterAI stopped on an unexpected error: NotSupportedException: planted. Run 'registerai status --name demo' with the same --owned-root or command to see what each harness holds.");
         await Assert.That(error).StartsWith("System.NotSupportedException: planted\n");
     }
 
@@ -350,7 +350,7 @@ internal sealed class FailureTests
 
         await Assert.That(run.ExitCode).IsEqualTo(exitCode);
         await Assert.That(run.Error).StartsWith("RegisterAI could not write to its standard output: ");
-        await Assert.That(run.Error).EndsWith($" What was asked itself ended with exit code {own}.\n");
+        await Assert.That(run.Error).EndsWith($" The run itself ended with exit code {own}.\n");
 
         if (arguments.Length > 1)
         {
@@ -388,7 +388,7 @@ internal sealed class FailureTests
         }
 
         await Assert.That(await File.ReadAllTextAsync(error)).IsEqualTo(
-            $"RegisterAI could not write to its standard output: {Marshal.GetPInvokeErrorMessage(why)} What was asked itself ended with exit code 0.\n");
+            $"RegisterAI could not write to its standard output: {Marshal.GetPInvokeErrorMessage(why)} The run itself ended with exit code 0.\n");
 
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("as it was");
     }

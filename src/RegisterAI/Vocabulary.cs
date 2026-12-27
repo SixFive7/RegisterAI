@@ -39,46 +39,46 @@ internal static class Vocabulary
     public static IReadOnlyList<(State State, string Word, string Meaning)> States { get; } =
     [
         (State.Absent, "absent", "No entry of that name."),
-        (State.Ours, "ours", "The caller's own entry, naming a file that exists (and <command>, when given)."),
-        (State.OursStale, "ours-stale", "The caller's own entry, naming a missing file or something other than <command>."),
-        (State.Foreign, "foreign", "An entry the caller did not write."),
+        (State.Ours, "ours", "Your entry, and its program is there (and is <command>, when given)."),
+        (State.OursStale, "ours-stale", "Your entry, but its program is missing or is not <command>."),
+        (State.Foreign, "foreign", "An entry not known to be yours: its program is neither <command> nor under an --owned-root of this call."),
         (State.Unreadable, "unreadable", "The configuration could not be read. Nothing is assumed."),
-        (State.Unknown, "unknown", "The harness that answers this question was not found."),
+        (State.Unknown, "unknown", "The harness has to be asked, and was not found."),
     ];
 
     public static IReadOnlyList<(Change Change, string Word, string Meaning)> Actions { get; } =
     [
-        (Change.None, "none", "Nothing needed doing, so nothing was written; or a setting that differed could not be set, which exit code 6 and the error say."),
+        (Change.None, "none", "No entry was written or removed. A setting that could not be set stands in the error."),
         (Change.Added, "added", "The entry was written where there was none."),
-        (Change.Replaced, "replaced", "The entry was written again: in place where the harness can do that, otherwise removed and added."),
-        (Change.Updated, "updated", "The entry was kept, and the approval of the server's tools or a time limit was written and reads back."),
+        (Change.Replaced, "replaced", "The entry was written again, in place or by a remove and an add."),
+        (Change.Updated, "updated", "The entry was kept, and its approval or a time limit was written."),
         (Change.Removed, "removed", "The entry was removed."),
-        (Change.Excepted, "excepted", "The call left this harness out with --except-harness. The entry was read, and nothing was written."),
-        (Change.RefusedForeign, "refused-foreign", "The entry belongs to someone else. Nothing was run."),
-        (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was run."),
-        (Change.HarnessNotFound, "harness-not-found", "The harness's executable was not found. Nothing was run."),
+        (Change.Excepted, "excepted", "--except-harness left this harness out. The entry was read, and nothing was written."),
+        (Change.RefusedForeign, "refused-foreign", "The entry is not known to be yours. Nothing was written."),
+        (Change.RefusedUnreadable, "refused-unreadable", "The configuration could not be read. Nothing was written."),
+        (Change.HarnessNotFound, "harness-not-found", "The harness's program is needed and was not found. Nothing was written."),
         (Change.Failed, "failed", "A harness command failed or timed out, or a change could not be made or confirmed."),
     ];
 
     public static IReadOnlyList<(string Code, string Meaning)> Advice { get; } =
     [
-        ("restart-session", "What is open in the harness does not see the change yet. The text says what to restart or to start anew."),
-        ("restart-for-path", "The harness finds a bare command on the PATH it started with; one started before a PATH change needs a restart."),
-        ("entry-disabled", "The caller's own entry is switched off in the harness, so the harness does not start the server. RegisterAI leaves it off."),
-        ("entry-differs", "The caller's own entry names the command and was kept, and its arguments or variables are not those asked for. The text names what differs, a variable by its name and never its value; --replace writes what was asked."),
-        (SettingsNotSet, "The approval of the server's tools or a time limit does not read as asked for or written by default, or could not be read. The entry itself is as asked, and the exit code is 6, unless a choice of the person or of their organisation is why, a call for every harness has a time limit that RegisterAI does not set in this one, or an approval is to be taken away in a harness that does not ask."),
-        ("approval-overridden", "A rule outside the user's own settings wins over the approval of the server's tools: an organisation's, which holds in every project, or a project's, which holds there. Or a settings file of theirs was not read, so whether one wins is not known. RegisterAI changes neither."),
+        ("restart-session", "What is open in the harness does not see the change yet. The text says what to start anew."),
+        ("restart-for-path", "The harness keeps the PATH it was started with, and may need a restart to find a command without a path."),
+        ("entry-disabled", "Your entry is switched off, so the harness does not start the server. RegisterAI leaves it off."),
+        ("entry-differs", "Your entry starts the same program with other arguments or variables, and was kept. --replace writes those of the call."),
+        (SettingsNotSet, "The approval or a time limit is not as asked, or could not be read. The exit code is then 6, unless a rule of the person or their organisation decides or the harness has no such setting."),
+        ("approval-overridden", "A rule of an organisation or a project wins over the user's approval, or could not be read. RegisterAI changes neither."),
     ];
 
     public static IReadOnlyList<(int Code, string Name, string Meaning)> ExitCodes { get; } =
     [
         (0, "done", "Done, or nothing needed doing."),
-        (1, "failed", "A harness command failed or timed out, a change is not confirmed, or output was not written."),
+        (1, "failed", "A change failed or is not confirmed, or the output was not written."),
         (2, "usage", "The command line was not understood. Nothing was run."),
-        (3, "foreign", "Refused: the entry belongs to someone else."),
+        (3, "foreign", "Refused: an entry is not known to be yours."),
         (4, "unreadable", "Refused: a harness's configuration could not be read."),
-        (5, "harness-not-found", "The harness was not found. In a call for every harness, only when none was found."),
-        (6, "settings-not-set", "The entry is as asked, but a setting that goes with it is not."),
+        (5, "harness-not-found", "A harness that is needed was not found. In a call for every harness: none of them was."),
+        (6, "settings-not-set", "The entry is as asked, but its approval or a time limit is not, or could not be read."),
     ];
 
     /// <summary>The first of these that a result has is the exit code of the run.</summary>

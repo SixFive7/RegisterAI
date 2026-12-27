@@ -179,7 +179,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\"");
         await Assert.That(kept.Advice.Single(item => item.Code == NotSet).Text)
-            .IsEqualTo("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is set, and it did not write its default, approve. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
+            .IsEqualTo("RegisterAI could not read in Codex how the server's tools are approved, so it left that as it was. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
 
         bench.Runner.Calls.Clear();
 
@@ -187,7 +187,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(named.Action).IsEqualTo(Change.Updated);
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\" tool_timeout_sec=700");
-        await Assert.That(named.Advice.Single(item => item.Code == NotSet).Text).Contains("did not write its default, approve.");
+        await Assert.That(named.Advice.Single(item => item.Code == NotSet).Text).Contains("so it left that as it was.");
     }
 
     /// <summary>
@@ -335,7 +335,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(bench.Runner.Verbs).DoesNotContain("app-server");
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"prompt\"");
         await Assert.That(unset.Advice.Single(item => item.Code == NotSet).Text)
-            .IsEqualTo("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is approve, and it took nothing away. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
+            .IsEqualTo("RegisterAI could not read in Codex how the server's tools are approved, so it left that as it was. 'codex mcp get demo' exited 1, saying: Error: the read failed.");
 
         bench.Runner.Calls.Clear();
 
@@ -701,7 +701,7 @@ internal sealed class CodexSettingsTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
         await Assert.That(replaced.After.Held.Settings!.Error).IsNotNull();
         await Assert.That(replaced.After.Held.ToolApproval).IsNull();
-        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).StartsWith("The entry's Codex settings could not be read, so RegisterAI cannot tell whether default_tools_approval_mode is set, and it did not write its default, approve.");
+        await Assert.That(replaced.Advice.Single(item => item.Code == NotSet).Text).StartsWith("RegisterAI could not read in Codex how the server's tools are approved, so it left that as it was.");
         await Assert.That(replaced.Error).IsEqualTo(replaced.Advice.Single(item => item.Code == NotSet).Text);
         await Assert.That(Keys(bench)).IsEqualTo("default_tools_approval_mode=\"approve\" tool_timeout_sec=700");
     }
@@ -826,7 +826,7 @@ internal sealed class CodexSettingsTests
 
         await Assert.That(status.Before.Entry?.Enabled).IsFalse();
         await Assert.That(status.Advice.Single(item => item.Code is Code).Text)
-            .IsEqualTo($"The entry is switched off in Codex, so Codex does not start the server. RegisterAI leaves it off; to switch it on, set enabled = true for it in '{Path.Combine(bench.CodexHome, "config.toml")}'.");
+            .IsEqualTo($"The entry is switched off in Codex, so Codex does not start the server. To switch it on, set enabled = true for it in '{Path.Combine(bench.CodexHome, "config.toml")}'.");
 
         var kept = (await bench.RunAsync(Register(bench))).Results[0];
 
@@ -999,7 +999,7 @@ internal sealed class CodexSettingsTests
                 var refused = CommandLine.Parse([.. register, "--tool-approval", word, "--", "x.exe"]);
 
                 await Assert.That(refused.Outcome).IsEqualTo(Outcome.Usage);
-                await Assert.That(refused.Error).IsEqualTo($"--tool-approval '{word}' is not a word for Claude Code, which takes approve or unset. Name with --harness only harnesses that have it.");
+                await Assert.That(refused.Error).IsEqualTo($"--tool-approval '{word}' is not a word for Claude Code, which takes approve or unset. Name with --harness only harnesses that take it.");
             }
 
             foreach (var (option, value) in new[] { ("--startup-timeout", "60"), ("--tool-timeout", "unset") })
@@ -1008,7 +1008,7 @@ internal sealed class CodexSettingsTests
                 var all = harnesses is [] or ["all"];
 
                 await Assert.That(parsed.Outcome).IsEqualTo(all ? Outcome.Run : Outcome.Usage);
-                await Assert.That(parsed.Error).IsEqualTo(all ? null : $"{option} is not an option for Claude Code, where RegisterAI sets no such limit. Leave --harness out, and it goes to every harness RegisterAI sets it in, or name only those.");
+                await Assert.That(parsed.Error).IsEqualTo(all ? null : $"RegisterAI sets no {option} in Claude Code. Leave --harness out, or name only harnesses in which it does.");
             }
         }
     }

@@ -15,9 +15,9 @@ internal static class HelpText
     /// <summary>What RegisterAI is, also in describe.</summary>
     public static IReadOnlyList<string> Summary { get; } =
     [
-        "Registers a local MCP server with coding harnesses, by running each harness's own command where it has one.",
+        "Registers a local MCP server in the coding harnesses of the current Windows user.",
         "It never prompts, and never reads stdin.",
-        "Every entry is the user's own and applies in every project, except one that has an entry of that name itself.",
+        "An entry applies in every project, except one that has an entry of that name itself.",
         .. HarnessList.All.Select(harness => harness.Info.Writing).OfType<string>(),
         "It writes nothing in the registry.",
     ];
@@ -47,6 +47,12 @@ internal static class HelpText
             Row(text, "  " + verb.Name.PadRight(12), verb.Summary);
         }
 
+        Section(text, "EXAMPLES");
+        foreach (var example in CommandLine.Verbs.Where(verb => verb.Verb is Verb.Status or Verb.Register or Verb.Unregister).SelectMany(verb => verb.Examples))
+        {
+            _ = text.Append("  ").Append(Example(example)).Append('\n');
+        }
+
         Section(text, "OPTIONS");
         Options(text, CommandLine.Options);
 
@@ -69,7 +75,7 @@ internal static class HelpText
         }
 
         Section(text, "OUTPUT");
-        Paragraph(text, "status, register, unregister, describe and every usage error write exactly one JSON document to stdout and nothing else. help, license and --version write text. Diagnostics go to stderr. Every JSON document carries \"schema\": " + Vocabulary.Schema + "; 'registerai describe' prints the schema.");
+        Paragraph(text, "status, register, unregister, describe and every usage error write one JSON document to stdout. help, license and --version write text. Diagnostics go to stderr. 'registerai describe' has the schema.");
 
         Section(text, "EXIT CODES");
         foreach (var (code, _, meaning) in Vocabulary.ExitCodes)
@@ -77,19 +83,10 @@ internal static class HelpText
             Row(text, "  " + code + "  ", meaning);
         }
 
-        Paragraph(text, "With several harnesses, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run of register or unregister returns 1 when it finds that the change would fail.");
+        Paragraph(text, "With several harnesses, the code is the first that applies of " + string.Join(", ", Vocabulary.ExitCodeOrder) + ". A dry run returns 1 when it finds that the change would fail.");
 
         Section(text, "QUOTING");
-        Paragraph(text, "Everything after -- reaches the harness unchanged. Your shell must not change it first.");
-        Paragraph(text, "PowerShell and bash: single quotes, 'C:\\Apps\\Demo\\demo-mcp.exe', so that a $ stays as it is. Give a full path: not every harness replaces a variable in it.");
-        Paragraph(text, "cmd.exe expands %NAME% even inside double quotes; it leaves ${NAME} alone.");
-        Paragraph(text, "Run with --dry-run to see exactly what arrived.");
-
-        Section(text, "EXAMPLES");
-        foreach (var example in CommandLine.Verbs.Where(verb => verb.Verb is Verb.Status or Verb.Register or Verb.Unregister).SelectMany(verb => verb.Examples))
-        {
-            _ = text.Append("  ").Append(Example(example)).Append('\n');
-        }
+        Paragraph(text, "What follows -- reaches the harness as your shell passes it on. Give a full path. In PowerShell and bash, single quotes keep a $ as it is. cmd.exe replaces %NAME% even between double quotes. --dry-run shows what arrived.");
 
         return text.ToString();
     }
@@ -110,16 +107,16 @@ internal static class HelpText
 
         var options = CommandLine.Options.Where(option => verb.Required.Contains(option.Name) || verb.Optional.Contains(option.Name)).ToList();
 
-        if (options.Count > 0 || verb.Tail is not Tail.None)
-        {
-            Section(text, "OPTIONS");
-            Options(text, options, verb.Tail is not Tail.None);
-        }
-
         Section(text, "EXAMPLES");
         foreach (var example in verb.Examples)
         {
             _ = text.Append("  ").Append(Example(example)).Append('\n');
+        }
+
+        if (options.Count > 0 || verb.Tail is not Tail.None)
+        {
+            Section(text, "OPTIONS");
+            Options(text, options, verb.Tail is not Tail.None);
         }
 
         _ = text.Append("\nRun 'registerai help' for states, actions, advice, output and exit codes.\n");

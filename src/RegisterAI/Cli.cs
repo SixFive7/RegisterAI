@@ -25,7 +25,7 @@ internal static class Cli
         {
             terminal.WriteDiagnostic(failure + "\n");
 
-            var where = request?.Verb is Verb.Register or Verb.Unregister ? " Run 'registerai status' to see what each harness holds." : string.Empty;
+            var where = request?.Verb is Verb.Register or Verb.Unregister ? $" Run 'registerai status --name {request.Name}' with the same --owned-root or command to see what each harness holds." : string.Empty;
 
             exitCode = 1;
             document = Report.Stopped(exitCode, $"RegisterAI stopped on an unexpected error: {failure.GetType().Name}: {failure.Message.TrimEnd('.')}.{where}", request is null ? null : Report.Name(request.Verb), request);
@@ -33,7 +33,7 @@ internal static class Cli
 
         if (terminal.WriteOutput(document) is { } problem)
         {
-            terminal.WriteDiagnostic($"RegisterAI could not write to its standard output: {problem} What was asked itself ended with exit code {exitCode}.\n");
+            terminal.WriteDiagnostic($"RegisterAI could not write to its standard output: {problem} The run itself ended with exit code {exitCode}.\n");
 
             return exitCode is 0 ? 1 : exitCode;
         }

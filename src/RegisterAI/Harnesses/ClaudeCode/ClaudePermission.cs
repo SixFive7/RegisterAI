@@ -62,8 +62,8 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
         var elsewhere = word != read.Word && (wrote.Problem ?? read.Problem) is null;
         var told = another is not null && !quiet
             ? option is ApprovalWords.Unset
-                ? $"RegisterAI took no rule out of '{settings}': {another}, so a rule of that form may be that server's. A server whose name holds '__' or ends in '_' gets no rule from RegisterAI."
-                : $"RegisterAI wrote no approval of this server's tools into '{settings}': {another}, and would approve them too. A server whose name holds '__' or ends in '_' gets no rule."
+                ? $"RegisterAI took no rule out of '{settings}'. {another}, so it can be meant for that server."
+                : $"RegisterAI wrote no approval into '{settings}'. {another}. Give the server a name without '__' and without a '_' at its end."
             : taken || elsewhere ? null : NotTaken(read, wrote.Problem, wrote.Written && !run.Request.DryRun);
 
         // A rule of a person that wins over the one written is their choice, and no error.

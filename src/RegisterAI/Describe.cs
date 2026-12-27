@@ -34,7 +34,7 @@ internal static class Describe
                     "name": { "type": "string" },
                     "command": { "type": ["string", "null"], "description": "The command after --, exactly as it arrived." },
                     "args": { "type": "array", "items": { "type": "string" } },
-                    "env": { "type": "array", "items": { "type": "string" }, "description": "The names given with --env. Values are never echoed." }
+                    "env": { "type": "array", "items": { "type": "string" }, "description": "The names given with --env, without their values." }
                   }
                 }
               ]
@@ -102,8 +102,8 @@ internal static class Describe
               "properties": {
                 "harness": { "enum": "@HARNESSES@" },
                 "harnessName": { "type": "string", "description": "Its name, to show a person." },
-                "harnessPath": { "type": ["string", "null"], "description": "The harness executable used, or null when none was found." },
-                "config": { "type": ["string", "null"], "description": "The file the entry lives in." }
+                "harnessPath": { "type": ["string", "null"], "description": "The program or launcher that was found, or null." },
+                "config": { "type": ["string", "null"], "description": "The file the entry is in, or would be in." }
               }
             },
             "statusResult": {
@@ -120,7 +120,7 @@ internal static class Describe
                 "toolApproval": { "$ref": "#/$defs/toolApproval" },
                 "settings": { "$ref": "#/$defs/settings" },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
-                "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
+                "error": { "type": ["string", "null"], "description": "Problem in this harness, or null." }
               }
             },
             "changeResult": {
@@ -132,10 +132,10 @@ internal static class Describe
                 "action": { "enum": "@ACTIONS@" },
                 "after": { "$ref": "#/$defs/entry", "description": "Read back after a write; predicted in a dry run." },
                 "ran": { "type": "array", "items": { "$ref": "#/$defs/ran" } },
-                "said": { "type": ["string", "null"], "description": "What the harness printed while writing, with --env values, and a line it quotes of a file it cannot read, redacted." },
+                "said": { "type": ["string", "null"], "description": "What the harness printed while it wrote, without the values of --env. Look it over before you share it." },
                 "advice": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
-                "manual": { "type": ["string", "null"], "description": "The PowerShell line that makes the same change by hand, with --env values as <value>." },
-                "error": { "type": ["string", "null"], "description": "Why this is not all that was asked for, or null." }
+                "manual": { "type": ["string", "null"], "description": "The PowerShell line that adds or removes the entry by hand, with <value> for each value of --env, and without the approval and the time limits." },
+                "error": { "type": ["string", "null"], "description": "Problem in this harness, or null." }
               }
             }
           }

@@ -167,7 +167,7 @@ internal sealed class EngineTests
             await Assert.That(result.Action).IsEqualTo(Change.None);
             await Assert.That(result.After.Entry!.Arguments).IsEquivalentTo(["--verbose"]);
             await Assert.That(told).IsEqualTo(
-                $"The entry in {result.Harness.Info.Name} is kept, though a new one would be different: other arguments; variables with another value: Token; variables not in the entry: LEVEL; variables only in the entry: DEBUG.");
+                $"The entry in {result.Harness.Info.Name} was kept as it is, and differs from what was asked: other arguments; variables with another value: Token; variables not in the entry: LEVEL; variables only in the entry: DEBUG.");
         }
 
         // A kept entry whose approval is written says both, and one difference is said alone.
@@ -177,7 +177,7 @@ internal sealed class EngineTests
 
         await Assert.That(settled.Action).IsEqualTo(Change.Updated);
         await Assert.That(string.Join(' ', settled.Advice.Select(advice => advice.Code))).IsEqualTo(harness is "codex" ? "restart-session entry-differs" : "entry-differs");
-        await Assert.That(both).IsEqualTo($"The entry in {settled.Harness.Info.Name} is kept, though a new one would be different: other arguments.");
+        await Assert.That(both).IsEqualTo($"The entry in {settled.Harness.Info.Name} was kept as it is, and differs from what was asked: other arguments.");
 
         await Assert.That((await run(["status", "--name", "demo", "--harness", harness, "--", bench.Server])).Told).IsNull();
         await Assert.That((await run([.. register, "--replace", "--dry-run", .. second])).Told).IsNull();
