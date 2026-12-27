@@ -51,5 +51,5 @@ body:
     id: document
     attributes:
       label: The JSON document it printed
-      description: It leaves out the values of `--env`, but shows the server's arguments as they are, and its paths can hold your Windows user name. Look before you post it.
+      description: Read it before you post it. It shows the server's arguments as they are, its paths can hold your Windows user name, and a value of `--env` can be left in what the harness printed.
       render: json

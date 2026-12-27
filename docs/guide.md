@@ -1,25 +1,13 @@
 # Guide
 
 For a person who runs RegisterAI by hand, in PowerShell. It starts where the
-[quick start](../README.md#quick-start) ends: the program is there, and you have registered
-a server once.
-
-- [Keep the program](#keep-the-program)
-- [Register a server](#register-a-server)
-- [Look at what is there](#look-at-what-is-there)
-- [Decide whether its tools ask first](#decide-whether-its-tools-ask-first)
-- [Change an entry](#change-an-entry)
-- [Take a server out](#take-a-server-out)
-- [Do it without RegisterAI](#do-it-without-registerai)
-- [Advanced: some harnesses and not all](#advanced-some-harnesses-and-not-all)
-- [Advanced: more time for the server](#advanced-more-time-for-the-server)
+[quick start](../README.md#quick-start) ends.
 
 ## Keep the program
 
-There is nothing to install. Put `RegisterAI.exe` wherever suits you. When that folder is on
-your PATH you can type `registerai`, as the examples here do; otherwise write
-`.\RegisterAI.exe` in that folder. To get rid of it, run `unregister` for your
-servers and delete the file. It keeps no files or settings of its own.
+There is nothing to install. Keep `RegisterAI.exe` wherever you like. When its folder is on your PATH
+you can type `registerai`, as the examples here do. Otherwise write `.\RegisterAI.exe` in that folder.
+To get rid of it, [take your servers out](#take-a-server-out) and delete the file.
 
 ## Register a server
 
@@ -27,30 +15,22 @@ servers and delete the file. It keeps no files or settings of its own.
 registerai register --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-This works on every harness RegisterAI knows, and so does every other command. One that is not on
-your PC is reported and left out.
+You can run the same line again at any time. An entry that is right is left as it is, and a harness that
+you installed since then gets one. Add `--dry-run` before the `--` that stands alone to see what would
+happen, without a change.
 
-You can run the same line again at any time. Where the entry is right already nothing is written,
-and a harness you installed since then gets it.
+The entry is for you, the Windows user, in every project.
+[A project can have its own](reference/rules.md#where-an-entry-counts) of the same name.
 
-The entry is for you, the Windows user, in every project. A project can have an entry of the
-same name itself, and the harness can use that one there:
-[Where an entry counts](reference/rules.md#where-an-entry-counts).
-
-**When `node` or `python` starts your server**, give that program's full path and then your
-script. An entry of that name that starts another program is refused here, so
-[take it out](#take-a-server-out) first:
+**When `node` or `python` starts your server**, give the full path of that program and then your script:
 
 ```powershell
 registerai register --name demo -- 'C:\Tools\node\node.exe' 'C:\Apps\Demo\server.js'
 ```
 
-Give `status` and `unregister` the same program after `--`, because `--owned-root` looks at the
-program and not at its arguments. When the script moves, add `--replace` to `register`, and name
-every argument and variable again.
-
-Every entry of that name that starts the same `node.exe` counts as yours then, whoever wrote it.
-Look at its `args` with `status` before you use `--replace` or `unregister`.
+Give `status` and `unregister` that same program after `--`, and leave `--owned-root` out. RegisterAI
+looks at the program alone, so every entry of this name that starts the same `node.exe` counts as yours.
+Look at its `args` with `status` before you change it or take it out.
 
 ## Look at what is there
 
@@ -58,39 +38,39 @@ Look at its `args` with `status` before you use `--replace` or `unregister`.
 registerai status --name demo --owned-root 'C:\Apps\Demo'
 ```
 
-The answer is a JSON document; the quick start shows how to make a table of it. `status` only
-reads. Without `--owned-root`, or your command after `--`, it cannot tell which entries are
-yours, and calls every one it finds `foreign`. [States](reference/output.md#states) explains
-them all.
+`status` only reads. Its answer is a JSON document; the quick start makes a table of it.
+[States](reference/output.md#states) explains the words. Give your folder or your command, because
+without them RegisterAI cannot tell which entry is yours and calls it `foreign`.
 
 ## Decide whether its tools ask first
 
-`register` approves the server's tools: whoever registers a server has chosen to use it. To
-leave that to the harness instead:
+`register` approves the server's tools, because whoever registers a server has chosen to use it. To
+leave that to the harness:
 
 ```powershell
 registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-approval unset -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-`unset` takes an approval away and writes none in that run. Pass it every time you run
-`register`, because a `register` without it approves the tools again.
-
-[Tool approval](reference/rules.md#tool-approval) has every case, and the page of each
-[harness](harnesses/README.md) says what is written there and how to make it always ask.
+Pass `unset` every time, because the next `register` without it approves the tools again. It cannot make
+a harness ask that never does. [Tool approval](reference/rules.md#tool-approval) has every case, and the
+page of each [harness](harnesses/README.md) says how to make it always ask.
 
 ## Change an entry
 
-Run `register` again, with:
+Run `register` again.
 
-| You want to | Add |
-|---|---|
-| Start another program of yours | Nothing: give the new command after `--`, with all its arguments and `--env` variables. Your entry is replaced. An argument or a variable you do not name is gone. A time limit that RegisterAI set stays |
-| Change its arguments | `--replace`, with all its arguments after the command and `--env` for every variable it has: one you do not name is gone. Without `--replace` your entry keeps the old ones, and the advice `entry-differs` says so |
-| Give it a variable | `--replace --env 'DEMO_HOME=C:\Apps\Demo'`. Repeat `--env` for every variable it needs, and give all its arguments after the command: what you do not name is gone |
-| Replace an entry somebody else wrote | `--take-over`. Look at that entry first |
+- **Another program of yours:** give the new command after `--`. When it is in another folder, name the
+  old folder with a second `--owned-root`.
+- **Other arguments or variables:** add `--replace`. Without it your entry keeps the old ones, and the
+  advice `entry-differs` says so.
+- **An entry that somebody else wrote:** look at it first. Then choose another name, or pass
+  `--take-over` when you are sure that nobody needs it.
 
-Put the server's command in single quotes, so that PowerShell leaves a `$` in it alone.
-[Quoting](reference/commands.md#quoting) says more.
+Each time, give every argument and every variable the server needs: what you leave out is gone.
+
+```powershell
+registerai register --name demo --owned-root 'C:\Apps\Demo' --replace --env 'DEMO_HOME=C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe' --stdio
+```
 
 ## Take a server out
 
@@ -98,45 +78,38 @@ Put the server's command in single quotes, so that PowerShell leaves a `$` in it
 registerai unregister --name demo --owned-root 'C:\Apps\Demo'
 ```
 
-This removes your own entry and the approval that came with it. An entry that is not yours is
-refused, and one that is not there is not an error. A program that registers its server by itself
-puts the entry back at its next start: switch that off in that program.
+This removes your entry and its approval. Somebody else's stays, and one that is not there is not an
+error. If the entry comes back, a program puts it there each time it starts: look for a switch in that
+program.
 
 ## Do it without RegisterAI
 
-Every result of `register` and `unregister` has a key `manual`: the line that adds or removes the
-entry without RegisterAI, for when RegisterAI fails. It adds without the approval and the time
-limits. When an entry of that name is still there, look whose it is first, and remove it before
-you add. `manual` is null for a harness that has no such command. The page of each harness says
-what to do then, and how to add the approval, under "By hand".
+Every result of `register` and `unregister` has a key `manual`: the PowerShell line that adds or removes
+the entry without RegisterAI. Before you add an entry by hand, look whose is there now, and remove it if
+it is yours. The line does not set the approval and the time limits. The page of each
+[harness](harnesses/README.md) says how to do that, under "By hand", and also what to do when `manual`
+is null.
 
 ## Advanced: some harnesses and not all
 
-You seldom need this. `--harness` with an [id](harnesses/README.md) makes a call for that harness
-alone, and you can repeat the option:
+You seldom need this. `--harness` with an [id](harnesses/README.md) makes a call for that harness alone.
+`--except-harness` makes a `register` for every harness but that one. You can repeat both.
 
 ```powershell
-registerai unregister --name demo --harness codex --owned-root 'C:\Apps\Demo'
+registerai unregister --name demo --owned-root 'C:\Apps\Demo' --harness codex
+registerai register --name demo --owned-root 'C:\Apps\Demo' --except-harness codex -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-`--except-harness` is the other way round, for `register` alone: every harness but this one, also
-those a later version adds. An entry that is already there stays, so take it out with the call above.
-
-```powershell
-registerai register --name demo --except-harness codex --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
-```
-
-Your next call without the option is for every harness again. So when you want your server in one
-harness and not in another, pass one of the two with every `register`. A program that registers its
-server by itself does not know that.
+The first line takes the entry out of one harness, and the second leaves that harness out from then on.
+Pass the option every time: the next call without it is for every harness again. A program that registers
+its server by itself does not know what you chose here.
 
 ## Advanced: more time for the server
 
-A harness stops waiting for a server that takes too long. How long it waits differs per harness. A
-server that answers quickly needs nothing here. When yours cannot, `--tool-timeout 600` gives one call
-of a tool 600 seconds, and `--startup-timeout 60` gives the server 60 seconds to start. Every harness
-[RegisterAI sets it in](harnesses/README.md#side-by-side) gets it, and for any other the result says so
-in an advice.
+A harness stops waiting for a server that takes too long. A server that answers quickly needs nothing
+here. When yours cannot, `--tool-timeout 600` gives one call of a tool 600 seconds, and
+`--startup-timeout 60` gives the server 60 seconds to start.
+[Some harnesses have no such setting](harnesses/README.md#side-by-side), and an advice then says so.
 
 ```powershell
 registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'

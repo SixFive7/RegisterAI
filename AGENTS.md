@@ -31,7 +31,7 @@ Keep it small: one product project, one test project, one fake harness.
 - General pages, general code and general comments say "harness". A product's name is only on that
   harness's own page, in its own folder, in the lists of harnesses and the changelog, and where a
   value holds it.
-- Every page in `docs/harnesses` has the ten headings of `docs/harnesses/README.md`, in that order.
+- Every page in `docs/harnesses` has the ten headings of `docs/adding-a-harness.md`, in that order.
   A fact about a harness goes in its table "What RegisterAI relies on", with the version and the day.
 - A call without `--harness` is the one every page, example and help text shows, but for the
   advanced parts of the guide, the switches on the page for installers and what only one harness has.
@@ -39,10 +39,8 @@ Keep it small: one product project, one test project, one fake harness.
   as seldom needed. A caller must never have to know a harness.
 - `docs/reference` is the contract. A change to an option, a key, a word or an exit code changes it in
   the same commit.
-- Changelog entries go under `[Unreleased]` as the work lands. The release commit moves
-  them under `## [x.y.z] - <date>`, dated the day of that commit, and leaves
-  `[Unreleased]` empty; `build/New-Release.ps1` refuses a release with entries left
-  there.
+- Changelog entries go under `[Unreleased]` as the work lands. The release commit moves them under
+  `## [x.y.z] - <date>`, dated the day of that commit, and leaves `[Unreleased]` empty.
 - Tests never write a real harness configuration, and one check alone reads it: at its end,
   a real-harness test looks for its own scratch folder's name in the person's files
   (`RealHarnesses.RealFilesHoldingAsync`), and answers with file names only. The published
@@ -51,7 +49,6 @@ Keep it small: one product project, one test project, one fake harness.
   `Tool.Sandbox`, which points `USERPROFILE`, `HOME`, the folders for temporary files and
   application data and each harness's own variable (`HarnessInfo.Home`) into scratch folders.
 - Publish before testing: `pwsh build/Publish.ps1`, then `dotnet test`.
-- Release with `pwsh build/New-Release.ps1 -Version x.y.z` from a clean tree whose HEAD
-  is pushed. It tags, publishes, runs the suite with `REGISTERAI_RELEASE_RUN=1`, scans the
-  executable, writes `SHA256SUMS` and creates the GitHub release.
+- Release with `pwsh build/New-Release.ps1 -Version x.y.z` from a clean tree whose HEAD is pushed.
+  `CONTRIBUTING.md` says what it does.
 - Scratch files go in `.work\` at the repository root, which is ignored.

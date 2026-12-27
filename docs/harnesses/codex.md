@@ -1,30 +1,24 @@
 # Codex
 
-[At a glance](#at-a-glance) | [Where RegisterAI looks for it](#where-registerai-looks-for-it) |
-[How an entry is written](#how-an-entry-is-written) | [Tool approval](#tool-approval) |
-[Time limits](#time-limits) | [What a person does next](#what-a-person-does-next) |
-[When something fails](#when-something-fails) | [By hand](#by-hand) |
-[What RegisterAI relies on](#what-registerai-relies-on) | [Not covered](#not-covered)
-
 ## At a glance
 
 | Id | `codex` |
 |---|---|
 | Program | `codex.exe` |
-| The entry lives in | `config.toml` in `%USERPROFILE%\.codex`, or in the folder `CODEX_HOME` names |
-| Files RegisterAI writes itself | None |
+| The entry is in | `%USERPROFILE%\.codex\config.toml`, or `config.toml` in the folder that `CODEX_HOME` names |
+| The approval is in | The entry itself |
+
+RegisterAI writes no file here. Codex makes every change.
 
 ## Where RegisterAI looks for it
 
-In this order, unless `--harness-exe codex=<path>` names the file:
+1. `codex.exe` in each folder on the PATH, then in `%USERPROFILE%\.local\bin`.
+2. The Codex desktop app from the Microsoft Store, package `OpenAI.Codex`: the `codex.exe` that the app itself runs.
+3. The files the app lists in `%LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json`. That list can name an older
+   copy, so it comes after the app.
+4. A global npm install, `%APPDATA%\npm\node_modules\@openai\codex`.
 
-1. `codex.exe` in each folder on the PATH.
-2. `%USERPROFILE%\.local\bin`.
-3. The Codex desktop app from the Microsoft Store, package `OpenAI.Codex`: the `codex.exe`
-   the app itself runs. RegisterAI asks Windows where the package is.
-4. The files the app lists in `%LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json`. That
-   list can name an older copy, so it comes after the app.
-5. A global npm install, `%APPDATA%\npm\node_modules\@openai\codex`.
+`--harness-exe codex=<path>` takes the file you name in place of this search.
 
 ## How an entry is written
 
@@ -33,48 +27,37 @@ In this order, unless `--harness-exe codex=<path>` names the file:
 | Read it | `codex mcp list --json`, and `codex mcp get <name>` for the approval and the time limits |
 | Add it | `codex mcp add <name> --env KEY=VALUE -- <command> <args>` |
 | Remove it | `codex mcp remove <name>` |
-| Write your own entry again, its approval or a time limit | `codex app-server` |
+| Write your entry again, its approval or a time limit | `codex app-server`, through which Codex's own apps change its configuration |
 
-`codex app-server` is the interface through which Codex's own apps change its configuration.
+**Your own entry is written again in place.** Its command, its arguments and all its variables become those of the call.
+Everything else a person put there stays, such as comments, a rule for one tool, `disabled_tools` and `enabled = false`.
 
-**Your own entry is written again in place.** Only its command, arguments and variables
-change. Everything else a person put there stays, such as comments, a rule for one tool,
-`disabled_tools` and `enabled = false`. The variables are replaced as a whole, so name every
-one the server needs.
+**An entry you take over** is removed and added again. It keeps none of its settings, because they were chosen for another
+server.
 
-**An entry you take over** is removed and added again. It keeps none of its settings, because
-they were chosen for another server.
+**A project's own entry**, in its `.codex\config.toml`, counts once the person trusts the project. Codex merges the two
+key by key, and the project's value wins.
 
-**A project's own entry**, in its `.codex\config.toml`, counts once the person trusts the
-project. Codex then merges the two key by key, and the project's value wins.
-
-Codex replaces no variables in a command, so `'${LOCALAPPDATA}/Demo/demo-mcp.exe'` starts
-nothing. Give the full path.
+Codex replaces no variables in a command, so `'${LOCALAPPDATA}/Demo/demo-mcp.exe'` starts nothing. Give the full path.
 
 ## Tool approval
 
-The approval is a key of the entry, `default_tools_approval_mode`. An entry without it leaves
-the choice to Codex.
+The approval is a key of the entry, `default_tools_approval_mode`. Without it the choice is Codex's.
 
 | | What `register` writes |
 |---|---|
 | `--tool-approval` left out | `approve`, where the entry has no mode |
 | `--tool-approval approve` | `approve`, over any mode |
-| `--tool-approval auto`, `prompt` or `writes` | Exactly that mode of Codex's own |
+| `--tool-approval auto`, `prompt` or `writes` | That mode, which is Codex's own. It needs `--harness codex` |
 | `--tool-approval unset` | Takes out `approve`, and leaves any other mode |
-
-- **`auto`, `prompt` and `writes` are Codex's own**, so a call with one of them needs
-  `--harness codex`. Without it the call is a usage error.
-- **`unset` leaves the choice to Codex, and `prompt` makes it ask.** Taking the line out of
-  `config.toml` does not help, because the next `register` writes it again.
-- **To take out a mode such as `prompt`**, set `approve` first and `unset` after that, both with
-  `--harness codex`, or remove the line in `config.toml`.
 
 `toolApproval` in the output is the mode, or `none` when the entry has none.
 
-**What can win over it.** A mode from a level above your own configuration, such as an
-organisation's. `toolApproval` then shows that mode, and RegisterAI leaves it. When you asked
-for another, the advice `settings-not-set` says so, and the exit code stays 0.
+- **To be asked after every later `register` as well**, set `prompt` once. A `register` without the option leaves it.
+- **To take out a mode such as `prompt`**, set `approve` first and `unset` after that, both with `--harness codex`, or
+  remove the line in `config.toml`.
+- **What can win over it** is a mode from a level above your own configuration, such as an organisation's. `toolApproval`
+  shows that mode. When you asked for another, the advice `settings-not-set` says so, and the exit code stays 0.
 
 ## Time limits
 
@@ -83,40 +66,29 @@ for another, the advice `settings-not-set` says so, and the exit code stays 0.
 | `--startup-timeout` | `startup_timeout_sec` | 30 seconds |
 | `--tool-timeout` | `tool_timeout_sec` | 300 seconds |
 
-When a tool's time is up, Codex cancels the call and gives the model an error. Progress messages
-from the server do not extend it.
-
-```powershell
-registerai register --name demo --owned-root 'C:\Apps\Demo' --tool-timeout 600 -- 'C:\Apps\Demo\demo-mcp.exe'
-```
+When a tool's time is up, Codex cancels the call and gives the model an error. Progress messages from the server do not
+extend it.
 
 ## What a person does next
 
 Start a new thread. One that is open does not see the change.
 
-For a command without a folder, such as `demo-mcp.exe`, Codex uses the PATH it was started
-with. The advice `restart-for-path` says so: a Codex that was started before the folder was on
-the PATH has to be restarted.
+For a command without a folder, such as `demo-mcp.exe`, Codex uses the PATH it was started with. A Codex that was started
+before the folder was on the PATH has to be started again, and the advice `restart-for-path` says so.
 
-**A switched-off entry.** Codex starts no server whose entry says `enabled = false`, and an
-organisation can switch one off as well. `enabled` in the output is then false, and the advice
-`entry-disabled` says how to switch it on, or gives Codex's reason. RegisterAI never switches
-it on.
+Codex starts no server whose entry says `enabled = false`, and an organisation can switch one off as well. `enabled` in the
+output is then false. The advice `entry-disabled` says how to switch it on, or gives Codex's reason.
 
 ## When something fails
 
-- **Codex does not take your own entry in place.** The run fails with exit code 1. `error`
-  gives Codex's own words, and the entry is as it was. To write it afresh, run `unregister` and
-  then `register`; every other key of its table is then gone.
-- **Codex stops before it says whether it took it.** RegisterAI reads the entry back. When it
-  is as you asked and was not so before, the change counts; otherwise the run fails with exit
-  code 1. Run it again then.
-- **A time limit or the approval did not take.** The entry is registered, the exit code is 6,
-  and `error` names the setting, what it reads and why. An older Codex that does not know a
-  setting shows up this way. When they could not be confirmed, Codex can have written them.
-- **`config.toml` cannot be read.** The entry is `unreadable`, and nothing is written. Codex
-  quotes the line it stopped at, which can hold a secret, so RegisterAI leaves the text of the
-  line out and keeps its number.
+- **Codex refuses to change your entry in place.** The exit code is 1, `error` has Codex's own words, and the entry is as it
+  was. To write it afresh, run `unregister` and then `register`. Every other key of its table is then gone.
+- **Codex stops before it says whether it made the change.** RegisterAI reads the entry back. When it is as you asked and was
+  not so before, the change counts. Otherwise the exit code is 1: run it again.
+- **A time limit or the approval did not take.** The entry is registered, the exit code is 6, and `error` names the setting,
+  what it reads and why. An older Codex that does not know a setting shows up this way.
+- **`config.toml` cannot be read.** Nothing is written, and the exit code is 4. Codex quotes the line it stopped at, which can
+  hold a secret, so RegisterAI gives its number and leaves the text out.
 
 ## By hand
 
@@ -125,8 +97,8 @@ codex mcp add demo --env 'DEMO_HOME=<value>' '--' 'C:\Apps\Demo\demo-mcp.exe' --
 codex mcp remove demo
 ```
 
-Keep the quotes around `--`: when the command came with npm, PowerShell takes a bare one away.
-When PowerShell does not know the command, write `&` and the path in `harnessPath` in its place.
+Keep the quotes around `--`: when the command came with npm, PowerShell takes a bare one away. When PowerShell does not know
+the command, write `&` and the path in `harnessPath` in its place.
 
 The approval and the time limits go in `config.toml`, in the entry's own table:
 
@@ -139,8 +111,8 @@ tool_timeout_sec = 600
 
 ## What RegisterAI relies on
 
-Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real program for it.
-"Three versions" are codex-cli 0.166.0-alpha.6, 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1.
+Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real program for it. "Three versions" are codex-cli
+0.166.0-alpha.6, 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1.
 
 | Fact | Version | Day |
 |---|---|---|
@@ -160,7 +132,7 @@ Seen on Windows 11 x64. "Test" means that a test of RegisterAI runs the real pro
 ## Not covered
 
 - An entry in a project's `.codex\config.toml`. RegisterAI does not read it.
-- Codex versions older than 0.166.0-alpha.6: nobody tried them with the calls RegisterAI makes
-  now. By its source, 0.103.0 has no `default_tools_approval_mode`.
-- A `CODEX_HOME` in another folder that trusts your profile folder: Codex then also uses the
-  `.codex` in your profile, and RegisterAI was not tried with that.
+- Codex versions older than 0.166.0-alpha.6: nobody tried them with the calls RegisterAI makes now. By its source, 0.103.0
+  has no `default_tools_approval_mode`.
+- A `CODEX_HOME` in another folder that trusts your profile folder: Codex then also uses the `.codex` in your profile, and
+  RegisterAI was not tried with that.

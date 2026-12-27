@@ -14,21 +14,19 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-RegisterAI is a small Windows program that adds your MCP server to the AI coding programs on
-your PC, and takes it out again. These pages call such a program a **harness**.
+RegisterAI is a small Windows program that adds your MCP server to the AI coding programs on your
+PC, and takes it out again. These pages call such a program a **harness**.
 
-An **MCP server** gives the AI model in a harness extra tools. Every harness keeps its own
-list of servers, with one entry for each, and has its own way to change it. RegisterAI does
-that work for you:
+An **MCP server** gives the AI model in a harness extra tools. Every harness keeps its own list of
+servers and has its own way to change it. RegisterAI does that work for you:
 
-- **One command for every harness.** One call works on all of them, and you get a result for each.
-- **Only your own entries.** One that somebody else wrote is left alone, unless you say
+- **One command for every harness.** One call works on all of them, and tells you what became of each.
+- **Only your own entries.** An entry that starts another program is left alone, unless you say
   otherwise.
 - **Every change is checked.** RegisterAI reads it back before it counts.
 - **Made for installers.** It asks nothing and answers in JSON.
 
-It is one file of about 4 MB for Windows x64. It needs no runtime and no administrator
-rights.
+It is one file of about 4 MB for Windows x64. It needs no runtime and no administrator rights.
 
 ## Supported harnesses
 
@@ -36,17 +34,15 @@ rights.
 |---|---|
 | [**Claude Code**](docs/harnesses/claude-code.md) | Only if you want it to |
 | [**Codex**](docs/harnesses/codex.md) | Only if you want it to |
-| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No: it runs them without asking |
+| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No, never |
 
-Do you use DeepSeek's models in another harness of this list? Then the entry in that harness counts:
-each keeps its own list of servers.
-
-Is yours not here? [Ask for it, or add it](docs/adding-a-harness.md).
+It is the harness that counts, and not whose model you use in it. Is yours not here?
+[Ask for it, or add it](docs/adding-a-harness.md).
 
 ## Quick start
 
-**1. Download it.** Paste this in PowerShell. It puts two files in the folder you are in, and
-prints `True` when the program is the one the release lists.
+**1. Download it.** Paste this in PowerShell. It puts two files in the folder you are in, and prints
+`True` when the program is the one that the release lists. Do not go on when it does not.
 
 ```powershell
 $release = 'https://github.com/SixFive7/RegisterAI/releases/latest/download'
@@ -55,25 +51,22 @@ Invoke-WebRequest "$release/SHA256SUMS" -OutFile SHA256SUMS
 (Get-FileHash RegisterAI.exe).Hash -eq (Get-Content SHA256SUMS).Split(' ')[0]
 ```
 
-**2. Register your server.** Put your own name, folder and program in place of `demo`,
-`C:\Apps\Demo` and `demo-mcp.exe`. `--owned-root` names the folder whose programs are yours.
-What follows the `--` that stands alone is the command that starts your server. Your server is
-registered in every supported harness on your PC. Run the same line again after you install
-another one.
-
-> [!IMPORTANT]
-> After this your harnesses run the server's tools without asking you. If you do not want
-> that, add `--tool-approval unset` before the `--` that stands alone, every time you run
-> `register`. The harness then goes by its own settings; one that does not ask stays that way.
+**2. Register your server.** Put your own name, folder and program in place of `demo`, `C:\Apps\Demo`
+and `demo-mcp.exe`. What follows the `--` that stands alone is the command that starts your server.
 
 ```powershell
 .\RegisterAI.exe register --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'
 ```
 
-It answers with a JSON document. Add `--dry-run` before the `--` that stands alone to see what
-would happen, without a change.
+> [!IMPORTANT]
+> Your harnesses now run the tools of this server without asking you. If you do not want that, add
+> `--tool-approval unset` before the `--` that stands alone, every time you run `register`. A harness
+> goes by the server's name, so [a project can use the approval too](SECURITY.md#what-to-know-about-the-approval).
 
-**3. Look at the result**, as a table. To use the server, start a new session in your harness.
+The answer is a JSON document. `"exitCode": 0` near its top means that all went well. If it is another
+number, `error` says what went wrong.
+
+**3. Look at the result.** To use the server, start a new session in your harness.
 
 ```powershell
 (.\RegisterAI.exe status --name demo --owned-root 'C:\Apps\Demo' | ConvertFrom-Json).results |
@@ -88,9 +81,8 @@ Codex            ours   C:\Apps\Demo\demo-mcp.exe approve
 DeepSeek Harness absent
 ```
 
-`ours` means that the entry is yours and right, and `absent` that there is none. A harness that
-is not on this PC says `absent` too, or `unknown`. `approve` means that the harness runs the
-server's tools without asking.
+`ours` means that your entry is there and its program exists. A harness that is not on this PC says
+`absent` or `unknown`. When you install one later, run the `register` line again.
 
 **4. Take it out again**, whenever you want:
 
@@ -111,7 +103,6 @@ server's tools without asking.
 
 ## Licence
 
-You may use, change and share RegisterAI for any purpose except a competing commercial
-product or service. Five years after a version came out it is also under the MIT licence.
-The [LICENSE](LICENSE) file is what counts: it is the Functional Source License 1.1 with
-five years in place of two.
+You may use, change and share RegisterAI for any purpose except a competing commercial product or
+service. Five years after a version came out, it is also under the MIT licence. The [LICENSE](LICENSE)
+file is what counts: the Functional Source License 1.1, with five years in place of two.

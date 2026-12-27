@@ -2,45 +2,36 @@
 
 ## Report a vulnerability
 
-Please report it privately and not in a public issue: on this repository's **Security** tab,
-choose
-[**Report a vulnerability**](https://github.com/SixFive7/RegisterAI/security/advisories/new).
-
-Say which version you ran (`registerai --version`), the command line and what happened. The
-JSON document of the run helps. It leaves out the values of the `--env` variables.
+Please report it privately and not in a public issue: on this repository's **Security** tab, choose
+[**Report a vulnerability**](https://github.com/SixFive7/RegisterAI/security/advisories/new). Say which
+version you ran (`registerai --version`), the command line and what happened. The JSON document of the run
+helps; [read it before you send it](docs/reference/output.md#values-that-are-kept-out).
 
 A fix comes in a new release. Only the newest release gets fixes.
 
 ## Check your download
 
 The program is not signed. Compare it with the release's `SHA256SUMS` before you run it, as the
-[quick start](README.md#quick-start) shows.
+[quick start](README.md#quick-start) does.
 
 ## What RegisterAI can change
 
-- **One entry in each harness the call is for**, the one of the server's name, and only when it is
-  yours or you pass `--take-over`.
-- **The approval and the time limits of that entry.**
-
-It does that through the harness's own interface. Where a harness lacks a part of that,
-RegisterAI writes one line, or adds or takes out the rules for this server, in a file of the
-harness, and keeps everything else that file says. It writes nothing in the registry, makes no
-network call of its own and needs no administrator rights. The
-[rules](docs/reference/rules.md#what-it-changes-and-what-it-never-touches) have the full list.
+In each harness it can change one entry, the one of the name you give, with its approval and its time
+limits. It changes the entry only when [its program is yours](docs/reference/rules.md#whose-entry-it-is),
+or when you pass `--take-over`. The
+[rules](docs/reference/rules.md#what-it-changes-and-what-it-never-touches) have the full list, and what it
+never touches.
 
 ## What to know about the approval
 
-A `register` that does not say otherwise lets every supported harness on the PC run that server's
-tools without asking. Whoever calls RegisterAI for somebody else should tell them. `--tool-approval unset`
-takes an approval away and writes none. A setting that asks or refuses stays, but
-`--tool-approval approve` writes over one that asks.
+A `register` that does not say otherwise lets every supported harness on the PC run that server's tools
+without asking. Whoever calls RegisterAI for somebody else should tell them. `--tool-approval unset` takes
+the approval away and writes none, and has to be passed every time.
 
-- **An approval can be wider than the entry.** Where it is a rule beside the entry, it names the
-  server and not its program, so it also holds for a server of that name that a project defines.
-  A harness can start that server in place of yours, in some runs without a question, and the
-  approval then lets its tools run. The page of each harness says when.
-- **There is a harness that RegisterAI cannot make ask.** The
-  [list of harnesses](README.md#supported-harnesses) says which harness that is. A call for every
+- **An approval can cover another program.** Where a harness keeps it as a rule beside the entry, the rule
+  names the server and not its program. A project can define a server of the same name, and the harness can
+  start that one in place of yours. The rule then lets its tools run as well.
+- **One harness never asks.** The [list](README.md#supported-harnesses) says which. A call for every
   harness registers there too, unless you
   [leave it out](docs/guide.md#advanced-some-harnesses-and-not-all).
 
@@ -48,10 +39,12 @@ The page of each [harness](docs/harnesses/README.md) has the details, under "Too
 
 ## Where secrets go
 
-RegisterAI leaves the value of an `--env` variable
-[out of its output](docs/reference/output.md#values-that-are-kept-out). The value does reach
-the harness, which stores it in its own configuration as plain text, and it can be on a command
-line on the way there. Where RegisterAI writes the entry itself, the value is also in a temporary
-copy of the harness's file while the harness tries it. Windows deletes that copy, also when
-RegisterAI is ended. When it is ended while it puts the new file in place, a file with
-`.registerai-` in its name can stay beside the harness's own. The next change takes it away.
+RegisterAI keeps the value of an `--env` variable
+[out of its output](docs/reference/output.md#values-that-are-kept-out), as far as it can recognise it. The
+harness stores that value as plain text in its own configuration, and it can be on a command line on the
+way there. The server's arguments are shown everywhere, so do not put a secret in them.
+
+Where RegisterAI writes the entry itself, the value is also in a temporary copy of the harness's file while
+the harness tries it. Windows deletes that copy, also when RegisterAI is ended. When it is ended while it
+puts a new file in place, a file with `.registerai-` in its name can stay beside the harness's own. The next
+change takes it away.
