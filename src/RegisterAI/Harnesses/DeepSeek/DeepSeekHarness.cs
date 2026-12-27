@@ -29,7 +29,7 @@ internal sealed class DeepSeekHarness : Harness
         "Start a new DeepSeek Harness session to use the change.")
     {
         WritesFile = true,
-        Writing = "DeepSeek Harness: the entry is one line in cordis.patch.yml, which RegisterAI writes once the harness has read a copy as asked. It runs every tool without asking, and has no setting for that.",
+        Writing = "DeepSeek Harness: the entry is one line in cordis.patch.yml, which RegisterAI writes once the harness has read a copy as asked. It runs tools without asking, and has no setting for that per server.",
         Settings = [Setting.StartupTimeout, Setting.ToolTimeout],
         KeepsStartPath = true,
         SwitchOn = "take \"disabled\": true or \"enabled\": false out of its row",
@@ -106,31 +106,30 @@ internal sealed class DeepSeekHarness : Harness
     {
         var request = run.Request;
         var isKept = result.Action is Change.None;
-
-        result = result with { Error = result.After.Held.Problem };
-
-        if (request.ToolApproval is ApprovalWords.Unset)
-        {
-            result = result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, "DeepSeek Harness runs a server's tools without asking, and has no setting per server for that.")] };
-        }
+        AdviceItem[] unset = request.ToolApproval is ApprovalWords.Unset
+            ? [new(Vocabulary.SettingsNotSet, "DeepSeek Harness runs a server's tools without asking, and has no setting per server for that.")]
+            : [];
 
         if (isKept ? request.Settings.All(limit => result.After.Held.Settings?[limit.Key] == limit.Value) : !request.DryRun)
         {
-            return result;
+            return result with { Advice = [.. result.Advice, .. unset], Error = result.After.Held.Problem };
         }
 
         if (await (isKept ? Config(run).LimitAsync(result.After.Entry!) : Config(run).WriteAsync()) is { } problem)
         {
-            return isKept ? result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, problem)], Error = problem } : Refused(result, problem);
+            return isKept
+                ? result with { Advice = [.. result.Advice, .. unset, new(Vocabulary.SettingsNotSet, problem)], Error = problem }
+                : Refused(run, result, problem);
         }
 
         var held = Config(run).Tried.Entry!.Held;
+        var after = run.View(Config(run).Tried) with { Held = held };
 
         return result with
         {
             Action = isKept ? Change.Updated : result.Action,
-            After = run.View(Config(run).Tried) with { Held = held },
-            Advice = [.. isKept ? [new("restart-session", Info.AfterChange)] : Array.Empty<AdviceItem>(), .. result.Advice],
+            After = after,
+            Advice = [.. isKept ? [new("restart-session", Info.AfterChange), .. result.Advice] : Engine.Changed(this, run, result.Action, after), .. unset],
             Error = held.Problem,
         };
     }
@@ -145,7 +144,7 @@ internal sealed class DeepSeekHarness : Harness
 
         if (await Config(run).RemoveAsync() is { } problem)
         {
-            return Refused(result, problem);
+            return Refused(run, result, problem);
         }
 
         var tried = Config(run).Tried;
@@ -158,8 +157,8 @@ internal sealed class DeepSeekHarness : Harness
         };
     }
 
-    private static HarnessResult Refused(HarnessResult result, string problem) =>
-        result with { Action = Change.Failed, After = result.Before with { Held = Held.Nothing }, Advice = [], Error = problem };
+    private static HarnessResult Refused(HarnessRun run, HarnessResult result, string problem) =>
+        run.Result(result.Before, Change.Failed, result.Before with { Held = Held.Nothing }) with { Error = problem };
 
     private static DeepSeekConfig Config(HarnessRun run) => run.Once(() => new DeepSeekConfig(run));
 

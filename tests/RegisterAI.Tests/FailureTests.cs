@@ -141,7 +141,7 @@ internal sealed class FailureTests
         yield return new("codex is not found, unregister", 5, withoutCodex, NoHarness);
         yield return new("codex is not found, status", 5, ["status", "codex"], NoHarness);
         yield return new("no harness is found, all", 5, ["register", "all"], NoHarness);
-        yield return new("a missing harness beside one that lacks its approval", 6, ["register", "all"], NoCodex + (bench => File.WriteAllText(bench.ClaudeSettingsFile, "[]")));
+        yield return new("a missing harness beside one that lacks its approval", 6, ["register", "all"], NoCodex + (bench => File.WriteAllText(bench.ClaudeSettingsFile, "[]"))) { From = "claude-code" };
 
         foreach (var row in DeepSeekRows())
         {
@@ -154,7 +154,7 @@ internal sealed class FailureTests
         yield return new("the time is spent between the remove and the add", 1, [.. codex, "--take-over"], ForeignCodex + Spend("remove", 30));
         yield return new("the time is spent before Claude Code's approval", 6, claude, Spend("add", 29));
         yield return new("the time is spent before Codex's approval", 6, codex, Spend("add", 29));
-        yield return new("the time is spent by the harness before", 4, ["register", "all"], Spend("add", 30));
+        yield return new("the time is spent by the harness before", 4, ["register", "all"], Spend("add", 30)) { From = "codex" };
 
         yield return new("a name that gets no approval", 6, [.. claude, "--name", "demo__x"]);
         yield return new("a name that gets no approval, approve", 6, [.. claude, "--name", "demo__x", "--tool-approval", "approve"]);
@@ -183,8 +183,8 @@ internal sealed class FailureTests
         }
 
         yield return new("all, time limits that one of them does not have", 0, ["register", "all", "--startup-timeout", "60", "--tool-timeout", "600"], HasDeepSeek);
-        yield return new("all, a time limit Codex does not take", 6, ["register", "all", "--tool-timeout", "600"], HasDeepSeek + (bench => bench.Variables[CodexModel.LacksVariable] = "tool_timeout_sec"));
-        yield return new("all, a time limit DeepSeek Harness does not take", 6, ["register", "all", "--tool-timeout", "5"], OwnEntries + Answers("--profile", Faults[0].Outcome, from: 2));
+        yield return new("all, a time limit Codex does not take", 6, ["register", "all", "--tool-timeout", "600"], HasDeepSeek + (bench => bench.Variables[CodexModel.LacksVariable] = "tool_timeout_sec")) { From = "codex" };
+        yield return new("all, a time limit DeepSeek Harness does not take", 6, ["register", "all", "--tool-timeout", "5"], OwnEntries + Answers("--profile", Faults[0].Outcome, from: 2)) { From = "deepseek-harness" };
         yield return new("a missing harness with all", 0, ["register", "all"], NoCodex) { Said = true };
         yield return new("a missing harness with all, status", 0, ["status", "all"], NoCodex) { Said = true };
         yield return new("an own entry with other arguments, which is kept", 0, codex, OldCodex);
@@ -418,8 +418,8 @@ internal sealed class FailureTests
         using var document = PersonText.Checked(JsonDocument.Parse(output));
         var root = document.RootElement;
 
-        // The error is in the result of a harness, or beside the results when the command line was not understood. Exit code 6 never comes from a missing harness.
-        var at = exitCode is 2 ? (JsonElement[])[root] : [.. root.GetProperty("results").EnumerateArray().Where(result => exitCode is not 6 || result.GetProperty("harnessPath").ValueKind is not JsonValueKind.Null)];
+        // The error is in the result of a harness, or beside the results when the command line was not understood.
+        var at = exitCode is 2 ? (JsonElement[])[root] : [.. root.GetProperty("results").EnumerateArray().Where(result => row.From is null || result.GetProperty("harness").GetString() == row.From)];
 
         return Row.Reads(
             exitCode == root.GetProperty("exitCode").GetInt32() ? exitCode : -1,
@@ -447,6 +447,9 @@ internal sealed class FailureTests
     {
         /// <summary>Whether there is an error in the document. A call for every harness has one for a missing harness, and still ends with exit code 0.</summary>
         public bool Said { get; init; } = ExitCode is not 0;
+
+        /// <summary>The harness whose error it has to be, where another has one too.</summary>
+        public string? From { get; init; }
 
         public string Meant => Reads(ExitCode, Said);
 

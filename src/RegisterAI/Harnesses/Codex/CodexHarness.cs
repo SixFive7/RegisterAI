@@ -73,10 +73,10 @@ internal sealed class CodexHarness : Harness
         try
         {
             using var document = JsonDocument.Parse(json);
-            var servers = document.RootElement.EnumerateArray().ToList();
+            var servers = document.RootElement is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().ToList() : null;
 
-            return !servers.TrueForAll(server => Entries.Text(server, "name") is not null)
-                ? new Reading(null, "'codex mcp list --json' printed a server without a name, so what Codex has registered is not known.")
+            return servers?.TrueForAll(server => server.ValueKind is JsonValueKind.Object && Entries.Text(server, "name") is not null) is not true
+                ? new Reading(null, "'codex mcp list --json' did not print a list of named servers, so what Codex has registered is not known.")
                 : servers.Find(server => Entries.Text(server, "name") == name) is { ValueKind: JsonValueKind.Object } found ? new Reading(Listed(found), null)
                 : Reading.Nothing;
         }

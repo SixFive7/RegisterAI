@@ -15,6 +15,9 @@ internal sealed class MachineDetailsTests
 {
     private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+    /// <summary>Git takes these before the address on its command line.</summary>
+    private static readonly Dictionary<string, string?> Nobody = new() { ["GIT_AUTHOR_EMAIL"] = null, ["GIT_COMMITTER_EMAIL"] = null };
+
     [Test]
     [Arguments("-WorkingTree")]
     [Arguments("-History")]
@@ -120,7 +123,7 @@ internal sealed class MachineDetailsTests
 
     private static async Task GitAsync(string repository, params string[] arguments)
     {
-        var run = await Child.RunAsync("git", ["-C", repository, "-c", "user.name=Tests", "-c", "user.email=tests@example.com", .. arguments], TimeSpan.FromMinutes(1));
+        var run = await Child.RunAsync("git", ["-C", repository, "-c", "user.name=Tests", "-c", "user.email=tests@example.com", .. arguments], TimeSpan.FromMinutes(1), environment: Nobody);
 
         await Assert.That(run.Error).IsEmpty();
         await Assert.That(run.ExitCode).IsEqualTo(0);

@@ -25,9 +25,11 @@ its own, and never pass the folder of a shared program as `--owned-root`.
 
 - Case does not matter, and neither does the spelling of a full path: with forward slashes, with
   `.` or `..`, or with a short 8.3 name. A link to the same file does not count, because it can
-  lead elsewhere tomorrow. A command with a variable in it counts only when it is spelled the same.
-- RegisterAI replaces a variable in a command only where the harness does. It looks for a bare file
-  name on the PATH that a newly started program gets.
+  lead elsewhere tomorrow.
+- RegisterAI replaces a variable in a command where the harness does, to see whether the program is in
+  your folder and whether it exists. As the program you give after `--` such a command counts only when
+  both are spelled the same.
+- It looks for a bare file name on the PATH that a newly started program gets.
 
 Your entry is `ours` when its program exists and is the one you gave, if you gave one. Otherwise it
 is `ours-stale`. Neither says that the server works: RegisterAI does not start it.

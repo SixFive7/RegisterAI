@@ -19,6 +19,9 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
     private readonly string _app = Path.Combine(Path.GetDirectoryName(run.Config)!, "profiles", "desktop", DeepSeekFile.FileName);
     private Reading _found = Reading.Nothing;
 
+    /// <summary>The row in the person's files that counts for this name.</summary>
+    private DumpedServer? _counting;
+
     /// <summary>What the last copy that the harness read has for this name, with its place in the person's files.</summary>
     public Reading Tried { get; private set; } = Reading.Nothing;
 
@@ -36,7 +39,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             return Reading.Unknown;
         }
 
-        var (found, problem) = await ComposeAsync(null, dump => Read(dump.Server(Request.Name)));
+        var (found, problem) = await ComposeAsync(null, dump => Read(_counting = dump.Server(Request.Name)));
 
         return _found = found ?? Unread(problem!);
     }
@@ -70,6 +73,12 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         if (isWanted is not null && Request.Name.Length > LongestName)
         {
             return $"DeepSeek Harness takes a server name of at most {LongestName} characters, and '{Request.Name}' has {Request.Name.Length}. Nothing was changed.";
+        }
+
+        // A row in another form decided whose entry it is, so RegisterAI's own line beside it is not the one to change.
+        if (_counting is { } counting && counting.Row != DeepSeekFile.Id(Request.Name))
+        {
+            return $"'{run.Config}' was not changed: {ByHand(counting)}.";
         }
 
         try
@@ -107,15 +116,14 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
     {
         var id = DeepSeekFile.Id(Request.Name);
         var server = dump.Server(Request.Name);
-        var isHere = IsCopy(server);
-        var own = isHere && server?.Row == id;
+        var own = IsCopy(server) && server?.Row == id;
 
         Tried = Read(server);
 
         return isWanted is null ? own ? "DeepSeek Harness still has the entry without it" : null
-            : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and only one of the two can count"
+            : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and only one of the two can count, so one has to be taken out by hand"
             : server is null ? "DeepSeek Harness does not show the new entry"
-            : !own ? $"the row '{server.Row}' of {(isHere ? "this file" : $"'{server.File}'")} has a server of that name, which RegisterAI did not write and which has to be taken out by hand"
+            : !own ? ByHand(server)
             : server.Entry is { } shown && isWanted(shown) && Request.Settings.All(limit => shown.Held.Settings?[limit.Key] == limit.Value) ? null
             : "DeepSeek Harness does not read the new entry back as it was asked for";
     }
@@ -131,6 +139,9 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             _ => Unread($"the row '{server.Row}' of '{file}' has a value of a form RegisterAI does not read"),
         };
     }
+
+    private string ByHand(DumpedServer server) =>
+        $"the row '{server.Row}' of {(IsCopy(server) || server.File == run.Config ? "this file" : $"'{server.File}'")} has a server of that name, which RegisterAI did not write and which has to be changed or taken out by hand";
 
     private static bool IsCopy(DumpedServer? server) => Path.GetFileName(server?.File) == Candidate;
 

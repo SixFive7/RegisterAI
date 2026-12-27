@@ -499,13 +499,14 @@ internal sealed class CodexSettingsTests
         var environment = Tool.Sandbox(scratch).Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
         var left = scratch.In("left-behind.json");
         environment[StandIn.Variable] = $"app-server|{left}|holding";
-        var watch = Stopwatch.StartNew();
 
         var talking = new ProcessConverser().ConverseAsync(fake.Codex, CodexAppServer.Arguments, scratch.Folder, environment, Tool.Budget, (_, _) => Task.CompletedTask);
         using var standIn = await OtherProcess.LeftBehindAsync(left, fake.Codex);
+        var watch = Stopwatch.StartNew();
         var outcome = await talking;
 
         await Assert.That(outcome.ExitCode).IsEqualTo(0);
+        await Assert.That(outcome.Output).Contains("still holds it");
         await Assert.That(watch.Elapsed).IsLessThan(2 * HarnessProcess.AfterTheEnd);
     }
 

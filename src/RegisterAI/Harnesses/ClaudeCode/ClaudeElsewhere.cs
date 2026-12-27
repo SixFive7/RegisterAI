@@ -110,9 +110,13 @@ internal sealed class ClaudeElsewhere
         var word = Word(user);
         var told = new List<string>();
 
-        if (user.Word is not null && word != user.Word)
+        if (word != user.Word)
         {
-            told.Add($"An organisation's {(_alone is not null ? $"settings in '{_alone}' let only their own rules count, so the rules in the user's settings have no effect and" : $"{(word is ApprovalWords.Approve ? "allow" : word)} rule {_organisation!.Rule} in '{_organisation.Where}' wins over the user's settings, so")} Claude Code {Does(word)}.");
+            var rule = _organisation is null ? null : $"{(word is ApprovalWords.Approve ? "allow" : word)} rule {_organisation.Rule} in '{_organisation.Where}'";
+
+            told.Add(_alone is null
+                ? $"An organisation's {rule} wins over the user's settings, so Claude Code {Does(word)}."
+                : $"An organisation's settings in '{_alone}' let only their own rules count, so the rules in the user's settings have no effect. {(rule is null ? string.Empty : $"By the {rule} ")}Claude Code {Does(word)}.");
         }
 
         // An ask rule changes nothing where Claude Code asks already.

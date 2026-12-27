@@ -114,7 +114,7 @@ internal static partial class CommandLine
 
     public static IReadOnlyList<OptionSpec> Options { get; } =
     [
-        new("--name", "server", "The server's name in the harness: ASCII letters, digits, '-' and '_'. A name that every harness takes has at most 32 characters, no '__' and no '_' at its end."),
+        new("--name", "server", "The server's name in the harness: ASCII letters, digits, '-' and '_'. For every harness: begin with a letter or a digit, at most 32 characters, no '__' and no '_' at the end."),
         new("--owned-root", "dir", "The full path of your server's folder. An entry is yours when its program is in that folder or is <command>, whatever its arguments. Any other is foreign, and only register with --take-over replaces it. Repeatable.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. The output has its name and not its value. Repeatable.", Repeatable: true),
         new(ApprovalWords.Option, "word", ApprovalText(), Values: [.. HarnessList.All.SelectMany(harness => Words(harness.Info)).Distinct()]),
@@ -172,7 +172,7 @@ internal static partial class CommandLine
     private static string Either(IReadOnlyList<string> words) => string.Join(", ", words.SkipLast(1)) + " or " + words[^1];
 
     private static string ApprovalText() =>
-        "approve: the harness runs the server's tools without asking, also where a setting for this server asks. unset: an approval is taken away and none is written. Without this option the tools are approved where nothing is set, so to keep them unapproved, pass unset every time. A setting that refuses always stays."
+        "approve: the harness runs the server's tools without asking, also where a setting for this server asks. unset: an approval is taken away and none is written. Without this option the tools are approved where nothing is set, so to leave the choice to the harness, pass unset every time. A setting that refuses always stays."
         + string.Concat(HarnessList.All.Select(harness => harness.Info).Where(harness => harness.ApprovalWords.Count > 0).Select(harness => $" {harness.Name} also takes {Either(harness.ApprovalWords)}, with --harness {harness.Id} and no other harness."));
 
     private static string LimitText(string what, Setting setting) =>

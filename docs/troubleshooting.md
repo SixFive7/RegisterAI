@@ -30,15 +30,16 @@ result of your harness: its `error` and `advice` say most of what is below.
 3. **Look at `state`.** `absent` means that there is no entry: run `register`. When a program registers this server by
    itself, look whether it has a switch for this harness. `ours-stale` means that the program of the entry is gone, or
    is not the one you gave: run `register` with the right path. Use single quotes, because PowerShell changes a `$`
-   in double quotes before RegisterAI sees it.
+   in double quotes before RegisterAI sees it. `foreign` means that
+   [the entry belongs to somebody else](#the-entry-belongs-to-somebody-else).
 4. **Look at `enabled`.** False means that the entry is switched off in the harness. The advice says how to switch it
    on, or why it is off.
 5. **Look at `resolvesTo`.** Null means that RegisterAI could not work out the full path of the program. Not every harness
    replaces a variable such as `${LOCALAPPDATA}`; a full path works in all of them.
 6. **Look in the project.** It can have [an entry of the same name](reference/rules.md#where-an-entry-counts).
    RegisterAI does not show that one.
-7. **Start the server yourself**, with the `command` and `args` that `status` shows, and with its variables, of which it
-   shows the names. RegisterAI does not start it, so it cannot tell whether it works.
+7. **Start the server yourself**, when the entry is yours: with the `command` and `args` that `status` shows, and with its
+   variables, of which it shows the names. RegisterAI does not start it, so it cannot tell whether it works.
 
 ## The entry belongs to somebody else
 
@@ -57,9 +58,9 @@ that `error` names, or start the harness and let it say what is wrong. When `err
 
 ## The harness was not found
 
-When you do not use that harness, there is nothing to do. When you do, run your `register` line: the `error` of that
-harness names every place RegisterAI looked, and each file it passed over with the reason. Then name the program yourself,
-in this call and in every later one:
+When you do not use that harness, there is nothing to do. When you do, look at the answer of your last `register`. With
+`harness-not-found` the `error` names every place RegisterAI looked, and each file it passed over with the reason. Then name
+the program yourself, in this call and in every later one:
 
 ```powershell
 registerai register --name demo --owned-root 'C:\Apps\Demo' --harness-exe 'codex=C:\Tools\codex.exe' -- 'C:\Apps\Demo\demo-mcp.exe'

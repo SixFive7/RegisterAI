@@ -293,28 +293,27 @@ internal static class Engine
             return run.NotStarted(before, change is Change.Added ? harness.AddArguments(request.Masked(Redaction.Mark)) : harness.RemoveArguments(request.Name), late);
         }
 
-        var removes = change is Change.Removed || (change is Change.Replaced && !info.WritesFile);
-        var notRemoved = removes ? await harness.RemoveAsync(run) : null;
-        var error = notRemoved;
+        var removeFirst = change is Change.Replaced && !info.WritesFile;
+        var removeError = change is Change.Removed || removeFirst ? await harness.RemoveAsync(run) : null;
 
         // A successful add can recover from a failed remove.
-        if (change is not Change.Removed)
-        {
-            error = await harness.AddAsync(run) is { } notAdded ? (notRemoved is null ? notAdded : $"{notRemoved} {notAdded}") : null;
-        }
-
+        var error = change is Change.Removed ? removeError : await harness.AddAsync(run);
         var reading = await harness.ReadAsync(run);
         var after = run.View(reading);
 
-        if (error is not null)
-        {
-            error += change is Change.Replaced && removes && notRemoved is null && reading.Entry is null
-                ? $" The old entry was removed before that, and {(reading.Unreadable is null ? "no new one was found" : "whether there is a new one is not known")}."
-                : string.Empty;
-        }
-        else if (NotDone(run, reading) is { } unlike)
+        if (error is null && NotDone(run, reading) is { } unlike)
         {
             error = $"{(info.WritesFile ? $"'{run.Config}' was written" : $"{info.Executable} ended without an error")}, but {unlike}.";
+        }
+        else if (error is not null && removeFirst && removeError is not null)
+        {
+            error = $"{removeError} {error}";
+        }
+        else if (error is not null && removeFirst && reading.Entry is null)
+        {
+            error += reading.Unreadable is null
+                ? " The old entry was removed before that, and no new one was found."
+                : " The old entry was removed before that, and whether there is a new one is not known.";
         }
 
         return error is null
@@ -370,7 +369,8 @@ internal static class Engine
 
     private static bool Writes(Change change) => change is Change.Added or Change.Replaced or Change.Removed;
 
-    private static List<AdviceItem> Changed(Harness harness, HarnessRun run, Change change, EntryView after) =>
+    /// <summary>The advice after a change.</summary>
+    public static List<AdviceItem> Changed(Harness harness, HarnessRun run, Change change, EntryView after) =>
         [new("restart-session", harness.Info.AfterChange), .. change is Change.Removed ? [] : EntryAdvice(harness, run, after)];
 
     /// <summary>A kept entry that differs from the one asked for stays as it is, and the caller is told.</summary>

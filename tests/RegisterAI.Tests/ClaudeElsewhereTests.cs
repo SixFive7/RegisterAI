@@ -110,9 +110,9 @@ internal sealed class ClaudeElsewhereTests
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", Approved, "deny", "An organisation's deny rule mcp__demo in '@' wins over the user's settings, so Claude Code does not offer the server's tools.")]
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
     [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{}", "approve", "An organisation's allow rule mcp__demo in '@' wins over the user's settings, so Claude Code runs the server's tools without asking.")]
-    [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the rules in the user's settings have no effect and Claude Code asks before each of the server's tools.")]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the rules in the user's settings have no effect. Claude Code asks before each of the server's tools.")]
     [Arguments("{\"allowManagedPermissionRulesOnly\":\"true\"}", Approved, "none", "An organisation's settings in '@' let only their own rules count")]
-    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", "An organisation's settings in '@' let only their own rules count, so the rules in the user's settings have no effect and Claude Code runs the server's tools without asking.")]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", "An organisation's settings in '@' let only their own rules count, so the rules in the user's settings have no effect. By the allow rule mcp__demo in '@' Claude Code runs the server's tools without asking.")]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true}", "{}", "none", null)]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__other\"]}}", Approved, "approve", null)]
     [Arguments("not json", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
@@ -322,6 +322,25 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(register.ExitCode).IsEqualTo(0);
         await Assert.That(register.Results[0].After.Held.ToolApproval).IsEqualTo(word);
         await Assert.That(string.Join(' ', register.Results[0].Advice.Select(item => item.Code))).IsEqualTo("restart-session " + Overridden);
+    }
+
+    /// <summary>The switch is in one file of the organisation and the rule in another, so both are named, also when the user's file is broken.</summary>
+    [Test]
+    [Arguments("deny", "{}", "deny")]
+    [Arguments("allow", "{}", "approve")]
+    [Arguments("deny", "broken", "deny")]
+    public async Task TheSwitchAndTheRuleBesideItAreBothNamed(string list, string user, string word)
+    {
+        using var bench = Bench.Create("elsewhere-both");
+        List(bench);
+        var alone = Managed(bench, "managed-settings.json", "{\"allowManagedPermissionRulesOnly\":true}");
+        var rule = Managed(bench, @"managed-settings.d\10-rules.json", Rules(list, "mcp__demo"));
+        await File.WriteAllTextAsync(bench.ClaudeSettingsFile, user);
+
+        var status = await StatusAsync(bench);
+
+        await Assert.That(status.After.Held.ToolApproval).IsEqualTo(word);
+        await Assert.That(status.Advice.Single().Text).IsEqualTo($"An organisation's settings in '{alone}' let only their own rules count, so the rules in the user's settings have no effect. By the {list} rule mcp__demo in '{rule}' Claude Code {(word is "deny" ? "does not offer the server's tools" : "runs the server's tools without asking")}. RegisterAI changes nothing there.");
     }
 
     private static async Task<HarnessResult> StatusAsync(Bench bench) =>

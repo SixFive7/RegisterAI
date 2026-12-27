@@ -69,15 +69,16 @@ internal sealed partial class DeepSeekDump
         var id = Text(row, "id") ?? string.Empty;
         var on = Text(row, "disabled") switch { null or "false" => isOn, "true" => false, _ => isOn is false ? false : null };
         var config = row.GetValueOrDefault("config") as Dictionary<string, object> ?? [];
+        var reason = isOn is false ? "the group it is in is switched off" : null;
 
         // A row of the built-in manager can hold several servers.
         foreach (var (name, value) in config.GetValueOrDefault("servers") as Dictionary<string, object> ?? [])
         {
             var managed = value as Dictionary<string, object> ?? [];
-            _rows.Add((id + "." + name, Read(id, file, name, managed, Text(managed, "enabled") is "false" ? false : on)));
+            _rows.Add((id + "." + name, Read(id, file, name, managed, Text(managed, "enabled") is "false" ? false : on, reason)));
         }
 
-        _rows.Add((id, Text(config, "serverName") is { } own ? Read(id, file, own, config, on) : null));
+        _rows.Add((id, Text(config, "serverName") is { } own ? Read(id, file, own, config, on, reason) : null));
 
         if ((Text(row, "group") is "true" || Text(row, "name") is "cordis:group") && row.GetValueOrDefault("config") is List<object> members)
         {
@@ -85,7 +86,7 @@ internal sealed partial class DeepSeekDump
         }
     }
 
-    private static DumpedServer Read(string id, string file, string name, Dictionary<string, object> config, bool? on)
+    private static DumpedServer Read(string id, string file, string name, Dictionary<string, object> config, bool? on, string? reason)
     {
         var stdio = Text(config, "transport") is null or "stdio" && !config.ContainsKey("url");
         var entry = config.GetValueOrDefault("args", new List<object>()) is List<object> arguments && arguments.TrueForAll(argument => argument is string)
@@ -94,6 +95,7 @@ internal sealed partial class DeepSeekDump
             ? new Entry(Text(config, "command"), [.. arguments.Cast<string>()], [.. variables.Keys], stdio)
             {
                 Enabled = on,
+                DisabledReason = reason,
                 File = file,
                 Held = Limits(config),
 

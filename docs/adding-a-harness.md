@@ -62,6 +62,8 @@ Override a default only if your harness needs something different.
 - **Run commands through `HarnessRun`.** Use `RunAsync` to read and `WriteAsync` to make changes.
   It tracks the time and records commands for the report. Give `WriteAsync` a second copy of the
   arguments with variable values masked for display.
+- **Write nothing in a dry run.** `ApplySettingsAsync` and `AfterUnregisterAsync` are called then too, so look at
+  `run.Request.DryRun`.
 - **Take folders, registry values and the PATH from `run.Machine`.** The tests give their own.
 - **Keep data for one call in `run.Once`.** All calls share the same harness object.
 - **Write errors and advice for the person using the server.** Name the harness and say what happened.

@@ -20,7 +20,7 @@
   <PropertyGroup Label="Warnings are errors">
     <!-- This property is also what fails a NativeAOT publish on a trim or AOT
          warning. No NoWarn and no WarningsNotAsErrors anywhere:
-         HouseRuleTests.NoBuildFileSuppressesAWarning holds that. -->
+         HouseRuleTests.WarningsAreErrorsAndNoBuildFileSuppressesOne holds both. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors>$(WarningsAsErrors);CS0162</WarningsAsErrors>
   </PropertyGroup>

@@ -52,9 +52,10 @@ The approval is a key of the entry, `default_tools_approval_mode`. Without it th
 | `--tool-approval auto`, `prompt` or `writes` | That mode, which is Codex's own. It needs `--harness codex` |
 | `--tool-approval unset` | Takes out `approve`, and leaves any other mode |
 
-`toolApproval` in the output is the mode, or `none` when the entry has none. With `approve` Codex does not ask, and
-with `prompt` it always does. With `writes` it asks for a tool that the server does not mark as read-only. `auto` is the
-same, but does not ask when the server marks that tool as neither destructive nor open to the world.
+`toolApproval` in the output is the mode, or `none` when the entry has none. A tool can have a mode of its own, which does
+not show there. With `approve` Codex does not ask, and with `prompt` it always does. With `writes` it asks for a tool that
+the server does not mark as read-only. `auto` is the same, but does not ask when the server marks that tool as neither
+destructive nor open to the world.
 
 - **To be asked after every later `register` as well**, set `prompt` once. A `register` without the option leaves it.
 - **To take out a mode such as `prompt`**, set `approve` first and `unset` after that, both with `--harness codex`, or

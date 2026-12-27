@@ -30,11 +30,11 @@ It is one file of about 4 MB for Windows x64. It needs no runtime and no adminis
 
 ## Supported harnesses
 
-| Harness | Can ask before it runs your server's tools |
+| Harness | You can have it ask before it runs your server's tools |
 |---|---|
-| [**Claude Code**](docs/harnesses/claude-code.md) | Yes, if you want it to |
-| [**Codex**](docs/harnesses/codex.md) | Yes, if you want it to |
-| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No, it has no setting for that |
+| [**Claude Code**](docs/harnesses/claude-code.md) | Yes |
+| [**Codex**](docs/harnesses/codex.md) | Yes |
+| [**DeepSeek Harness**](docs/harnesses/deepseek-harness.md) (preview) | No, it has no such setting |
 
 It is the harness that counts, and not whose model you use in it. Is yours not here?
 [Ask for it, or add it](docs/adding-a-harness.md).
@@ -55,9 +55,9 @@ Invoke-WebRequest "$release/SHA256SUMS" -OutFile SHA256SUMS
 and `demo-mcp.exe`. What follows the `--` that stands alone is the command that starts your server.
 
 > [!IMPORTANT]
-> After this, your harnesses run the tools of this server without asking you. If you do not want that,
-> add `--tool-approval unset` before the `--` that stands alone, every time you run `register`. A harness
-> goes by the server's name, so [a project can use the approval too](SECURITY.md#what-to-know-about-the-approval).
+> After this, your harnesses run the tools of this server without asking you. To leave that choice to each
+> harness, add `--tool-approval unset` before the `--` that stands alone, every time you run `register`. An
+> approval goes by the server's name, so [a project can use it too](SECURITY.md#what-to-know-about-the-approval).
 
 ```powershell
 .\RegisterAI.exe register --name demo --owned-root 'C:\Apps\Demo' -- 'C:\Apps\Demo\demo-mcp.exe'

@@ -44,20 +44,19 @@ internal sealed class ProcessConverser : IConverser
         var error = harness.ReadErrorAsync();
         var conversation = new PipeConversation(harness);
         int? exitCode = null;
-        Task? talking = null;
-        Task? draining = null;
+        Task? pending = null;
 
         using (var limit = new CancellationTokenSource(budget))
         {
             try
             {
                 // Bound the wait even if the callback ignores cancellation.
-                talking = talk(conversation, limit.Token);
-                await talking.WaitAsync(limit.Token);
+                pending = talk(conversation, limit.Token);
+                await pending.WaitAsync(limit.Token);
                 conversation.End();
 
                 // Keep reading after the last reply so a full pipe cannot block exit.
-                draining = conversation.DrainAsync();
+                pending = conversation.DrainAsync();
                 exitCode = await harness.EndAsync(limit.Token);
             }
             catch (OperationCanceledException)
@@ -66,16 +65,14 @@ internal sealed class ProcessConverser : IConverser
             }
         }
 
-        // Begun before the waits below, because a program the harness left can hold both pipes.
+        // A program the harness left can hold both pipes. Wait for them together.
         var said = HarnessProcess.CollectAsync(error);
-
-        await Settle(talking);
-        await Settle(draining);
+        await Settle(pending);
 
         return new RunOutcome(exitCode, await said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !harness.OutputIsUtf8 };
     }
 
-    /// <summary>Ends what still reads or writes a pipe once the process is gone, within a bounded wait.</summary>
+    /// <summary>Waits up to 5 seconds for the talk or the final read after the process ends.</summary>
     private static async Task Settle(Task? pending)
     {
         if (pending is null || pending.IsCompleted)

@@ -85,11 +85,13 @@ program.
 ## Do it without RegisterAI
 
 Every result of `register` and `unregister` has a key `manual`: the PowerShell line that adds or removes
-the entry without RegisterAI. The line does not look whose entry is there, so do that yourself first. An
-entry you add over your own can lose what you set in it, such as the switch that kept it off.
+the entry without RegisterAI. Put the value of each variable in place of `<value>`. The line does not look
+whose entry is there, so do that yourself first. An entry you add over your own can lose what you set in
+it, such as the switch that kept it off.
 
-The line does not set the approval and the time limits. The page of each [harness](harnesses/README.md)
-says how to do that, under "By hand", and also what to do when `manual` is null.
+The line does not write or remove an approval or a time limit. The page of each
+[harness](harnesses/README.md) says how to do that, under "By hand", and also what to do when `manual` is
+null.
 
 ## Advanced: some harnesses and not all
 

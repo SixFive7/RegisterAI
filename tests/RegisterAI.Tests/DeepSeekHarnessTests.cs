@@ -104,11 +104,42 @@ internal sealed class DeepSeekHarnessTests
             var taken = await RunAsync(bench, "register", ["--take-over", .. options, "--", bench.Server]);
 
             await Assert.That((taken.Action, taken.After.State)).IsEqualTo((Change.Failed, State.Foreign));
-            await Assert.That(taken.Error!).IsEqualTo($"'{bench.DeepSeekFile}' was not changed: the row 'by-hand' of {(inApp ? $"'{file}'" : "this file")} has a server of that name, which RegisterAI did not write and which has to be taken out by hand.");
+            await Assert.That(taken.Error!).IsEqualTo($"'{bench.DeepSeekFile}' was not changed: the row 'by-hand' of {(inApp ? $"'{file}'" : "this file")} has a server of that name, which RegisterAI did not write and which has to be changed or taken out by hand.");
+            await Assert.That(taken.Config).IsEqualTo(file);
         }
 
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(Hand);
         await Assert.That(File.Exists(bench.DeepSeekFile)).IsEqualTo(!inApp);
+    }
+
+    /// <summary>
+    /// The row that counts is in a group: the caller's own beside another's line, and another's that is off with its group.
+    /// The file stays as it is, and what is switched off is the group.
+    /// </summary>
+    [Test]
+    public async Task ARowInAGroupIsLeftWhateverStandsBesideIt()
+    {
+        using var bench = Installed("ds-group");
+        _ = await bench.RunAsync("register", "--name", "demo", "--harness", "deepseek-harness", "--", Theirs);
+        var line = await File.ReadAllTextAsync(bench.DeepSeekFile);
+
+        foreach (var (command, on, rest, call) in new[] { (bench.Server, true, line, new[] { "unregister" }), (Theirs, false, string.Empty, ["register", "--take-over", "--", bench.Server]) })
+        {
+            var text = $"- insert:\n    - id: g\n      name: cordis:group\n      disabled: {(on ? "false" : "true")}\n      config:\n        - id: inner\n          name: '@deepseek-ai/dsh-mcp-client'\n          config:\n            serverName: demo\n            command: {command}\n{rest}";
+            await File.WriteAllTextAsync(bench.DeepSeekFile, text);
+
+            foreach (var options in new string[][] { ["--dry-run"], [] })
+            {
+                var result = await RunAsync(bench, call[0], [.. options, .. call[1..]]);
+
+                await Assert.That((result.Action, result.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: the row 'inner' of this file has a server of that name, which RegisterAI did not write and which has to be changed or taken out by hand."));
+                await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(text);
+            }
+        }
+
+        var status = await RunAsync(bench, "status", "--", Theirs);
+
+        await Assert.That(status.Advice.Single().Text).EndsWith("DeepSeek Harness gives as the reason: the group it is in is switched off.");
     }
 
     /// <summary>RegisterAI does not change a line that a person wrote, so it neither takes the entry out nor gives it a time limit.</summary>
@@ -118,7 +149,7 @@ internal sealed class DeepSeekHarnessTests
         using var bench = Installed("ds-mine");
         var mine = Hand.Replace(Theirs, bench.Server, StringComparison.Ordinal).Replace("        env:\n          TOKEN: hush-hush\n", string.Empty, StringComparison.Ordinal);
         await File.WriteAllTextAsync(bench.DeepSeekFile, mine);
-        var byHand = $"'{bench.DeepSeekFile}' was not changed: RegisterAI's own line for this server is not in it, so the entry has to be changed or taken out by hand.";
+        var byHand = $"'{bench.DeepSeekFile}' was not changed: the row 'by-hand' of this file has a server of that name, which RegisterAI did not write and which has to be changed or taken out by hand.";
 
         await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error).IsNull();
 
@@ -146,7 +177,7 @@ internal sealed class DeepSeekHarnessTests
         var same = Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal);
         var app = AppFile(bench, same.Replace("serverName: demo", "serverName: other", StringComparison.Ordinal));
 
-        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error!).Contains("another row has the id 'mcp-server-demo', and only one of the two can count");
+        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error!).Contains("another row has the id 'mcp-server-demo', and only one of the two can count, so one has to be taken out by hand");
         await Assert.That(File.Exists(bench.DeepSeekFile)).IsFalse();
 
         await File.WriteAllTextAsync(app, same);
@@ -295,7 +326,7 @@ internal sealed class DeepSeekHarnessTests
 
         await Assert.That(status.Config).IsEqualTo(app);
         await Assert.That(status.Advice.Single().Text).EndsWith($"To switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{app}'.");
-        await Assert.That(removed.Error!).EndsWith($"The entry is in '{app}'.");
+        await Assert.That(removed.Error!).Contains($"the row 'mcp-manager' of '{app}' has a server of that name");
     }
 
     /// <summary>A switch in RegisterAI's own line would keep the server off once the person's row is gone.</summary>
@@ -303,7 +334,7 @@ internal sealed class DeepSeekHarnessTests
     public async Task ASwitchInARowOfItsOwnIsNotPutInTheLineToo()
     {
         using var bench = Installed("ds-switch");
-        _ = await RunAsync(bench, "register", "--", bench.Server);
+        _ = Scratch.Write(bench.DeepSeekFile, "- id: mcp-server-demo\n  disabled: true\n");
 
         // The model does not know a row that only changes another, so the change is put into its answer.
         bench.Runner.Answer = arguments =>
@@ -313,10 +344,15 @@ internal sealed class DeepSeekHarnessTests
             return new(0, printed, false, null) { Printed = printed };
         };
 
-        var replaced = await RunAsync(bench, "register", "--replace", "--", bench.Server, "--stdio");
+        foreach (var options in new string[][] { ["--dry-run"], [], ["--replace"] })
+        {
+            var written = await RunAsync(bench, "register", [.. options, "--", bench.Server]);
 
-        await Assert.That((replaced.Action, replaced.Error, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, false));
-        await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("disabled");
+            await Assert.That((written.Action, written.Error, written.After.Entry!.Enabled)).IsEqualTo((options is ["--replace"] ? Change.Replaced : Change.Added, null, false));
+            await Assert.That(string.Join(' ', written.Advice.Select(item => item.Code))).IsEqualTo("restart-session entry-disabled");
+        }
+
+        await Assert.That((await File.ReadAllTextAsync(bench.DeepSeekFile)).Split('\n')[^2]).DoesNotContain("disabled");
     }
 
     /// <summary>Another program, such as a virus scanner, can still have the copy open.</summary>
@@ -648,7 +684,7 @@ internal sealed class DeepSeekHarnessTests
         {
             var replaced = await RunAsync(bench, "register", ["--replace", .. options, "--", bench.Server]);
 
-            await Assert.That((replaced.Action, replaced.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count."));
+            await Assert.That((replaced.Action, replaced.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count, so one has to be taken out by hand."));
         }
 
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(mine);
@@ -666,7 +702,7 @@ internal sealed class DeepSeekHarnessTests
         {
             var result = await RunAsync(bench, "register", ["--tool-timeout", "5", .. options, "--", bench.Server]);
 
-            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count."));
+            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count, so one has to be taken out by hand."));
         }
     }
 
