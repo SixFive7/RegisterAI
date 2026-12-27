@@ -12,18 +12,18 @@ internal static partial class Redaction
 
     /// <summary>
     /// Replaces every value with <see cref="Mark"/>, as it is and as a message that quotes it
-    /// escapes it, the longest first, because one can hold another. A value of more lines goes
-    /// line by line, because what is printed can end them another way. A line shorter than three
-    /// characters stays: it would match too much. Call this before the text is cut.
+    /// escapes it, the longest first, because one can hold another. A value of more lines is looked
+    /// for as a whole and line by line, because what is printed can end them another way. What is
+    /// shorter than three characters stays: it would match too much. Call this before the text is cut.
     /// </summary>
     public static string Apply(string text, IEnumerable<string> values) =>
         values
-            .SelectMany(value => value.Split(['\r', '\n'], StringSplitOptions.TrimEntries))
-            .Where(line => line.Length >= 3)
-            .OrderByDescending(line => line.Length)
-            .Aggregate(WithoutFileText(text), (current, line) => current
-                .Replace(line.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\t", "\\t"), Mark, StringComparison.Ordinal)
-                .Replace(line, Mark, StringComparison.Ordinal));
+            .SelectMany(value => value.Split(['\r', '\n'], StringSplitOptions.TrimEntries).Append(value.Trim()))
+            .Where(part => part.Length >= 3)
+            .OrderByDescending(part => part.Length)
+            .Aggregate(WithoutFileText(text), (current, part) => current
+                .Replace(part.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\t", "\\t").Replace("\r", "\\r").Replace("\n", "\\n"), Mark, StringComparison.Ordinal)
+                .Replace(part, Mark, StringComparison.Ordinal));
 
     /// <summary>
     /// Cuts what a message quotes of a harness's own file, which can hold another server's secrets, and keeps

@@ -99,23 +99,22 @@ internal sealed class DeepSeekHarness : Harness
     public override Task<string?> RemoveAsync(HarnessRun run) => Config(run).RemoveAsync();
 
     /// <summary>
-    /// A new entry was written with its limits, so only one that was kept is edited here. A dry run has the
-    /// harness read the proposed file.
+    /// A new entry was written with its limits, so only one that was kept is edited here. In a dry run the
+    /// harness reads the proposed file, and what it shows is the prediction.
     /// </summary>
     public override async Task<HarnessResult> ApplySettingsAsync(HarnessRun run, HarnessResult result)
     {
         var request = run.Request;
         var isKept = result.Action is Change.None;
-        var has = (isKept ? result.After : result.Before).Held.Settings;
 
-        result = isKept ? result with { Error = result.After.Held.Problem } : result;
+        result = result with { Error = result.After.Held.Problem };
 
         if (request.ToolApproval is ApprovalWords.Unset)
         {
             result = result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, "DeepSeek Harness runs a server's tools without asking, and has no setting per server for that.")] };
         }
 
-        if (isKept ? request.Settings.All(limit => has?[limit.Key] == limit.Value) : !request.DryRun)
+        if (isKept ? request.Settings.All(limit => result.After.Held.Settings?[limit.Key] == limit.Value) : !request.DryRun)
         {
             return result;
         }
@@ -125,20 +124,39 @@ internal sealed class DeepSeekHarness : Harness
             return isKept ? result with { Advice = [.. result.Advice, new(Vocabulary.SettingsNotSet, problem)], Error = problem } : Refused(result, problem);
         }
 
-        double? limit(Setting which) => request.Settings.TryGetValue(which, out var asked) ? asked : has?[which];
+        var held = Config(run).Tried.Entry!.Held;
 
         return result with
         {
             Action = isKept ? Change.Updated : result.Action,
-            After = result.After with { Held = new(ApprovalWords.Approve, new(limit(Setting.StartupTimeout), limit(Setting.ToolTimeout))) },
+            After = run.View(Config(run).Tried) with { Held = held },
             Advice = [.. isKept ? [new("restart-session", Info.AfterChange)] : Array.Empty<AdviceItem>(), .. result.Advice],
-            Error = null,
+            Error = held.Problem,
         };
     }
 
-    /// <summary>In a dry run, has the harness read the file without the entry.</summary>
-    public override async Task<HarnessResult> AfterUnregisterAsync(HarnessRun run, HarnessResult result) =>
-        run.Request.DryRun && result.Action is Change.Removed && await Config(run).RemoveAsync() is { } problem ? Refused(result, problem) : result;
+    /// <summary>In a dry run, has the harness read the file without the entry, because another file can have one too.</summary>
+    public override async Task<HarnessResult> AfterUnregisterAsync(HarnessRun run, HarnessResult result)
+    {
+        if (!run.Request.DryRun || result.Action is not Change.Removed)
+        {
+            return result;
+        }
+
+        if (await Config(run).RemoveAsync() is { } problem)
+        {
+            return Refused(result, problem);
+        }
+
+        var tried = Config(run).Tried;
+        var left = Engine.NotDone(run, tried);
+
+        return run.Result(result.Before, left is null ? Change.Removed : Change.Failed, run.View(tried)) with
+        {
+            Advice = left is null ? result.Advice : [],
+            Error = left is null ? null : $"Without the line in '{run.Config}', {left}.",
+        };
+    }
 
     private static HarnessResult Refused(HarnessResult result, string problem) =>
         result with { Action = Change.Failed, After = result.Before with { Held = Held.Nothing }, Advice = [], Error = problem };

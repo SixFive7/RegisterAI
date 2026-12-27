@@ -67,7 +67,7 @@ internal static class Vocabulary
         ("entry-disabled", "Your entry is switched off, so the harness does not start the server. RegisterAI leaves it off."),
         ("entry-differs", "Your entry starts the same program with other arguments or variables, and was kept. --replace writes those of the call."),
         (SettingsNotSet, "The approval or a time limit is not as asked, or could not be read. The exit code is then 6, unless a rule of the person or their organisation decides or the harness has no such setting."),
-        ("approval-overridden", "A rule of an organisation or a project wins over the user's approval, or could not be read. RegisterAI changes neither."),
+        ("approval-overridden", "A rule of an organisation or a project wins over the user's settings, or one of their files could not be read. RegisterAI changes neither."),
     ];
 
     public static IReadOnlyList<(int Code, string Name, string Meaning)> ExitCodes { get; } =

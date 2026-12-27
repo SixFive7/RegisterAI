@@ -172,7 +172,7 @@ internal static partial class CommandLine
     private static string Either(IReadOnlyList<string> words) => string.Join(", ", words.SkipLast(1)) + " or " + words[^1];
 
     private static string ApprovalText() =>
-        "approve: the harness runs the server's tools without asking, also where a setting for this server asks. unset: an approval is taken away and none is written. Without this option approve is written where nothing is set, so pass unset with every register. A setting that refuses always stays."
+        "approve: the harness runs the server's tools without asking, also where a setting for this server asks. unset: an approval is taken away and none is written. Without this option the tools are approved where nothing is set, so to keep them unapproved, pass unset every time. A setting that refuses always stays."
         + string.Concat(HarnessList.All.Select(harness => harness.Info).Where(harness => harness.ApprovalWords.Count > 0).Select(harness => $" {harness.Name} also takes {Either(harness.ApprovalWords)}, with --harness {harness.Id} and no other harness."));
 
     private static string LimitText(string what, Setting setting) =>

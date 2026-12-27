@@ -270,7 +270,7 @@ internal sealed class ClaudeCodeSearchTests
 
         await Assert.That(Locate(bench)).IsNull();
         await Assert.That(NotFound(bench)).Contains($" Passed over: '{desktop}', whose product name is 'Claude'; '{script}', whose product name could not be read; '{localBin}', whose product name is 'Something else'.");
-        await Assert.That(Finder.Locate(Bench.Claude, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
+        await Assert.That(Finder.Locate(Bench.Claude, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine).Program).IsEqualTo(script);
     }
 
     /// <summary>A folder that is on PATH twice, or is the default prefix as well, is named once.</summary>
@@ -327,9 +327,9 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(search[4]).Contains("only a file whose product name is Claude Code");
     }
 
-    private static string? Locate(Bench bench) => Finder.Locate(Bench.Claude, Plain, bench.Machine);
+    private static string? Locate(Bench bench) => Finder.Locate(Bench.Claude, Plain, bench.Machine).Program;
 
-    private static string NotFound(Bench bench) => Finder.NotFound(Bench.Claude, Plain, bench.Machine);
+    private static string NotFound(Bench bench) => Finder.Locate(Bench.Claude, Plain, bench.Machine).Problem!;
 
     /// <summary>A copy of the fake harness's executable with this product name, or without one.</summary>
     private static string Fake(string file, string? productName = ClaudeCode) => VersionResources.Write(file, productName);

@@ -19,6 +19,9 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
     private readonly string _app = Path.Combine(Path.GetDirectoryName(run.Config)!, "profiles", "desktop", DeepSeekFile.FileName);
     private Reading _found = Reading.Nothing;
 
+    /// <summary>What the last copy that the harness read has for this name, with its place in the person's files.</summary>
+    public Reading Tried { get; private set; } = Reading.Nothing;
+
     private Request Request => run.Request;
 
     public async Task<Reading> ReadAsync()
@@ -33,28 +36,25 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             return Reading.Unknown;
         }
 
-        var (server, problem) = await ComposeAsync(null, dump => dump.Server(Request.Name));
+        var (found, problem) = await ComposeAsync(null, dump => Read(dump.Server(Request.Name)));
 
-        problem ??= server is { Entry: null } ? $"the row '{server.Row}' of '{server.File}' has a value of a form RegisterAI does not read" : null;
-
-        return _found = problem is null ? new Reading(server?.Entry, null) : new Reading(null, $"What DeepSeek Harness has registered is not known: {problem}.");
+        return _found = found ?? Unread(problem!);
     }
 
     /// <summary>
-    /// Writes the caller's row. Its own row keeps what a person added to it. An entry of the caller that is in
-    /// another row and switched off gets a new row that is off as well. A take-over starts with a new row.
+    /// Writes the caller's row. Its own row keeps what a person added to it, and a new one gets the switch and the time
+    /// limits of the caller's entry in another file, which it covers. A take-over starts with a new row.
     /// </summary>
     public Task<string?> WriteAsync() => EditAsync(
-        own =>
-        {
-            var isOwn = run.View(_found).IsOwn;
-            var row = DeepSeekFile.Row(Request, isOwn ? own : null);
+        own => run.View(_found).IsOwn ? DeepSeekFile.Row(Request, own, _found.Entry) : DeepSeekFile.Row(Request, null),
+        shown => Engine.Unlike(new Reading(shown, null), Request) is null);
 
-            return isOwn && own is null && _found.Entry is { Enabled: false } ? DeepSeekFile.Off(row) : row;
-        },
-        new Entry(Request.Command, Request.Arguments, [.. Request.Environment.Select(pair => pair.Key)], IsStdio: true));
-
-    public Task<string?> LimitAsync(Entry kept) => EditAsync(own => own is null ? null : DeepSeekFile.Limit(own, Request), kept);
+    public async Task<string?> LimitAsync(Entry kept) =>
+        !Request.DryRun && run.TooLate("writing the time limits") is { } late
+            ? $"'{run.Config}' was not changed: {late}."
+            : await EditAsync(
+                own => own is null ? null : DeepSeekFile.Limit(own, Request),
+                shown => shown.Reads(kept.Command, kept.Arguments, kept.EnvironmentNames));
 
     public Task<string?> RemoveAsync() => EditAsync(_ => null, null);
 
@@ -63,9 +63,11 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
     /// a later row can override the caller's. The copy is read before the lock is taken, because other writers wait only two
     /// seconds for that. When the file changed meanwhile, nothing is written.
     /// </summary>
-    private async Task<string?> EditAsync(Func<JsonObject?, JsonObject?> change, Entry? wanted)
+    /// <param name="change">The new row for the present one.</param>
+    /// <param name="isWanted">Whether the entry reads as it has to, or null where there is to be none.</param>
+    private async Task<string?> EditAsync(Func<JsonObject?, JsonObject?> change, Func<Entry, bool>? isWanted)
     {
-        if (wanted is not null && Request.Name.Length > LongestName)
+        if (isWanted is not null && Request.Name.Length > LongestName)
         {
             return $"DeepSeek Harness takes a server name of at most {LongestName} characters, and '{Request.Name}' has {Request.Name.Length}. Nothing was changed.";
         }
@@ -74,7 +76,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         {
             var before = SettingsFile.Read(run.Config);
             var planned = DeepSeekFile.Edit(before, Request.Name, change);
-            var (wrong, unknown) = planned.Problem is null && (planned.Bytes ?? before) is { } bytes ? await ComposeAsync(bytes, dump => Wrong(dump, wanted)) : default;
+            var (wrong, unknown) = planned.Problem is null && (planned.Bytes ?? before) is { } bytes ? await ComposeAsync(bytes, dump => Wrong(dump, isWanted)) : default;
             var unchanged = $"'{run.Config}' was not changed: ";
 
             if ((planned.Problem ?? wrong ?? unknown) is { } problem)
@@ -101,20 +103,38 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         }
     }
 
-    private string? Wrong(DeepSeekDump dump, Entry? wanted)
+    private string? Wrong(DeepSeekDump dump, Func<Entry, bool>? isWanted)
     {
         var id = DeepSeekFile.Id(Request.Name);
         var server = dump.Server(Request.Name);
-        var own = server?.Row == id && Path.GetFileName(server.File) == Candidate;
+        var isHere = IsCopy(server);
+        var own = isHere && server?.Row == id;
 
-        return wanted is null ? own ? "DeepSeek Harness still has the entry without it" : null
-            : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and this one would replace it"
+        Tried = Read(server);
+
+        return isWanted is null ? own ? "DeepSeek Harness still has the entry without it" : null
+            : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and only one of the two can count"
             : server is null ? "DeepSeek Harness does not show the new entry"
-            : !own ? $"the row '{server.Row}' of {(Path.GetFileName(server.File) == Candidate ? "this file" : $"'{server.File}'")} has a server of that name, which RegisterAI did not write and which has to be taken out by hand"
-            : server.Entry is { } shown && shown.Reads(wanted.Command, wanted.Arguments, wanted.EnvironmentNames)
-                && Request.Settings.All(limit => shown.Held.Settings?[limit.Key] == limit.Value) ? null
+            : !own ? $"the row '{server.Row}' of {(isHere ? "this file" : $"'{server.File}'")} has a server of that name, which RegisterAI did not write and which has to be taken out by hand"
+            : server.Entry is { } shown && isWanted(shown) && Request.Settings.All(limit => shown.Held.Settings?[limit.Key] == limit.Value) ? null
             : "DeepSeek Harness does not read the new entry back as it was asked for";
     }
+
+    private Reading Read(DumpedServer? server)
+    {
+        var file = IsCopy(server) ? run.Config : server?.File;
+
+        return server switch
+        {
+            null => Reading.Nothing,
+            { Entry: { } entry } => new Reading(entry with { File = file }, null),
+            _ => Unread($"the row '{server.Row}' of '{file}' has a value of a form RegisterAI does not read"),
+        };
+    }
+
+    private static bool IsCopy(DumpedServer? server) => Path.GetFileName(server?.File) == Candidate;
+
+    private static Reading Unread(string problem) => new(null, $"What DeepSeek Harness has registered is not known: {problem}.");
 
     /// <summary>
     /// Asks the harness for its configuration, with the home file as it is or a candidate in its place. What it prints can

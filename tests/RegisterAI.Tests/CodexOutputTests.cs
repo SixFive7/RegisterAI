@@ -93,9 +93,11 @@ internal sealed class CodexOutputTests
         await Assert.That(run.Results[0].Error!).DoesNotContain("did not take");
     }
 
-    /// <summary>A command can lose the line feed at the end of a value, or end the lines of a value in another way.</summary>
+    /// <summary>A command can lose the line feed at the end of a value, or end the lines of a value in another way. A value of short lines is found as a whole.</summary>
     [Test]
     [Arguments("Wq7-Zx9\n", "cannot set Wq7-Zx9")]
+    [Arguments("Wq\nZx\n", "cannot set Wq\nZx")]
+    [Arguments("Wq\r\nZx", "cannot set \"Wq\\r\\nZx\"")]
     [Arguments("Wq7-Zx9\nWq7-Zx8", "cannot set Wq7-Zx9\r\nWq7-Zx8")]
     public async Task AValueIsFoundInWhatACommandPrinted(string value, string printed)
     {
@@ -106,8 +108,8 @@ internal sealed class CodexOutputTests
 
         var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--replace", "--", bench.Server])).Results[0];
 
-        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7");
-        await Assert.That(ResultText.All(result)).Contains("<redacted>");
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq");
+        await Assert.That(ResultText.All(result)).Contains("cannot set <redacted>").Or.Contains("cannot set \"<redacted>");
     }
 
     /// <summary>RegisterAI is not given the old value, so it leaves out the whole line that Codex quotes.</summary>

@@ -17,7 +17,7 @@ internal sealed class ClaudeCodeHarness : Harness
         "Claude Code",
         "claude.exe",
         ("CLAUDE_CONFIG_DIR", ".claude"),
-        "%CLAUDE_CONFIG_DIR%\\.claude.json when that variable is set, else %USERPROFILE%\\.claude.json",
+        "%CLAUDE_CONFIG_DIR%\\.claude.json when that variable is set, else %USERPROFILE%\\.claude.json; before either, an older version's .config.json in %CLAUDE_CONFIG_DIR% or %USERPROFILE%\\.claude",
         [
             "an npm global install, <prefix>\\node_modules\\@anthropic-ai\\claude-code for each PATH folder holding claude.cmd and then %APPDATA%\\npm: bin\\claude.exe, else the claude.exe of the platform package claude-code-win32-x64 or claude-code-win32-arm64 beside or inside it",
             "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list",

@@ -38,7 +38,7 @@ internal static class RealHarnesses
     /// <summary>The program that RegisterAI's own search finds, or a skip when the harness is not installed.</summary>
     public static string Installed(Harness harness)
     {
-        if (Finder.Locate(harness, new Request { Verb = Verb.Status }, Machine.Real()) is { } program)
+        if (Finder.Locate(harness, new Request { Verb = Verb.Status }, Machine.Real()).Program is { } program)
         {
             return program;
         }

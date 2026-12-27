@@ -102,7 +102,7 @@ harness. An advice never changes the exit code.
 | `entry-disabled` | Your entry is switched off, so the harness does not start the server. RegisterAI leaves it off. The text says how to switch it on. |
 | `entry-differs` | Your entry was kept, and has other arguments or variables than this call. `--replace` writes those of the call. |
 | `settings-not-set` | The approval or a time limit is not as you asked, or could not be read. The text says which and why. |
-| `approval-overridden` | A rule of a project or an organisation wins over the approval, or one of their files could not be read. RegisterAI changes neither. |
+| `approval-overridden` | A rule of an organisation or a project wins over your own settings, or one of their files could not be read. RegisterAI changes neither. |
 
 ## Exit codes
 

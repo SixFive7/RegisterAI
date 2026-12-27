@@ -109,10 +109,11 @@ internal sealed class ClaudeElsewhereTests
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", Approved, "ask", "An organisation's ask rule mcp__* in '@' wins over the user's settings, so Claude Code asks before each of the server's tools.")]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", Approved, "deny", "An organisation's deny rule mcp__demo in '@' wins over the user's settings, so Claude Code does not offer the server's tools.")]
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
-    [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{}", "approve", null)]
-    [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the approval in the user's settings has no effect and Claude Code asks before each of the server's tools.")]
+    [Arguments("{\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{}", "approve", "An organisation's allow rule mcp__demo in '@' wins over the user's settings, so Claude Code runs the server's tools without asking.")]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true}", Approved, "none", "An organisation's settings in '@' let only their own rules count, so the rules in the user's settings have no effect and Claude Code asks before each of the server's tools.")]
     [Arguments("{\"allowManagedPermissionRulesOnly\":\"true\"}", Approved, "none", "An organisation's settings in '@' let only their own rules count")]
-    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", null)]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve", "An organisation's settings in '@' let only their own rules count, so the rules in the user's settings have no effect and Claude Code runs the server's tools without asking.")]
+    [Arguments("{\"allowManagedPermissionRulesOnly\":true}", "{}", "none", null)]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__other\"]}}", Approved, "approve", null)]
     [Arguments("not json", Approved, "approve", "'@' was not read, so whether a rule there wins over the user's settings is not known. RegisterAI changes nothing there.")]
     [Arguments("not json", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny", null)]
@@ -306,19 +307,21 @@ internal sealed class ClaudeElsewhereTests
     }
 
     [Test]
-    [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve")]
-    [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "deny")]
-    public async Task RegisterNamesOnlyTheRuleThatDecides(string managed, string user, string word)
+    [Arguments("approve", "{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve")]
+    [Arguments("approve", "{\"allowManagedPermissionRulesOnly\":true}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "none")]
+    [Arguments("approve", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "deny")]
+    [Arguments("unset", "{\"permissions\":{\"allow\":[\"mcp__demo\"]}}", Approved, "approve")]
+    public async Task RegisterNamesOnlyTheRuleThatDecides(string asked, string managed, string user, string word)
     {
         using var bench = Bench.Create("elsewhere-decides");
         _ = Managed(bench, "managed-settings.json", managed);
         await File.WriteAllTextAsync(bench.ClaudeSettingsFile, user);
 
-        var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--tool-approval", "approve", "--", bench.Server);
+        var register = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--tool-approval", asked, "--", bench.Server);
 
         await Assert.That(register.ExitCode).IsEqualTo(0);
         await Assert.That(register.Results[0].After.Held.ToolApproval).IsEqualTo(word);
-        await Assert.That(register.Results[0].Advice.Any(item => item.Code is "settings-not-set")).IsFalse();
+        await Assert.That(string.Join(' ', register.Results[0].Advice.Select(item => item.Code))).IsEqualTo("restart-session " + Overridden);
     }
 
     private static async Task<HarnessResult> StatusAsync(Bench bench) =>

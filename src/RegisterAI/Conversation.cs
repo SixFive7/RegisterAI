@@ -66,12 +66,13 @@ internal sealed class ProcessConverser : IConverser
             }
         }
 
+        // Begun before the waits below, because a program the harness left can hold both pipes.
+        var said = HarnessProcess.CollectAsync(error);
+
         await Settle(talking);
         await Settle(draining);
 
-        var said = await HarnessProcess.CollectAsync(error);
-
-        return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !harness.OutputIsUtf8 };
+        return new RunOutcome(exitCode, await said, exitCode is null, null) { Printed = string.Empty, NotUtf8 = !harness.OutputIsUtf8 };
     }
 
     /// <summary>Ends what still reads or writes a pipe once the process is gone, within a bounded wait.</summary>

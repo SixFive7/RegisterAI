@@ -47,7 +47,9 @@ internal static class Ownership
     public static bool NamesCommand(Entry? entry, Request request) =>
         entry?.Command is { } command
             && request.Command is { } wanted
-            && (string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase) || (!command.Contains("${", StringComparison.Ordinal) && SamePath(command, wanted)));
+            && (string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase) || (!HasVariable(command) && !HasVariable(wanted) && SamePath(command, wanted)));
+
+    private static bool HasVariable(string command) => command.Contains("${", StringComparison.Ordinal);
 
     /// <summary>Whether two full paths are the same in one spelling.</summary>
     private static bool SamePath(string first, string second) =>

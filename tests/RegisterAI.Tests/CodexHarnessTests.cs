@@ -51,11 +51,11 @@ internal sealed class CodexHarnessTests
         using var bench = Bench.Create("search");
         var plain = Bench.Parse("status", "--name", "demo");
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(bench.Harnesses, "codex.exe"));
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine).Program).IsEqualTo(Path.Combine(bench.Harnesses, "codex.exe"));
 
         var named = Scratch.Write(bench.Scratch.In("named", "codex.exe"));
 
-        await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo", "--harness-exe", "codex=" + named), bench.Machine)).IsEqualTo(named);
+        await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo", "--harness-exe", "codex=" + named), bench.Machine).Program).IsEqualTo(named);
 
         bench.Variables["PATH"] = string.Empty;
 
@@ -65,30 +65,31 @@ internal sealed class CodexHarnessTests
         var desktop = Scratch.Write(Path.Combine(bench.Profile, "desktop", "codex.exe"));
         var manifest = Scratch.Write(Manifest(bench), Naming(desktop));
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(desktop);
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine).Program).IsEqualTo(desktop);
 
         // The manifest can name an older copy than the app's package has. A package folder without the program is passed over.
         var newest = Directory.CreateDirectory(Path.Combine(bench.Profile, "package-2")).FullName;
         var older = Scratch.Write(Path.Combine(bench.Profile, "package-1", "app", "resources", "codex.exe"));
         bench.PackageFolders["OpenAI.Codex_2p2nqsd0c76g0"] = [newest, Path.Combine(bench.Profile, "package-1")];
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(older);
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine).Program).IsEqualTo(older);
 
         var own = Scratch.Write(Path.Combine(localBin, "codex.exe"));
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(own);
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine).Program).IsEqualTo(own);
 
         File.Delete(own);
         File.Delete(manifest);
         bench.PackageFolders.Clear();
         var npm = Scratch.Write(Npm(bench));
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(npm);
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine).Program).IsEqualTo(npm);
 
         File.Delete(npm);
-        var refusal = Finder.NotFound(Bench.Codex, plain, bench.Machine);
+        var search = Finder.Locate(Bench.Codex, plain, bench.Machine);
+        var refusal = search.Problem!;
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsNull();
+        await Assert.That(search.Program).IsNull();
         await Assert.That(refusal).Contains("codex.exe was not found on PATH");
         await Assert.That(refusal).Contains(localBin);
         await Assert.That(refusal).Contains("in the Codex desktop app's package 'OpenAI.Codex_2p2nqsd0c76g0'");
@@ -109,12 +110,13 @@ internal sealed class CodexHarnessTests
         bench.Variables["PATH"] = string.Empty;
         _ = Scratch.Write(Manifest(bench), Naming(shim));
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(npm);
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine).Program).IsEqualTo(npm);
 
         File.Delete(npm);
 
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsNull();
-        await Assert.That(Finder.NotFound(Bench.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
+        var search = Finder.Locate(Bench.Codex, plain, bench.Machine);
+        await Assert.That(search.Program).IsNull();
+        await Assert.That(search.Problem!).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
     }
 
     [Test]
@@ -131,7 +133,7 @@ internal sealed class CodexHarnessTests
         bench.Variables["PATH"] = string.Empty;
         _ = Scratch.Write(Manifest(bench), text);
 
-        await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo"), bench.Machine)).IsEqualTo(npm);
+        await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo"), bench.Machine).Program).IsEqualTo(npm);
     }
 
     /// <summary>Versions are compared as numbers, so 26.1218 is above 26.99. A name without a version comes last.</summary>

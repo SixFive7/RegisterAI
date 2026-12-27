@@ -146,15 +146,19 @@ internal sealed class DeepSeekHarnessTests
         var same = Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal);
         var app = AppFile(bench, same.Replace("serverName: demo", "serverName: other", StringComparison.Ordinal));
 
-        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error!).Contains("another row has the id 'mcp-server-demo', and this one would replace it");
+        await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).Error!).Contains("another row has the id 'mcp-server-demo', and only one of the two can count");
         await Assert.That(File.Exists(bench.DeepSeekFile)).IsFalse();
 
         await File.WriteAllTextAsync(app, same);
         var taken = await RunAsync(bench, "register", "--take-over", "--", bench.Server);
         await Assert.That((taken.Action, taken.Error, taken.After.State)).IsEqualTo((Change.Replaced, null, State.Ours));
 
-        var removed = await RunAsync(bench, "unregister");
-        await Assert.That((removed.Action, removed.Error, removed.After.State, removed.After.Entry!.Command)).IsEqualTo((Change.Removed, null, State.Foreign, Theirs));
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var removed = await RunAsync(bench, "unregister", options);
+
+            await Assert.That((removed.Action, removed.Error, removed.After.State, removed.After.Entry?.Command, removed.Config)).IsEqualTo((Change.Removed, null, State.Foreign, Theirs, app));
+        }
     }
 
     /// <summary>The harness shows the entry of the app once RegisterAI's line is gone.</summary>
@@ -164,10 +168,14 @@ internal sealed class DeepSeekHarnessTests
         using var bench = Installed("ds-twice");
         var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
         _ = await RunAsync(bench, "register", "--replace", "--", bench.Server, "--stdio");
+        var still = $"the entry is still in '{app}', naming '{bench.Server}'.";
 
-        var removed = await RunAsync(bench, "unregister");
+        foreach (var (options, error) in new (string[], string)[] { (["--dry-run"], $"Without the line in '{bench.DeepSeekFile}', {still}"), ([], $"'{bench.DeepSeekFile}' was written, but {still}") })
+        {
+            var removed = await RunAsync(bench, "unregister", options);
 
-        await Assert.That((removed.Action, removed.After.State, removed.Error)).IsEqualTo((Change.Failed, State.Ours, $"'{bench.DeepSeekFile}' was written, but the entry is still in '{app}', naming '{bench.Server}'."));
+            await Assert.That((removed.Action, removed.After.State, removed.Config, removed.Error)).IsEqualTo((Change.Failed, State.Ours, app, error));
+        }
     }
 
     /// <summary>The first time another program has the file open, and the second time too little time is left.</summary>
@@ -195,6 +203,10 @@ internal sealed class DeepSeekHarnessTests
 
             return null;
         };
+
+        var limited = await RunAsync(bench, "register", "--tool-timeout", "5", "--", bench.Server);
+
+        await Assert.That((limited.Action, limited.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: writing the time limits needs 3 s, and 2 s of the 30 s allowed was left."));
 
         var late = await RunAsync(bench, "register", "--replace", "--env", "TOKEN=two", "--", bench.Server);
 
@@ -242,12 +254,12 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((await File.ReadAllTextAsync(bench.DeepSeekFile)).Split('\n').Length).IsEqualTo(action is "register" ? 3 : 2);
     }
 
-    /// <summary>A new version of the entry goes into the home file, and stays switched off there.</summary>
+    /// <summary>A new version of the entry goes into the home file, and keeps its switch and its time limit there.</summary>
     [Test]
     public async Task TheCallersServerInTheAppIsNamedThereAndStaysSwitchedOff()
     {
         using var bench = Installed("ds-app");
-        var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo\n      disabled: true", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
+        var app = AppFile(bench, Hand.Replace("by-hand", "mcp-server-demo\n      disabled: true", StringComparison.Ordinal).Replace(Theirs, bench.Server + "\n        startupTimeoutMs: 12000", StringComparison.Ordinal));
         const string Off = "The entry is switched off in DeepSeek Harness, so DeepSeek Harness does not start the server. To switch it on, take \"disabled\": true or \"enabled\": false out of its row in '{0}'.";
         var byHand = $"'{bench.DeepSeekFile}' was not changed: RegisterAI's own line for this server is not in it, so the entry has to be changed or taken out by hand. The entry is in '{app}'.";
 
@@ -264,6 +276,7 @@ internal sealed class DeepSeekHarnessTests
             var replaced = await RunAsync(bench, "register", [.. options, "--replace", "--", bench.Server, "--stdio"]);
 
             await Assert.That((replaced.Action, replaced.Error, replaced.Config, replaced.After.Entry!.Enabled)).IsEqualTo((Change.Replaced, null, bench.DeepSeekFile, false));
+            await Assert.That(replaced.After.Held.Settings).IsEqualTo(new EntrySettings(12, null));
             await Assert.That(replaced.Advice[^1].Text).IsEqualTo(Off.Replace("{0}", bench.DeepSeekFile, StringComparison.Ordinal));
         }
     }
@@ -434,6 +447,7 @@ internal sealed class DeepSeekHarnessTests
     [Arguments("Demo\\demo-mcp.exe", "Demo\\other.exe")]
     [Arguments("- --stdio", "- --http")]
     [Arguments("DEMO_HOME: x", "DEMO_ROOT: x")]
+    [Arguments("DEMO_HOME: x", "DEMO_HOME: y")]
     [Arguments("transport: stdio", "transport: http")]
     [Arguments("toolCallTimeoutMs: 5000", "toolCallTimeoutMs: 5")]
     [Arguments("startupTimeoutMs: 7000", "disabled: false")]
@@ -530,6 +544,23 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
+    /// <summary>A replacement keeps what it was not asked to change, so the limit is still no number.</summary>
+    [Test]
+    public async Task ATimeLimitThatIsNoNumberIsSaidAfterAReplacementToo()
+    {
+        using var bench = Installed("ds-nonumber");
+        _ = await RunAsync(bench, "register", "--", bench.Server);
+        await File.WriteAllTextAsync(bench.DeepSeekFile, (await File.ReadAllTextAsync(bench.DeepSeekFile)).Replace("\"config\":{", "\"config\":{\"startupTimeoutMs\":\"soon\",", StringComparison.Ordinal));
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var run = await bench.RunAsync(["register", "--name", "demo", "--harness", "deepseek-harness", "--replace", .. options, "--", bench.Server, "--stdio"]);
+
+            await Assert.That((run.ExitCode, run.Results[0].Action)).IsEqualTo((6, Change.Replaced));
+            await Assert.That(run.Results[0].Error!).StartsWith("A time limit of the entry in DeepSeek Harness is no number");
+        }
+    }
+
     /// <summary>The harness never asks. An unset is told that it changes nothing, and is no error, because no approval of RegisterAI's is left.</summary>
     [Test]
     [Arguments("approve")]
@@ -587,6 +618,58 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-*")).IsEmpty();
     }
 
+    /// <summary>Without RegisterAI's line, the second row still gives the entry.</summary>
+    [Test]
+    public async Task ASecondRowOfTheSameIdKeepsTheEntryAndIsSaid()
+    {
+        using var bench = Installed("ds-twice");
+        _ = await RunAsync(bench, "register", "--", bench.Server);
+        await File.AppendAllTextAsync(bench.DeepSeekFile, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
+        var before = await File.ReadAllTextAsync(bench.DeepSeekFile);
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var removed = await RunAsync(bench, "unregister", options);
+
+            await Assert.That((removed.Action, removed.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: DeepSeek Harness still has the entry without it."));
+            await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(before);
+        }
+    }
+
+    /// <summary>A line of RegisterAI below it would win, and the person's row would do nothing any more.</summary>
+    [Test]
+    public async Task ARowOfTheSameIdThatAPersonWroteIsNotCovered()
+    {
+        using var bench = Installed("ds-cover");
+        var mine = Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(bench.DeepSeekFile, mine);
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var replaced = await RunAsync(bench, "register", ["--replace", .. options, "--", bench.Server]);
+
+            await Assert.That((replaced.Action, replaced.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count."));
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(mine);
+    }
+
+    /// <summary>The later row wins over RegisterAI's own.</summary>
+    [Test]
+    public async Task ATimeLimitThatAnotherRowChangesIsNotReportedAsSet()
+    {
+        using var bench = Installed("ds-over");
+        _ = await RunAsync(bench, "register", "--tool-timeout", "5", "--", bench.Server);
+        await File.AppendAllTextAsync(bench.DeepSeekFile, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal).TrimEnd() + "\n        toolCallTimeoutMs: 12000\n");
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var result = await RunAsync(bench, "register", ["--tool-timeout", "5", .. options, "--", bench.Server]);
+
+            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: another row has the id 'mcp-server-demo', and only one of the two can count."));
+        }
+    }
+
     private static Bench Installed(string label)
     {
         var bench = Bench.Create(label);
@@ -621,38 +704,4 @@ internal sealed class DeepSeekHarnessTests
 
     /// <summary>What is in the home folder and in the folder for temporary files.</summary>
     private static string Left(Bench bench) => string.Join(' ', new[] { bench.Variables["DSH_HOME"]!, bench.Machine.Temporary }.SelectMany(Directory.GetFileSystemEntries).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-
-    /// <summary>Without RegisterAI's line, the second row still gives the entry.</summary>
-    [Test]
-    public async Task ASecondRowOfTheSameIdKeepsTheEntryAndIsSaid()
-    {
-        using var bench = Installed("ds-twice");
-        _ = await RunAsync(bench, "register", "--", bench.Server);
-        await File.AppendAllTextAsync(bench.DeepSeekFile, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal));
-        var before = await File.ReadAllTextAsync(bench.DeepSeekFile);
-
-        foreach (var options in new string[][] { ["--dry-run"], [] })
-        {
-            var removed = await RunAsync(bench, "unregister", options);
-
-            await Assert.That((removed.Action, removed.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: DeepSeek Harness still has the entry without it."));
-            await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(before);
-        }
-    }
-
-    /// <summary>The later row wins over RegisterAI's own.</summary>
-    [Test]
-    public async Task ATimeLimitThatAnotherRowChangesIsNotReportedAsSet()
-    {
-        using var bench = Installed("ds-over");
-        _ = await RunAsync(bench, "register", "--tool-timeout", "5", "--", bench.Server);
-        await File.AppendAllTextAsync(bench.DeepSeekFile, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal).TrimEnd() + "\n        toolCallTimeoutMs: 12000\n");
-
-        foreach (var options in new string[][] { ["--dry-run"], [] })
-        {
-            var result = await RunAsync(bench, "register", ["--tool-timeout", "5", .. options, "--", bench.Server]);
-
-            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: DeepSeek Harness does not read the new entry back as it was asked for."));
-        }
-    }
 }

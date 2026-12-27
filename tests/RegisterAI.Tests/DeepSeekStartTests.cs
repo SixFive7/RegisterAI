@@ -123,18 +123,17 @@ internal sealed class DeepSeekStartTests
         var npm = Path.Combine(bench.Machine.AppData, "npm");
         var usual = Path.Combine(bench.Machine.LocalAppData, "Programs", "DeepSeek Harness");
 
-        string? found() => Finder.Locate(Bench.DeepSeek, plain, bench.Machine);
+        string? found() => Finder.Locate(Bench.DeepSeek, plain, bench.Machine).Program;
 
-        await Assert.That(found()).IsNull();
-
-        var told = Finder.NotFound(Bench.DeepSeek, plain, bench.Machine);
-
-        await Assert.That(told).StartsWith($"dsh.cmd was not found on PATH, in '{Path.Combine(bench.Profile, ".local", "bin")}', in the app's folder '{usual}' or in '{npm}', so what DeepSeek Harness has registered is not known. Passed over: '{other}', which is not DeepSeek Harness: ");
+        var search = Finder.Locate(Bench.DeepSeek, plain, bench.Machine);
+        await Assert.That(search.Program).IsNull();
+        await Assert.That(search.Problem!).StartsWith($"dsh.cmd was not found on PATH, in '{Path.Combine(bench.Profile, ".local", "bin")}', in the app's folder '{usual}' or in '{npm}', so what DeepSeek Harness has registered is not known. Passed over: '{other}', which is not DeepSeek Harness: ");
 
         var named = Bench.Parse("status", "--name", "demo", "--harness-exe", "deepseek-harness=" + other);
 
-        await Assert.That(Finder.Locate(Bench.DeepSeek, named, bench.Machine)).IsNull();
-        await Assert.That(Finder.NotFound(Bench.DeepSeek, named, bench.Machine)).StartsWith($"The program given for DeepSeek Harness is '{other}', which is not DeepSeek Harness: ");
+        var given = Finder.Locate(Bench.DeepSeek, named, bench.Machine);
+        await Assert.That(given.Program).IsNull();
+        await Assert.That(given.Problem!).StartsWith($"The program given for DeepSeek Harness is '{other}', which is not DeepSeek Harness: ");
 
         FakeHarnesses.LayOutDeepSeek(npm);
         _ = Scratch.Write(bench.Scratch.In(npm, "node.exe"));

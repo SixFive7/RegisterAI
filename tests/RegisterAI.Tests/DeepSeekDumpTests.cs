@@ -127,6 +127,19 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(dump.HoldsOther("inner", "grouped")).IsFalse();
     }
 
+    /// <summary>The harness takes a list under either of the two for a group, and starts nothing in a group that is switched off.</summary>
+    [Test]
+    [Arguments("group: true", true)]
+    [Arguments("name: cordis:group", true)]
+    [Arguments("name: cordis:group\n  disabled: true", false)]
+    [Arguments("name: '@deepseek-ai/dsh-mcp-client'", null)]
+    public async Task ARowOfAGroupIsRead(string group, bool? on)
+    {
+        var dump = new DeepSeekDump($"{Head}- id: g\n  {group}\n  config:\n    - id: inner\n      disabled: false\n      config:\n        serverName: demo\n        command: x");
+
+        await Assert.That(dump.Server("demo")?.Entry?.Enabled).IsEqualTo(on);
+    }
+
     /// <summary>The harness cuts the blanks off the end of a group of rows, so a last value without quotes is not called another one for a blank at its end.</summary>
     [Test]
     [Arguments("abc", "True True")]

@@ -110,13 +110,9 @@ internal sealed class ClaudeElsewhere
         var word = Word(user);
         var told = new List<string>();
 
-        if (_alone is not null && user.Word is ApprovalWords.Approve && word is not ApprovalWords.Approve)
+        if (user.Word is not null && word != user.Word)
         {
-            told.Add($"An organisation's settings in '{_alone}' let only their own rules count, so the approval in the user's settings has no effect and Claude Code {Does(word)}.");
-        }
-        else if (_organisation is { } rule && word == rule.Word && word != user.Word && word is not ApprovalWords.Approve)
-        {
-            told.Add($"An organisation's {rule.Word} rule {rule.Rule} in '{rule.Where}' wins over the user's settings, so Claude Code {Does(word)}.");
+            told.Add($"An organisation's {(_alone is not null ? $"settings in '{_alone}' let only their own rules count, so the rules in the user's settings have no effect and" : $"{(word is ApprovalWords.Approve ? "allow" : word)} rule {_organisation!.Rule} in '{_organisation.Where}' wins over the user's settings, so")} Claude Code {Does(word)}.");
         }
 
         // An ask rule changes nothing where Claude Code asks already.
@@ -137,7 +133,12 @@ internal sealed class ClaudeElsewhere
         return told.Count is 0 ? null : string.Join(' ', told) + " RegisterAI changes nothing there.";
     }
 
-    private static string Does(string? word) => word is ClaudeSettings.Deny ? "does not offer the server's tools" : "asks before each of the server's tools";
+    private static string Does(string? word) => word switch
+    {
+        ClaudeSettings.Deny => "does not offer the server's tools",
+        ApprovalWords.Approve => "runs the server's tools without asking",
+        _ => "asks before each of the server's tools",
+    };
 
     private static int Rank(string? word) => word switch
     {

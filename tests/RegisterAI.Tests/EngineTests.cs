@@ -410,6 +410,20 @@ internal sealed class EngineTests
         await Assert.That(odd.HasValue!("NUMBER", "5")).IsTrue();
     }
 
+    /// <summary>The add fails because the old entry is still there, and only the removal before it says why it is.</summary>
+    [Test]
+    public async Task AReplacementOfWhichBothCommandsFailSaysWhyOfBoth()
+    {
+        using var bench = Bench.Create("bothfail");
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+        bench.Runner.Answer = arguments => arguments.Contains("remove") ? new RunOutcome(1, "Access denied.", false, null) { Printed = string.Empty } : null;
+
+        var result = (await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--replace", "--", bench.Server, "--stdio")).Results[0];
+
+        await Assert.That((result.Action, result.After.State)).IsEqualTo((Change.Failed, State.Ours));
+        await Assert.That(result.Error).IsEqualTo("claude.exe exited 1 while removing the entry, saying: Access denied. claude.exe exited 1 while writing the entry, saying: MCP server demo already exists in user config.");
+    }
+
     /// <summary>Codex ends with exit code 0 also when there was nothing to remove.</summary>
     [Test]
     public async Task UnregisterRemovesAnOwnEntryAndAnAbsentOneRunsNothing()

@@ -112,12 +112,6 @@ internal static partial class SettingsFile
                         await stream.FlushAsync();
                     }
 
-                    if (!Same(Read(path), current))
-                    {
-                        File.Delete(temporary);
-                        continue;
-                    }
-
                     var moved = await MoveAsync(temporary, target, path, current, budget - clock.Elapsed);
 
                     if (!moved.Done)
@@ -270,13 +264,12 @@ internal static partial class SettingsFile
     private static async Task<Move> MoveAsync(string temporary, string target, string path, byte[]? current, TimeSpan budget)
     {
         var clock = Stopwatch.StartNew();
-        var retry = false;
 
         while (true)
         {
             try
             {
-                if (retry && !Same(Read(path), current))
+                if (!Same(Read(path), current))
                 {
                     return new Move(false, true, null);
                 }
@@ -293,7 +286,6 @@ internal static partial class SettingsFile
                 }
             }
 
-            retry = true;
             await Task.Delay(Pause);
         }
     }

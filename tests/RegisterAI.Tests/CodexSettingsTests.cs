@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using RegisterAI.FakeHarness;
@@ -483,6 +484,25 @@ internal sealed class CodexSettingsTests
         await Assert.That(outcome.TimedOut).IsTrue();
         await Assert.That(outcome.ExitCode).IsNull();
         await Assert.That(finished).IsFalse();
+    }
+
+    /// <summary>What Codex left behind holds both its pipes. The 5 s that the converser waits for that are for the two together.</summary>
+    [Test]
+    public async Task TheConverserWaitsOnceForWhatIsHeld()
+    {
+        using var scratch = Scratch.Create("converse-held");
+        var fake = FakeHarnesses.Install(scratch);
+        var environment = Tool.Sandbox(scratch).Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
+        var left = scratch.In("left-behind.json");
+        environment[StandIn.Variable] = $"app-server|{left}|holding";
+        var watch = Stopwatch.StartNew();
+
+        var talking = new ProcessConverser().ConverseAsync(fake.Codex, CodexAppServer.Arguments, scratch.Folder, environment, Tool.Budget, (_, _) => Task.CompletedTask);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, fake.Codex);
+        var outcome = await talking;
+
+        await Assert.That(outcome.ExitCode).IsEqualTo(0);
+        await Assert.That(watch.Elapsed).IsLessThan(2 * HarnessProcess.AfterTheEnd);
     }
 
     /// <summary>Codex's message ends in a full stop, and the error has that only once.</summary>

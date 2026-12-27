@@ -53,7 +53,8 @@ when the harness has broken it over several, and one that a person copied from t
   on such an entry, and so does `unregister` when it is yours: take it out yourself.
 - **An entry from the Connectors tab** of the app's Plugins page is in the file of the profile,
   `profiles\desktop\cordis.patch.yml` in the same folder, and `config` in the output names that file. `--take-over` and
-  `--replace` put yours in its place. After `unregister` it is back. The tab is experimental, and off until a person switches it
+  `--replace` put yours in its place, and one that was yours already keeps its switch and its time limits. After `unregister` it
+  is back. The tab is experimental, and off until a person switches it
   on.
 - **That tab can copy your server from another harness**, without its variables, which the advice `entry-differs` then names.
   `unregister` cannot remove the copy, and gives exit code 1: take it out in the app.
@@ -103,7 +104,7 @@ list it, because it shows only servers that were added there, and it refuses a n
 - **The file changed while RegisterAI was trying**, or another program held its lock for 2 seconds. Run it again.
 - **The file has a form that RegisterAI cannot add a line to**: a list on one line, one that starts with a byte order mark, or one
   that is not UTF-8.
-- **After `unregister` your server is still in the app's own file.** Take it out in the app.
+- **After `unregister` your server is still in the app's own file.** Take it out in the app. A dry run says so before.
 
 The harness quotes lines of the file in its errors, which can hold a secret. RegisterAI gives the line number and leaves the text out.
 

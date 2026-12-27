@@ -4,6 +4,7 @@
 using System.Globalization;
 using RegisterAI.FakeHarness;
 using RegisterAI.Harnesses;
+using RegisterAI.Harnesses.Codex;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -89,14 +90,17 @@ internal sealed class TimeLeftTests
 
     /// <summary>The time left is looked at once for each command. A second look could give less than nothing, which .NET takes for no limit or refuses.</summary>
     [Test]
-    public async Task ACommandGetsTheTimeThatWasLeftWhenItWasDecided()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ACommandGetsTheTimeThatWasLeftWhenItWasDecided(bool talks)
     {
         using var bench = Bench.Create("timeonce");
         bench.Clock = new RunningClock();
+        var run = new HarnessRun(Bench.Codex, Bench.Parse("status", "--name", "demo", "--timeout", "1"), bench.Machine, 499);
 
-        _ = await new HarnessRun(Bench.Codex, Bench.Parse("status", "--name", "demo", "--timeout", "1"), bench.Machine, 0).RunAsync(["mcp", "list"]);
+        _ = talks ? await run.ConverseAsync(CodexAppServer.Arguments, "writing the settings", (_, _) => Task.CompletedTask) : await run.RunAsync(["mcp", "list"]);
 
-        await Assert.That(bench.Runner.Budget).IsEqualTo(TimeSpan.FromMilliseconds(1));
+        await Assert.That(bench.Runner.Budget).IsEqualTo(TimeSpan.FromMilliseconds(500));
     }
 
     [Test]
@@ -162,7 +166,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Ran[1].ExitCode).IsNull();
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(nothing.After.State).IsEqualTo(State.Absent);
-        await Assert.That(nothing.Error!).StartsWith("claude.exe could not be started for writing the entry: the 30 s allowed had run out");
+        await Assert.That(nothing.Error).IsEqualTo("claude.exe could not be started for writing the entry: the 30 s allowed had run out. The old entry was removed before that, and no new one was found.");
     }
 
     /// <summary>Reading Codex back is a command too, so with nothing left it is not started.</summary>
@@ -186,8 +190,7 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Action).IsEqualTo(Change.Failed);
         await Assert.That(run.ExitCode).IsEqualTo(1);
         await Assert.That(nothing.After.State).IsEqualTo(State.Unreadable);
-        await Assert.That(nothing.Error!).StartsWith("codex.exe could not be started for writing the entry: the 30 s allowed had run out");
-        await Assert.That(nothing.Error!).EndsWith(" The old entry was removed before that, and no new one was found.");
+        await Assert.That(nothing.Error).IsEqualTo("codex.exe could not be started for writing the entry: the 30 s allowed had run out. The old entry was removed before that, and whether there is a new one is not known.");
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 

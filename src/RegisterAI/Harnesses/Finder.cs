@@ -7,43 +7,22 @@ namespace RegisterAI.Harnesses;
 
 internal static class Finder
 {
-    /// <summary>Finds a harness's program. A path the caller gave takes the place of the search.</summary>
-    public static string? Locate(Harness harness, Request request, Machine machine) => Search(harness, request, machine, [], []);
-
-    /// <summary>The sentence for a harness that was not found: where it was looked for, and why each candidate was passed over.</summary>
-    public static string NotFound(Harness harness, Request request, Machine machine)
+    /// <summary>The harness's program, or why it was not found. A path the caller gave takes the place of the search.</summary>
+    public static (string? Program, string? Problem) Locate(Harness harness, Request request, Machine machine)
     {
         var info = harness.Info;
         var consequence = request.Verb is Verb.Status ? $"so what {info.Name} has registered is not known" : $"so nothing was run for {info.Name}";
 
         if (request.HarnessExecutables.TryGetValue(harness, out var named))
         {
-            return $"The program given for {info.Name} is '{named}', {(File.Exists(named) ? harness.Launch(named, machine).Problem : "which does not exist")}, {consequence}.";
+            var problem = File.Exists(named) ? harness.Launch(named, machine).Problem : "which does not exist";
+
+            return problem is null ? (named, null) : (null, $"The program given for {info.Name} is '{named}', {problem}, {consequence}.");
         }
 
         var places = new List<string>();
         var passed = new List<string>();
-
-        _ = Search(harness, request, machine, places, passed);
-
-        var over = passed.Count is 0 ? string.Empty : $" Passed over: {string.Join("; ", passed)}.";
-
-        return $"{info.Executable} was not found {string.Join(", ", places.SkipLast(1))} or {places[^1]}, {consequence}.{over}";
-    }
-
-    public static IEnumerable<string> PathFolders(Machine machine) =>
-        (machine.Variable("PATH") ?? string.Empty)
-            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(folder => folder.Trim('"'));
-
-    private static string? Search(Harness harness, Request request, Machine machine, List<string> places, List<string> passed)
-    {
-        if (request.HarnessExecutables.TryGetValue(harness, out var named))
-        {
-            return File.Exists(named) && harness.Launch(named, machine).Problem is null ? named : null;
-        }
-
-        var executable = harness.Info.Executable;
+        var executable = info.Executable;
         var localBin = Path.Combine(machine.Profile, ".local", "bin");
         Place[] first = [new("on PATH", PathFolders(machine).Select(folder => Path.Combine(folder, executable))), new($"in '{localBin}'", [Path.Combine(localBin, executable)])];
 
@@ -53,12 +32,19 @@ internal static class Finder
 
             if (Taken(harness, machine, place, passed) is { } found)
             {
-                return found;
+                return (found, null);
             }
         }
 
-        return null;
+        var over = passed.Count is 0 ? string.Empty : $" Passed over: {string.Join("; ", passed)}.";
+
+        return (null, $"{info.Executable} was not found {string.Join(", ", places.SkipLast(1))} or {places[^1]}, {consequence}.{over}");
     }
+
+    public static IEnumerable<string> PathFolders(Machine machine) =>
+        (machine.Variable("PATH") ?? string.Empty)
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(folder => folder.Trim('"'));
 
     private static string? Taken(Harness harness, Machine machine, Place place, List<string> passed)
     {

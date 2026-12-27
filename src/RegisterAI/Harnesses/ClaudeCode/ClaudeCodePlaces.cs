@@ -42,17 +42,8 @@ internal static class ClaudeCodePlaces
             .Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static string? FullFolder(string folder)
-    {
-        try
-        {
-            return Path.IsPathFullyQualified(folder) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) : null;
-        }
-        catch (Exception failure) when (failure is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-    }
+    private static string? FullFolder(string folder) =>
+        Machine.NormalizePath(folder) is { } path ? Path.TrimEndingDirectorySeparator(path) : null;
 
     // The folders are looked through only when the list names none that will do.
     private static IEnumerable<string> ExtensionFolders(string extensions)

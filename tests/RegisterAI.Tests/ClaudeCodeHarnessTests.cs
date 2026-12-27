@@ -123,8 +123,12 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(Ownership.Classify(entry, named, Ownership.Resolve(Spelled, Bench.Codex, bench.Machine))).IsEqualTo(State.OursStale);
 
         // A variable can hold more than one folder, so where a '..' behind it leads is not known.
-        var other = new Entry(Path.Combine(bench.Root, @"${BRANCH}\..\demo-mcp.exe"), [], [], IsStdio: true);
+        var branch = Path.Combine(bench.Root, @"${BRANCH}\..\demo-mcp.exe");
+        var plain = Path.Combine(bench.Root, "demo-mcp.exe");
 
-        await Assert.That(Ownership.NamesCommand(other, Bench.Parse("status", "--name", "demo", "--", Path.Combine(bench.Root, "demo-mcp.exe")))).IsFalse();
+        foreach (var (held, given) in new[] { (branch, plain), (plain, branch) })
+        {
+            await Assert.That(Ownership.NamesCommand(new Entry(held, [], [], IsStdio: true), Bench.Parse("status", "--name", "demo", "--", given))).IsFalse();
+        }
     }
 }

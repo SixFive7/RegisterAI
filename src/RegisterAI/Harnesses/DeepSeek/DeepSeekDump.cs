@@ -52,14 +52,22 @@ internal sealed partial class DeepSeekDump
         return named.Find(server => server.Entry is not { Enabled: false }) ?? named.FirstOrDefault();
     }
 
-    /// <summary>Whether another row has this id, which a row of the caller would replace.</summary>
-    public bool HoldsOther(string id, string name) => _rows.Exists(row => row.Id == id && row.Server?.Name != name);
+    /// <summary>Whether a row of another server has this id, or a second one in the file of this server.</summary>
+    public bool HoldsOther(string id, string name)
+    {
+        var file = Server(name)?.File;
 
-    private void Add(object node, string file)
+        return _rows.Exists(row => row.Id == id && row.Server?.Name != name) || _rows.Count(row => row.Id == id && row.Server?.File == file) > 1;
+    }
+
+    /// <param name="node">A row.</param>
+    /// <param name="file">The file it counts for.</param>
+    /// <param name="isOn">Whether the group it is in is on, or null when only the harness can tell.</param>
+    private void Add(object node, string file, bool? isOn = true)
     {
         var row = node as Dictionary<string, object> ?? throw Strange();
         var id = Text(row, "id") ?? string.Empty;
-        var on = Text(row, "disabled") switch { null or "false" => (bool?)true, "true" => false, _ => null };
+        var on = Text(row, "disabled") switch { null or "false" => isOn, "true" => false, _ => isOn is false ? false : null };
         var config = row.GetValueOrDefault("config") as Dictionary<string, object> ?? [];
 
         // A row of the built-in manager can hold several servers.
@@ -71,9 +79,9 @@ internal sealed partial class DeepSeekDump
 
         _rows.Add((id, Text(config, "serverName") is { } own ? Read(id, file, own, config, on) : null));
 
-        if (Text(row, "group") is "true" && row.GetValueOrDefault("config") is List<object> members)
+        if ((Text(row, "group") is "true" || Text(row, "name") is "cordis:group") && row.GetValueOrDefault("config") is List<object> members)
         {
-            members.ForEach(member => Add(member, file));
+            members.ForEach(member => Add(member, file, on));
         }
     }
 

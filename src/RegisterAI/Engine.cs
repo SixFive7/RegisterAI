@@ -13,7 +13,7 @@ internal sealed record EntryView(State State, Entry? Entry = null, string? Resol
     public bool IsOwn => State is State.Ours or State.OursStale;
 }
 
-/// <summary>A command that ran: the executable and its arguments, with the values of variables masked.</summary>
+/// <summary>A harness command, with the values of variables masked. One without an exit code that did not time out was not started.</summary>
 internal sealed record Ran(IReadOnlyList<string> Argv, int? ExitCode, bool TimedOut);
 
 internal sealed record AdviceItem(string Code, string Text);
@@ -205,7 +205,7 @@ internal static class Engine
             return run.Result(before, Change.None, before) with
             {
                 Advice = [.. EntryAdvice(harness, run, before), .. before.Held.Advice],
-                Error = reading.Unreadable ?? (reading.IsUnknown ? Finder.NotFound(harness, request, run.Machine) : before.Held.Problem),
+                Error = reading.Unreadable ?? (reading.IsUnknown ? run.NotFound : before.Held.Problem),
             };
         }
 
@@ -229,7 +229,7 @@ internal static class Engine
                 {
                     Change.RefusedForeign => Foreign(harness, before, request),
                     Change.RefusedUnreadable => reading.Unreadable + " Nothing was changed.",
-                    Change.HarnessNotFound => Finder.NotFound(harness, request, run.Machine),
+                    Change.HarnessNotFound => run.NotFound,
                     _ => null,
                 },
             }
@@ -294,13 +294,13 @@ internal static class Engine
         }
 
         var removes = change is Change.Removed || (change is Change.Replaced && !info.WritesFile);
-        var error = removes ? await harness.RemoveAsync(run) : null;
-        var removed = removes && error is null;
+        var notRemoved = removes ? await harness.RemoveAsync(run) : null;
+        var error = notRemoved;
 
         // A successful add can recover from a failed remove.
         if (change is not Change.Removed)
         {
-            error = await harness.AddAsync(run);
+            error = await harness.AddAsync(run) is { } notAdded ? (notRemoved is null ? notAdded : $"{notRemoved} {notAdded}") : null;
         }
 
         var reading = await harness.ReadAsync(run);
@@ -308,9 +308,11 @@ internal static class Engine
 
         if (error is not null)
         {
-            error += change is Change.Replaced && removed && reading.Entry is null ? " The old entry was removed before that, and no new one was found." : string.Empty;
+            error += change is Change.Replaced && removes && notRemoved is null && reading.Entry is null
+                ? $" The old entry was removed before that, and {(reading.Unreadable is null ? "no new one was found" : "whether there is a new one is not known")}."
+                : string.Empty;
         }
-        else if ((change is Change.Removed && reading.Unreadable is null ? Remains(after) : Unlike(reading, request)) is { } unlike)
+        else if (NotDone(run, reading) is { } unlike)
         {
             error = $"{(info.WritesFile ? $"'{run.Config}' was written" : $"{info.Executable} ended without an error")}, but {unlike}.";
         }
@@ -320,9 +322,10 @@ internal static class Engine
             : run.Result(before, Change.Failed, after) with { Error = error };
     }
 
-    /// <summary>The entry when it is still there after a removal. A foreign one is another file's, which the caller's own had hidden.</summary>
-    private static string? Remains(EntryView after) =>
-        after.State is State.Absent or State.Foreign ? null
+    /// <summary>What a write did not do, as a clause, or null. A foreign entry after a removal is another file's, which the caller's own had hidden.</summary>
+    public static string? NotDone(HarnessRun run, Reading reading) =>
+        run.Request.Verb is not Verb.Unregister || reading.Unreadable is not null ? Unlike(reading, run.Request)
+        : run.View(reading) is not { IsOwn: true } after ? null
         : $"{(after.Entry?.File is { } file ? $"the entry is still in '{file}'" : "the entry is still there")}{(after.Entry?.Command is { } left ? ", naming '" + left + "'" : string.Empty)}";
 
     private static async Task<HarnessResult> WrittenAsync(Harness harness, HarnessRun run, EntryView before, Change change, EntryView after)

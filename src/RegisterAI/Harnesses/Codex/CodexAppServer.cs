@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.Buffers;
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace RegisterAI.Harnesses.Codex;
 
@@ -46,13 +45,14 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
 
     public async Task TalkAsync(IConversation conversation, CancellationToken cancellationToken)
     {
-        var hello = Message(Initialize, "initialize", writer =>
+        var hello = Message(Initialize, "initialize", new JsonObject
         {
-            writer.WriteStartObject("clientInfo");
-            writer.WriteString("name", Vocabulary.Tool);
-            writer.WriteNull("title");
-            writer.WriteString("version", ToolVersion.Text);
-            writer.WriteEndObject();
+            ["clientInfo"] = new JsonObject
+            {
+                ["name"] = Vocabulary.Tool,
+                ["title"] = null,
+                ["version"] = ToolVersion.Text,
+            },
         });
 
         if (!await conversation.SendAsync(hello, cancellationToken))
@@ -126,80 +126,47 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         _transcript.Add($"config/batchWrite mcp_servers.{rewritten.Name}.command, mcp_servers.{rewritten.Name}.args, mcp_servers.{rewritten.Name}.env: {reply.Error ?? reply.Status ?? "answered"}");
     }
 
-    private static string BatchWrite(Request rewritten) =>
-        Message(FirstWrite, "config/batchWrite", writer =>
-        {
-            writer.WriteStartArray("edits");
-            WriteEdit(writer, $"mcp_servers.{rewritten.Name}.command", value => value.WriteStringValue(rewritten.Command));
-            WriteEdit(writer, $"mcp_servers.{rewritten.Name}.args", value => value.WriteStrings(rewritten.Arguments));
-            WriteEdit(writer, $"mcp_servers.{rewritten.Name}.env", value =>
-            {
-                if (rewritten.Environment.Count is 0)
-                {
-                    value.WriteNullValue();
-                    return;
-                }
-
-                value.WriteStartObject();
-
-                foreach (var (name, text) in rewritten.Environment)
-                {
-                    value.WriteString(name, text);
-                }
-
-                value.WriteEndObject();
-            });
-            writer.WriteEndArray();
-        });
-
-    private static void WriteEdit(Utf8JsonWriter writer, string keyPath, Action<Utf8JsonWriter> value)
+    private static string BatchWrite(Request rewritten)
     {
-        writer.WriteStartObject();
-        writer.WriteString("keyPath", keyPath);
-        writer.WritePropertyName("value");
-        value(writer);
-        writer.WriteString("mergeStrategy", "replace");
-        writer.WriteEndObject();
-    }
+        var table = $"mcp_servers.{rewritten.Name}";
+        var arguments = new JsonArray([.. rewritten.Arguments.Select(argument => (JsonNode)argument)]);
+        var environment = new JsonObject();
 
-    private static string Write(int id, Edit edit) =>
-        Message(id, "config/value/write", writer =>
+        foreach (var (name, value) in rewritten.Environment)
         {
-            writer.WriteString("keyPath", edit.KeyPath);
-
-            if (edit.Value is null)
-            {
-                writer.WriteNull("value");
-            }
-            else if (edit.Setting.Limit is not null)
-            {
-                writer.WriteNumber("value", EntrySettings.Number(edit.Value) ?? 0);
-            }
-            else
-            {
-                writer.WriteString("value", edit.Value);
-            }
-
-            writer.WriteString("mergeStrategy", "replace");
-        });
-
-    private static string Message(int id, string method, Action<Utf8JsonWriter> parameters)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteNumber("id", id);
-            writer.WriteString("method", method);
-            writer.WriteStartObject("params");
-            parameters(writer);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
+            environment[name] = value;
         }
 
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+        return Message(FirstWrite, "config/batchWrite", new JsonObject
+        {
+            ["edits"] = new JsonArray(
+                Replace(table + ".command", rewritten.Command),
+                Replace(table + ".args", arguments),
+                Replace(table + ".env", environment.Count is 0 ? null : environment)),
+        });
     }
+
+    private static string Write(int id, Edit edit)
+    {
+        JsonNode? value = edit.Value;
+
+        if (edit.Setting.Limit is not null && edit.Value is not null)
+        {
+            value = EntrySettings.Number(edit.Value) ?? 0;
+        }
+
+        return Message(id, "config/value/write", Replace(edit.KeyPath, value));
+    }
+
+    private static JsonObject Replace(string keyPath, JsonNode? value) => new()
+    {
+        ["keyPath"] = keyPath,
+        ["value"] = value,
+        ["mergeStrategy"] = "replace",
+    };
+
+    private static string Message(int id, string method, JsonObject parameters) =>
+        new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters }.ToJsonString();
 
     /// <summary>The answer to this request. Whatever else Codex sends is passed over.</summary>
     private async Task<Reply?> ReplyAsync(IConversation conversation, int id, CancellationToken cancellationToken)

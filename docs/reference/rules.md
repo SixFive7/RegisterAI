@@ -25,7 +25,7 @@ its own, and never pass the folder of a shared program as `--owned-root`.
 
 - Case does not matter, and neither does the spelling of a full path: with forward slashes, with
   `.` or `..`, or with a short 8.3 name. A link to the same file does not count, because it can
-  lead elsewhere tomorrow.
+  lead elsewhere tomorrow. A command with a variable in it counts only when it is spelled the same.
 - RegisterAI replaces a variable in a command only where the harness does. It looks for a bare file
   name on the PATH that a newly started program gets.
 
@@ -88,7 +88,8 @@ could then undo what the other call just wrote, because it writes its whole file
 
 The wait ends when a third of the `--timeout` is over, which is 10 seconds by default. The call then
 goes on, so that one harness that hangs does not stop every other program. If its change is
-`failed`, run it again.
+`failed`, run it again. The call that was slow can still undo a change that succeeded meanwhile, which
+`status` shows.
 
 Calls see each other when they use the same folder for temporary files, as all programs of one user
 normally do.

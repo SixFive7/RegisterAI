@@ -11,6 +11,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <summary>What must be left for a write to start, unless half of --timeout is less. One that is cut off can leave a lock behind; see docs/how-it-works.md.</summary>
     private static readonly TimeSpan WriteNeeds = TimeSpan.FromSeconds(3);
 
+    private readonly (string? Program, string? Problem) _search = Finder.Locate(harness, request, machine);
     private readonly List<Ran> _ran = [];
     private readonly List<string> _said = [];
     private object? _once;
@@ -20,10 +21,13 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     public Machine Machine => machine;
 
     /// <summary>The file that was found or given. What is started for it can be another one.</summary>
-    public string? Program { get; } = Finder.Locate(harness, request, machine);
+    public string? Program => _search.Program;
+
+    public string? NotFound => _search.Problem;
 
     public string Config { get; } = harness.ConfigFile(machine);
 
+    /// <summary>Looked at once for a command: a moment later it can be less than nothing, which .NET takes for no limit or refuses.</summary>
     public TimeSpan Left => request.Timeout - machine.Clock.GetElapsedTime(started);
 
     public string? Said => _said.Count > 0 ? Redact(string.Join('\n', _said)) : null;
@@ -31,9 +35,10 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     private Launch Launch => field ??= harness.Launch(Program!, machine);
 
     /// <summary>Rounded down, so that a refusal never shows a time that would have been enough.</summary>
-    public string? TooLate(string what, int writes = 1)
+    public string? TooLate(string what, int writes = 1) => TooLate(what, writes, Left);
+
+    private string? TooLate(string what, int writes, TimeSpan left)
     {
-        var left = Left;
         var needed = TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks * writes, request.Timeout.Ticks / 2));
 
         return left >= needed ? null : string.Create(
@@ -47,7 +52,6 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <param name="shown">The arguments as the result shows them, when they hold a variable's value.</param>
     public Task<RunOutcome> RunAsync(IReadOnlyList<string> arguments, string? home = null, IReadOnlyList<string>? shown = null)
     {
-        // Looked at once: a moment later it can be less than nothing, which .NET takes for no limit or refuses.
         var left = Left;
 
         return RecordAsync(
@@ -72,8 +76,12 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     }
 
     /// <summary>Exchanges lines with the harness. The caller says with Say what of it may be shown.</summary>
-    public Task<RunOutcome> ConverseAsync(IReadOnlyList<string> arguments, string what, Func<IConversation, CancellationToken, Task> talk) =>
-        RecordAsync(arguments, TooLate(what), () => machine.Converser.ConverseAsync(Launch.Executable, [.. Launch.Leading, .. arguments], machine.Profile, Launch.Variables, Left, talk));
+    public Task<RunOutcome> ConverseAsync(IReadOnlyList<string> arguments, string what, Func<IConversation, CancellationToken, Task> talk)
+    {
+        var left = Left;
+
+        return RecordAsync(arguments, TooLate(what, 1, left), () => machine.Converser.ConverseAsync(Launch.Executable, [.. Launch.Leading, .. arguments], machine.Profile, Launch.Variables, left, talk));
+    }
 
     public void Say(IEnumerable<string> lines) => _said.AddRange(lines);
 

@@ -23,7 +23,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <summary>Gives an outcome in place of the model's, or null to let the model answer.</summary>
     public Func<IReadOnlyList<string>, RunOutcome?>? Answer { get; set; }
 
-    /// <summary>The time that the last command was given.</summary>
+    /// <summary>The time that the last command or conversation was given.</summary>
     public TimeSpan Budget { get; private set; }
 
     /// <summary>The outcome of every conversation, in place of the model's.</summary>
@@ -73,6 +73,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         TimeSpan budget,
         Func<IConversation, CancellationToken, Task> talk)
     {
+        Budget = budget;
         Calls.Add((executable, [.. arguments], workingDirectory, new Dictionary<string, string>(environment, StringComparer.OrdinalIgnoreCase)));
 
         if (Throws)

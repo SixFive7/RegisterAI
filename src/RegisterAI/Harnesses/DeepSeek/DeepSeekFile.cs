@@ -93,14 +93,27 @@ internal static partial class DeepSeekFile
         return made.AsSpan().SequenceEqual(bytes) ? Planned.Unchanged : new Planned(made, null);
     }
 
-    /// <summary>The row for a request. The caller's present row is kept but for what the request says.</summary>
-    public static JsonObject Row(Request request, JsonObject? own)
+    /// <summary>The row for a request. The caller's present row is kept but for what the request says, and a new one gets the switch and the time limits of the entry it covers.</summary>
+    public static JsonObject Row(Request request, JsonObject? own, Entry? covered = null)
     {
         var row = own ?? new JsonObject
         {
             ["insert"] = new JsonArray(new JsonObject { ["id"] = Id(request.Name), ["name"] = Kind, ["config"] = new JsonObject { ["serverName"] = request.Name, ["transport"] = "stdio" } }),
         };
         var config = Config(row);
+
+        if (own is null && covered is not null)
+        {
+            if (covered.Enabled is false)
+            {
+                row["insert"]![0]!["disabled"] = true;
+            }
+
+            foreach (var limit in Enum.GetValues<Setting>().Where(limit => covered.Held.Settings?[limit] is not null))
+            {
+                config[Key(limit)] = covered.Held.Settings![limit] * 1000;
+            }
+        }
 
         config["command"] = request.Command;
         config["args"] = new JsonArray([.. request.Arguments.Select(argument => (JsonNode)argument)]);
@@ -122,13 +135,6 @@ internal static partial class DeepSeekFile
                 _ = Config(row).Remove(Key(limit));
             }
         }
-
-        return row;
-    }
-
-    public static JsonObject Off(JsonObject row)
-    {
-        row["insert"]![0]!["disabled"] = true;
 
         return row;
     }
