@@ -21,11 +21,6 @@ internal static class ClaudeCodeModel
     /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable)
     {
-        if (arguments is ["--version"])
-        {
-            return new ModelOutcome(0, "2.1.999 (Claude Code)\n", string.Empty);
-        }
-
         if (arguments.Count < 3 || arguments[0] != "mcp" || arguments[1] is not ("add" or "remove"))
         {
             return new ModelOutcome(1, string.Empty, "error: unknown command\n");
@@ -79,7 +74,10 @@ internal static class ClaudeCodeModel
             return new ModelOutcome(1, string.Empty, $"The fake harness models user scope only, not '{scope}'.\n");
         }
 
-        var file = Path.Combine(variable("CLAUDE_CONFIG_DIR") ?? variable("USERPROFILE") ?? workingDirectory, ".claude.json");
+        var profile = variable("USERPROFILE") ?? workingDirectory;
+        var moved = variable("CLAUDE_CONFIG_DIR") is { Length: > 0 } folder ? folder : null;
+        var preferred = Path.Combine(moved ?? Path.Combine(profile, ".claude"), ".config.json");
+        var file = File.Exists(preferred) ? preferred : Path.Combine(moved ?? profile, ".claude.json");
 
         if (positional.Count is 0)
         {

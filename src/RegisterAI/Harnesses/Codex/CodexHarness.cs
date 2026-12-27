@@ -10,8 +10,6 @@ internal sealed class CodexHarness : Harness
 {
     private const string PackageFamily = "OpenAI.Codex_2p2nqsd0c76g0";
 
-    private static readonly string[] Wrappers = ["servers", "mcp_servers", "mcpServers"];
-
     public override HarnessInfo Info { get; } = new(
         "codex",
         "Codex",
@@ -69,44 +67,18 @@ internal sealed class CodexHarness : Harness
 
     public override Task<HarnessResult> ApplySettingsAsync(HarnessRun run, HarnessResult result) => new CodexWriter(this, run).ApplySettingsAsync(result);
 
-    /// <summary>Reads the entry from 'codex mcp list --json': a list, or an object with the list under one of the known names.</summary>
+    /// <summary>Reads the entry from 'codex mcp list --json'. What is not a list of named servers makes it not known, so that no entry is missed in silence.</summary>
     public static Reading FromList(string json, string name)
     {
         try
         {
             using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            JsonElement? servers = root.ValueKind is JsonValueKind.Array ? root : null;
+            var servers = document.RootElement.EnumerateArray().ToList();
 
-            if (root.ValueKind is JsonValueKind.Object)
-            {
-                foreach (var wrapper in Wrappers)
-                {
-                    if (root.TryGetProperty(wrapper, out var wrapped) && wrapped.ValueKind is JsonValueKind.Array)
-                    {
-                        servers = wrapped;
-                        break;
-                    }
-                }
-            }
-
-            if (servers is not { } list)
-            {
-                return new Reading(null, "'codex mcp list --json' printed JSON without a list of servers, so what Codex has registered is not known.");
-            }
-
-            foreach (var server in list.EnumerateArray())
-            {
-                if (server.ValueKind is JsonValueKind.Object
-                    && server.TryGetProperty("name", out var listed)
-                    && listed.ValueKind is JsonValueKind.String
-                    && string.Equals(listed.GetString(), name, StringComparison.Ordinal))
-                {
-                    return new Reading(Listed(server), null);
-                }
-            }
-
-            return Reading.Nothing;
+            return !servers.TrueForAll(server => Entries.Text(server, "name") is not null)
+                ? new Reading(null, "'codex mcp list --json' printed a server without a name, so what Codex has registered is not known.")
+                : servers.Find(server => Entries.Text(server, "name") == name) is { ValueKind: JsonValueKind.Object } found ? new Reading(Listed(found), null)
+                : Reading.Nothing;
         }
         catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {

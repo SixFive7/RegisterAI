@@ -26,9 +26,6 @@ internal sealed record CodexSetting(string Key, Setting? Limit, IReadOnlyList<st
         Limit is { } limit ? held.Settings?[limit]?.ToString(CultureInfo.InvariantCulture)
             : held.ToolApproval is ApprovalWords.None ? null
             : held.ToolApproval;
-
-    public static double? Seconds(string text) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
 internal static class CodexSettings
@@ -40,7 +37,7 @@ internal static class CodexSettings
     {
         return new(value(CodexSetting.Approval) ?? ApprovalWords.None, new EntrySettings(seconds(Setting.StartupTimeout), seconds(Setting.ToolTimeout)));
 
-        double? seconds(Setting limit) => value(CodexSetting.All.Single(setting => setting.Limit == limit)) is { } text ? CodexSetting.Seconds(text) : null;
+        double? seconds(Setting limit) => value(CodexSetting.All.Single(setting => setting.Limit == limit)) is { } text ? EntrySettings.Number(text) : null;
     }
 
     /// <summary>
@@ -85,7 +82,7 @@ internal static class CodexSettings
             {
                 values[setting.Key] = null;
             }
-            else if (setting.Limit is not null && CodexSetting.Seconds(value) is null)
+            else if (setting.Limit is not null && EntrySettings.Number(value) is null)
             {
                 return Unread($"'codex mcp get {name}' printed {setting.Key} as '{value}', which is not a number of seconds.");
             }

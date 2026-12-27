@@ -12,9 +12,9 @@ namespace RegisterAI.Tests;
 /// <summary>What only Codex does: where it is found, how its commands are spelled and how its list is read.</summary>
 internal sealed class CodexHarnessTests
 {
-    /// <summary>Codex's list is read as a bare array and inside a wrapper; another server's entry is none, and what is no list is not taken for an empty one.</summary>
+    /// <summary>Codex prints an array of named servers. Whatever else it prints is not taken for an empty one.</summary>
     [Test]
-    public async Task TheListIsReadInBothItsShapes()
+    public async Task TheListMustBeAnArrayOfNamedServers()
     {
         const string Server = @"C:\Apps\Demo\demo-mcp.exe";
         var listed = "[{\"name\":\"demo\",\"enabled\":true,\"transport\":{\"type\":\"stdio\",\"command\":" + JsonSerializer.Serialize(Server) + ",\"args\":[\"--stdio\"],\"env\":{\"A\":\"1\"}}}]";
@@ -25,7 +25,8 @@ internal sealed class CodexHarnessTests
         await Assert.That(bare.Entry!.Command).IsEqualTo(Server);
         await Assert.That(bare.Entry.Arguments).IsEquivalentTo(["--stdio"]);
         await Assert.That(bare.Entry.EnvironmentNames).IsEquivalentTo(["A"]);
-        await Assert.That(wrapped.Entry!.Command).IsEqualTo(Server);
+        await Assert.That(wrapped.Unreadable).IsNotNull();
+        await Assert.That(CodexHarness.FromList("[{}]", "demo").Unreadable).IsNotNull();
         await Assert.That(CodexHarness.FromList(listed, "other").Entry).IsNull();
         await Assert.That(CodexHarness.FromList("not json", "demo").Unreadable).IsNotNull();
         await Assert.That(CodexHarness.FromList("[{\"enabled\": tru, \"env\": {\"TOKEN\": \"S3cret\"}}]", "demo").Unreadable!).Contains("(reading stops at line 1, byte 17)");

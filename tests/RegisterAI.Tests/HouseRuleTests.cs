@@ -26,7 +26,7 @@ internal sealed partial class HouseRuleTests
     public async Task NoTextFileHasACharacterNobodyTypes()
     {
         await Assert.That(await WrongAsync(_ => true, Untyped)).IsEmpty();
-        await Assert.That(Untyped("one\ntwo\u2014three \u201Cfour\u201D")).IsEquivalentTo(["2: U+2014", "2: U+201C", "2: U+201D"]);
+        await Assert.That(Untyped("one\ntwo\u2014three \u201Cfour\u201D\0")).IsEquivalentTo(["2: U+2014", "2: U+201C", "2: U+201D", "2: U+0000"]);
     }
 
     [Test]
@@ -92,11 +92,8 @@ internal sealed partial class HouseRuleTests
 
         foreach (var file in (await RepositoryTree.FilesAsync()).Where(isRead))
         {
-            if (await RepositoryTree.ReadTextAsync(file) is { } text)
-            {
-                read++;
-                lines.AddRange(wrong(text).Select(each => $"{file}: {each}"));
-            }
+            read++;
+            lines.AddRange(wrong(await RepositoryTree.ReadTextAsync(file)).Select(each => $"{file}: {each}"));
         }
 
         return read is 0 ? "No file was read." : string.Join('\n', lines);
@@ -105,8 +102,8 @@ internal sealed partial class HouseRuleTests
     [GeneratedRegex(@"\A(?:.*\n)?.*SPDX-FileCopyrightText: 2026 Jori Huisman.*\n.*SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1\.1-MIT-5yr")]
     private static partial Regex Header();
 
-    /// <summary>The en and em dash, the ellipsis, curly quotes, the no-break and the zero-width space, and the byte order mark.</summary>
-    [GeneratedRegex(@"[\u2013\u2014\u2026\u2018\u2019\u201C\u201D\u00A0\u200B\uFEFF]")]
+    /// <summary>The en and em dash, the ellipsis, curly quotes, the no-break and the zero-width space, the byte order mark, and the zero of a file that is no UTF-8 text.</summary>
+    [GeneratedRegex(@"[\0\u2013\u2014\u2026\u2018\u2019\u201C\u201D\u00A0\u200B\uFEFF]")]
     private static partial Regex UntypedCharacter();
 
     [GeneratedRegex(@"<(NoWarn|WarningsNotAsErrors)\b|<TreatWarningsAsErrors>\s*false", RegexOptions.IgnoreCase)]

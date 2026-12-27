@@ -12,6 +12,9 @@ internal static class HelpText
     private const int Width = 100;
     private const int OptionColumn = 28;
 
+    /// <summary>What PowerShell takes for a single quote.</summary>
+    private const string Quotes = "'\u2018\u2019\u201A\u201B";
+
     /// <summary>What RegisterAI is, also in describe.</summary>
     public static IReadOnlyList<string> Summary { get; } =
     [
@@ -137,7 +140,7 @@ internal static class HelpText
     public static string Quote(string argument) =>
         argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "-_.:/=".Contains(character, StringComparison.Ordinal))
             ? argument
-            : "'" + argument.Replace("'", "''", StringComparison.Ordinal) + "'";
+            : "'" + Quotes.Aggregate(argument, (text, quote) => text.Replace($"{quote}", $"{quote}{quote}", StringComparison.Ordinal)) + "'";
 
     private static void Options(StringBuilder text, IEnumerable<OptionSpec> options, bool withTail = true)
     {

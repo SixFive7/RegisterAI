@@ -10,7 +10,7 @@ namespace RegisterAI.FakeHarness;
 
 /// <summary>
 /// A model of Codex's MCP commands: <c>mcp add</c>, <c>remove</c>, <c>list --json</c>,
-/// <c>get</c> and <c>get --json</c> keep their state in a file of the model's own, which
+/// and <c>get</c> keep their state in a file of the model's own, which
 /// <see cref="AppServerModel"/> writes as <c>codex app-server</c>.
 /// </summary>
 /// <remarks>
@@ -47,11 +47,6 @@ internal static class CodexModel
     /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable)
     {
-        if (arguments is ["--version"])
-        {
-            return new ModelOutcome(0, "codex-cli 0.999.0\n", string.Empty);
-        }
-
         if (OpenHome(variable) is not { } home)
         {
             return HomeRefused(variable);
@@ -74,11 +69,6 @@ internal static class CodexModel
         {
             case ["mcp", "list", "--json"]:
                 return new ModelOutcome(0, new JsonArray([.. servers.Select(entry => Listed(entry.Key, entry.Value!, variable))]).ToJsonString(Indented) + "\n", string.Empty);
-
-            case ["mcp", "get", var name, "--json"]:
-                return servers[name] is { } found
-                    ? new ModelOutcome(0, Listed(name, found, variable).ToJsonString(Indented) + "\n", string.Empty)
-                    : new ModelOutcome(1, string.Empty, $"Error: No MCP server named '{name}' found.\n");
 
             case ["mcp", "get", var name]:
                 return servers[name] is { } shown

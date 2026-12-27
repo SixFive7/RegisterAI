@@ -20,7 +20,7 @@ internal sealed class EndToEndTests
     /// scratch folder and the version replaced by placeholders.
     /// </summary>
     [Test]
-    public async Task RegisterStatusAndUnregisterMatchTheirGoldenDocuments()
+    public async Task RegisterRepeatStatusAndUnregisterMatchTheContract()
     {
         using var scratch = Scratch.Create("golden");
         var fakes = FakeHarnesses.Install(scratch);
@@ -47,42 +47,22 @@ internal sealed class EndToEndTests
             var normal = Normalize(run.Output, scratch.Folder);
             var golden = Path.Combine(RepositoryTree.Root, "tests", "RegisterAI.Tests", "Golden", arguments[0] + ".json");
 
-            if (!File.Exists(golden))
-            {
-                await File.WriteAllTextAsync(golden, normal);
-                throw new InvalidOperationException($"'{golden}' did not exist and was written from this run. Read it, and commit it if it is right.");
-            }
-
             await Assert.That(normal).IsEqualTo(await File.ReadAllTextAsync(golden));
+
+            if (arguments[0] == "register")
+            {
+                var again = await Tool.RunAsync(sandbox, arguments);
+                using var second = Tool.Document(again);
+                var results = second.RootElement.GetProperty("results");
+
+                await Assert.That(again.ExitCode).IsEqualTo(0);
+                await Assert.That(results[0].GetProperty("action").GetString()).IsEqualTo("none");
+                await Assert.That(results[1].GetProperty("action").GetString()).IsEqualTo("none");
+                await Assert.That(results[0].GetProperty("ran").GetArrayLength()).IsEqualTo(0);
+                await Assert.That(ResultText.Ran(results[1])).IsEqualTo("list get");
+                await Assert.That(again.Output).DoesNotContain("secret-value");
+            }
         }
-    }
-
-    /// <summary>A second register changes nothing, runs only the reads, and exits 0.</summary>
-    [Test]
-    public async Task ARepeatedRegisterChangesNothing()
-    {
-        using var scratch = Scratch.Create("repeat2");
-        var fakes = FakeHarnesses.Install(scratch);
-        var sandbox = Tool.Sandbox(scratch);
-        var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
-
-        string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", .. fakes.Arguments, "--", server];
-
-        _ = await Tool.RunAsync(sandbox, register);
-        var again = await Tool.RunAsync(sandbox, register);
-
-        using var document = Tool.Document(again);
-        var results = document.RootElement.GetProperty("results");
-
-        await Assert.That(again.ExitCode).IsEqualTo(0);
-        await Assert.That(results[0].GetProperty("action").GetString()).IsEqualTo("none");
-        await Assert.That(results[1].GetProperty("action").GetString()).IsEqualTo("none");
-        await Assert.That(results[0].GetProperty("ran").GetArrayLength()).IsEqualTo(0);
-
-        // Codex: its list, and the settings of the caller's own entry. No app-server.
-        await Assert.That(string.Join(' ', results[1].GetProperty("ran").EnumerateArray().Select(ran => ran.GetProperty("argv").EnumerateArray().Last().GetString())))
-            .IsEqualTo("--json demo");
     }
 
     /// <summary>
@@ -209,18 +189,20 @@ internal sealed class EndToEndTests
 
         async Task<string> together(string verb, params string[] tail)
         {
-            var running = names.Select(name => Tool.Start(sandbox, [verb, "--name", name, "--timeout", "120", .. fakes.Arguments, .. tail])).ToList();
+            var runs = await Task.WhenAll(names.Select(name => Child.RunAsync(
+                Published.Require(),
+                [verb, "--name", name, "--timeout", "120", .. fakes.Arguments, .. tail],
+                TimeSpan.FromSeconds(120),
+                environment: sandbox)));
+
             var ends = new List<string>();
-
-            foreach (var call in running)
+            foreach (var run in runs)
             {
-                using (call)
-                {
-                    var run = await call.EndAsync(TimeSpan.FromSeconds(120));
-                    using var document = Tool.Document(run);
+                using var document = Tool.Document(run);
+                var property = verb is "status" ? "state" : "action";
+                var values = document.RootElement.GetProperty("results").EnumerateArray().Select(result => result.GetProperty(property).GetString());
 
-                    ends.Add(run.ExitCode + ":" + string.Join(',', document.RootElement.GetProperty("results").EnumerateArray().Select(result => result.GetProperty(verb is "status" ? "state" : "action").GetString())));
-                }
+                ends.Add(run.ExitCode + ":" + string.Join(',', values));
             }
 
             return string.Join(' ', ends.Distinct());
@@ -352,7 +334,7 @@ internal sealed class EndToEndTests
             ["register", "--name", "demo", "--except-harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"],
             ["status", "--name", "demo", .. fakes.Arguments],
             ["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"],
-            ["status", "--name", "bad name"],
+            ["status", "--name", "bad name", .. fakes.Arguments],
         ];
 
         foreach (var arguments in runs)

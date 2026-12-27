@@ -9,6 +9,31 @@ namespace RegisterAI.Tests;
 /// <summary>What only Claude Code does: how its file is read, its commands are spelled and a command's variables are expanded.</summary>
 internal sealed class ClaudeCodeHarnessTests
 {
+    [Test]
+    public async Task TheCheckSeesThePreferredFiles()
+    {
+        using var scratch = Scratch.Create("preferred");
+        var profile = Directory.CreateDirectory(scratch.In("profile", ".claude")).Parent!.FullName;
+        var moved = Directory.CreateDirectory(scratch.In("config")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(profile, ".claude", ".config.json"), Path.GetFileName(scratch.Folder));
+        await File.WriteAllTextAsync(Path.Combine(moved, ".config.json"), Path.GetFileName(scratch.Folder));
+
+        var paths = RealHarnesses.RealFiles(profile, moved, null, null);
+        await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, paths)).IsEqualTo(".config.json .config.json");
+    }
+
+    [Test]
+    public async Task TheFakeWritesThePreferredFile()
+    {
+        using var bench = Bench.Create("preferred");
+        var preferred = Path.Combine(bench.Variables["CLAUDE_CONFIG_DIR"]!, ".config.json");
+        await File.WriteAllTextAsync(preferred, "{}");
+        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--", bench.Server);
+
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(await File.ReadAllTextAsync(preferred)).Contains("demo");
+    }
+
     /// <summary>
     /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, with a
     /// byte order mark or without one, and the error says why. A file in UTF-8 with the

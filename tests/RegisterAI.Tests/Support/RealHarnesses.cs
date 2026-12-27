@@ -114,13 +114,13 @@ internal static class RealHarnesses
     /// <returns>The files, each once.</returns>
     public static string[] RealFiles(string profile, string? claudeConfig, string? codexHome, string? deepSeekHome)
     {
-        string[] claude = string.IsNullOrEmpty(claudeConfig) ? [] : [Path.Combine(claudeConfig, ".claude.json"), Path.Combine(claudeConfig, "settings.json")];
+        string[] claude = string.IsNullOrEmpty(claudeConfig) ? [] : [Path.Combine(claudeConfig, ".config.json"), Path.Combine(claudeConfig, ".claude.json"), Path.Combine(claudeConfig, "settings.json")];
         string[] codex = string.IsNullOrEmpty(codexHome) ? [] : [Path.Combine(codexHome, "config.toml")];
         string[] deepSeek = string.IsNullOrEmpty(deepSeekHome) ? [] : [Path.Combine(deepSeekHome, "cordis.patch.yml")];
 
         return
         [
-            .. new[] { Path.Combine(profile, ".claude.json"), Path.Combine(profile, ".claude", "settings.json") }
+            .. new[] { Path.Combine(profile, ".claude", ".config.json"), Path.Combine(profile, ".claude.json"), Path.Combine(profile, ".claude", "settings.json") }
                 .Concat(claude)
                 .Append(Path.Combine(profile, ".codex", "config.toml"))
                 .Concat(codex)

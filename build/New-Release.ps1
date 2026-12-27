@@ -54,7 +54,7 @@ function Invoke-Checked([string] $What, [scriptblock] $Command) {
 
 Push-Location $root
 try {
-    if (git status --porcelain) {
+    if (Invoke-Checked 'git status' { git status --porcelain }) {
         throw 'The working tree has changes. Commit or remove them first.'
     }
 
@@ -67,13 +67,13 @@ try {
     if (-not $unreleased.Success) {
         throw "CHANGELOG.md has no '## [Unreleased]' heading."
     }
-    if ($unreleased.Groups[1].Value -match '(?m)^- ') {
-        throw "CHANGELOG.md has entries under '## [Unreleased]'. Move them under '## [$Version]' first."
+    if ($unreleased.Groups[1].Value.Trim()) {
+        throw "CHANGELOG.md has text under '## [Unreleased]'. Move them under '## [$Version]' first."
     }
 
     Invoke-Checked 'git fetch' { git fetch --quiet origin }
-    if ((git rev-parse HEAD) -ne (git rev-parse '@{upstream}')) {
-        throw 'HEAD is not the pushed head of its branch. Push first.'
+    if ((Invoke-Checked 'git rev-parse' { git rev-parse HEAD }) -ne (Invoke-Checked 'git rev-parse' { git rev-parse origin/master })) {
+        throw 'HEAD is not the head of master on GitHub. Push first.'
     }
 
     # 1. The notes, built from the changelog at HEAD, which is the one the tag will
@@ -90,7 +90,7 @@ try {
     # 2. Publish, and the version the build stamped.
     Invoke-Checked 'Publish.ps1' { pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Publish.ps1') }
     $exe = Join-Path $publish 'RegisterAI.exe'
-    $printed = (& $exe --version).Trim()
+    $printed = (Invoke-Checked '--version' { & $exe --version }).Trim()
     if ($printed -ne $Version) {
         throw "The executable says it is '$printed', not '$Version'."
     }

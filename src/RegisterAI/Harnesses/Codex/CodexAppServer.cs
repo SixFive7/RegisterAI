@@ -173,7 +173,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
             }
             else if (edit.Setting.Limit is not null)
             {
-                writer.WriteNumber("value", CodexSetting.Seconds(edit.Value) ?? 0);
+                writer.WriteNumber("value", EntrySettings.Number(edit.Value) ?? 0);
             }
             else
             {

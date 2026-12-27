@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Unicode;
 
@@ -45,6 +46,10 @@ internal sealed record Held(string? ToolApproval, EntrySettings? Settings = null
 internal sealed record EntrySettings(double? StartupTimeout, double? ToolTimeout, string? Error = null)
 {
     public double? this[Setting limit] => limit is Setting.StartupTimeout ? StartupTimeout : ToolTimeout;
+
+    /// <summary>A time limit as a harness prints it, or null when it is none.</summary>
+    public static double? Number(string? text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && number >= 0 ? number : null;
 }
 
 /// <summary>What reading gave: an entry, none, or why that is not known. Only where there is none is one added.</summary>

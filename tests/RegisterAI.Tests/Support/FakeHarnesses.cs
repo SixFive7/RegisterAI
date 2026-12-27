@@ -10,17 +10,7 @@ namespace RegisterAI.Tests.Support;
 /// <param name="Programs">Each harness's program there.</param>
 internal sealed record FakeHarnesses(IReadOnlyDictionary<Harness, string> Programs)
 {
-    /// <summary>
-    /// The fake's build folder. bin\&lt;configuration&gt;\&lt;framework&gt;\ of the test host
-    /// names the configuration the fake was built in, because the test project builds it first.
-    /// </summary>
-    public static string Build { get; } = Path.Combine(
-        RepositoryTree.Root,
-        "tests",
-        "FakeHarness",
-        "bin",
-        new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name,
-        new DirectoryInfo(AppContext.BaseDirectory).Name);
+    private static string Build => AppContext.BaseDirectory;
 
     /// <summary>The fake's executable in its build folder.</summary>
     public static string Executable { get; } = Path.Combine(Build, "FakeHarness.exe");

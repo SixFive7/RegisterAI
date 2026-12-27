@@ -112,6 +112,9 @@
           "TUnit.Core": "1.95.10"
         }
       },
+      "fakeharness": {
+        "type": "Project"
+      },
       "registerai": {
         "type": "Project"
       }

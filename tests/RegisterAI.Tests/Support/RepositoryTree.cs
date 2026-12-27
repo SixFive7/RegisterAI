@@ -39,15 +39,9 @@ internal static class RepositoryTree
     public static string FullPath(string relative) =>
         Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
-    /// <summary>A file's text, or <see langword="null"/> when it holds a NUL byte and so is binary.</summary>
+    /// <summary>A file's text, with the byte order mark where it has one.</summary>
     /// <param name="relative">The path, with forward slashes.</param>
-    /// <returns>The text.</returns>
-    public static async Task<string?> ReadTextAsync(string relative)
-    {
-        var bytes = await File.ReadAllBytesAsync(FullPath(relative));
-
-        return bytes.Contains((byte)0) ? null : Child.Utf8.GetString(bytes);
-    }
+    public static async Task<string> ReadTextAsync(string relative) => Child.Utf8.GetString(await File.ReadAllBytesAsync(FullPath(relative)));
 
     private static string FindRoot()
     {

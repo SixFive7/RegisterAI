@@ -15,6 +15,9 @@ internal sealed record ChildResult(int ExitCode, byte[] OutputBytes, string Erro
 {
     /// <summary>stdout decoded as UTF-8, which fails on bytes that are not UTF-8.</summary>
     public string Output => Child.Utf8.GetString(OutputBytes);
+
+    /// <summary>What it wrote to both.</summary>
+    public string Said => (Output + Error).Trim();
 }
 
 /// <summary>Starts a program the way the suite always does: no window, UTF-8, a budget.</summary>
@@ -128,7 +131,6 @@ internal sealed class RunningChild : IDisposable
         _error = process.StandardError.ReadToEndAsync();
     }
 
-    /// <summary>Its process id.</summary>
     public int Id => _process.Id;
 
     /// <summary>Waits for it to end, or kills it when the budget runs out.</summary>

@@ -59,8 +59,9 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
     public Task<string?> RemoveAsync() => EditAsync(_ => null, null);
 
     /// <summary>
-    /// Has the harness read a copy of the changed file, and then writes it. The copy is read before the lock is taken, because
-    /// other writers wait only two seconds for that. When the file changed meanwhile, nothing is written.
+    /// Has the harness read a copy of the file as it is to be, and then writes it. An unchanged file is read as well, because
+    /// a later row can override the caller's. The copy is read before the lock is taken, because other writers wait only two
+    /// seconds for that. When the file changed meanwhile, nothing is written.
     /// </summary>
     private async Task<string?> EditAsync(Func<JsonObject?, JsonObject?> change, Entry? wanted)
     {
@@ -73,7 +74,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         {
             var before = SettingsFile.Read(run.Config);
             var planned = DeepSeekFile.Edit(before, Request.Name, change);
-            var (wrong, unknown) = planned.Bytes is { } bytes ? await ComposeAsync(bytes, dump => Wrong(dump, wanted)) : default;
+            var (wrong, unknown) = planned.Problem is null && (planned.Bytes ?? before) is { } bytes ? await ComposeAsync(bytes, dump => Wrong(dump, wanted)) : default;
             var unchanged = $"'{run.Config}' was not changed: ";
 
             if ((planned.Problem ?? wrong ?? unknown) is { } problem)

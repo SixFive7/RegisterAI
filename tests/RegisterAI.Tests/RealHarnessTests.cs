@@ -266,37 +266,32 @@ internal sealed class RealHarnessTests
 
         RealHarnesses.SeedClaude(sandbox);
 
-        async Task<string> say(string harness, string directory, params string[] arguments)
-        {
-            var run = await Child.RunAsync(harness, arguments, TimeSpan.FromSeconds(60), directory, sandbox);
+        Task<ChildResult> say(string harness, params string[] arguments) => Child.RunAsync(harness, arguments, TimeSpan.FromSeconds(60), scratch.Folder, sandbox);
 
-            return run.ExitCode + " " + (run.Output + run.Error).Trim();
-        }
-
-        string[] spoken =
+        ChildResult[] spoken =
         [
-            await say(harnesses.Claude, scratch.Folder, "mcp", "add", "demo", "--scope", "user", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
-            await say(harnesses.Claude, scratch.Folder, "mcp", "add", "demo", "--scope", "user", "--", @"C:\Apps\Demo\demo-mcp.exe"),
-            await say(harnesses.Claude, scratch.Folder, "mcp", "remove", "demo", "--scope", "user"),
-            await say(harnesses.Claude, scratch.Folder, "mcp", "remove", "demo", "--scope", "user"),
-            await say(harnesses.Codex, scratch.Folder, "mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe"),
-            await say(harnesses.Codex, scratch.Folder, "mcp", "add", "demo", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
-            await say(harnesses.Codex, scratch.Folder, "mcp", "list", "--json"),
-            await say(harnesses.Codex, scratch.Folder, "mcp", "remove", "demo"),
-            await say(harnesses.Codex, scratch.Folder, "mcp", "remove", "demo"),
+            await say(harnesses.Claude, "mcp", "add", "demo", "--scope", "user", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
+            await say(harnesses.Claude, "mcp", "add", "demo", "--scope", "user", "--", @"C:\Apps\Demo\demo-mcp.exe"),
+            await say(harnesses.Claude, "mcp", "remove", "demo", "--scope", "user"),
+            await say(harnesses.Claude, "mcp", "remove", "demo", "--scope", "user"),
+            await say(harnesses.Codex, "mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe"),
+            await say(harnesses.Codex, "mcp", "add", "demo", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
+            await say(harnesses.Codex, "mcp", "list", "--json"),
+            await say(harnesses.Codex, "mcp", "remove", "demo"),
+            await say(harnesses.Codex, "mcp", "remove", "demo"),
         ];
 
         return string.Join(
             " | ",
-            spoken[0][..1],
-            spoken[1][..1] + (spoken[1].Contains("already exists in user config", StringComparison.Ordinal) ? " already-exists" : " ?"),
-            spoken[2][..1],
-            spoken[3][..1] + (spoken[3].Contains("No MCP server named \"demo\" in user scope", StringComparison.Ordinal) ? " none-user" : " ?"),
-            spoken[4][..1],
-            spoken[5][..1],
-            spoken[6][..1] + " " + ListShape(spoken[6][2..]),
-            spoken[7][..1],
-            spoken[8][..1]);
+            spoken[0].ExitCode,
+            spoken[1].ExitCode + (spoken[1].Said.Contains("already exists in user config", StringComparison.Ordinal) ? " already-exists" : " ?"),
+            spoken[2].ExitCode,
+            spoken[3].ExitCode + (spoken[3].Said.Contains("No MCP server named \"demo\" in user scope", StringComparison.Ordinal) ? " none-user" : " ?"),
+            spoken[4].ExitCode,
+            spoken[5].ExitCode,
+            spoken[6].ExitCode + " " + ListShape(spoken[6].Output),
+            spoken[7].ExitCode,
+            spoken[8].ExitCode);
     }
 
     /// <summary>
@@ -465,7 +460,7 @@ internal sealed class RealHarnessTests
         await File.WriteAllTextAsync(Path.Combine(deepSeek, "cordis.patch.yml"), "- insert:\n    - config:\n        command: '" + scratch.In("demo-mcp.exe") + "'\n");
 
         await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, RealHarnesses.RealFiles(profile, config, codex, deepSeek))).IsEqualTo(".claude.json settings.json config.toml cordis.patch.yml");
-        await Assert.That(RealHarnesses.RealFiles(profile, Path.Combine(profile, ".claude"), Path.Combine(profile, ".codex"), Path.Combine(profile, ".dsh")).Length).IsEqualTo(5);
+        await Assert.That(RealHarnesses.RealFiles(profile, Path.Combine(profile, ".claude"), Path.Combine(profile, ".codex"), Path.Combine(profile, ".dsh")).Length).IsEqualTo(6);
     }
 
     /// <summary>A server path with a non-ASCII letter is stored and read back unchanged by both real harnesses.</summary>

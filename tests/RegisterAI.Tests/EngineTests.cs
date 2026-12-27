@@ -19,6 +19,27 @@ internal sealed class EngineTests
     private const string ListGet = "list get";
     private const string ListOnly = "list";
 
+    [Test]
+    public async Task AFolderWithTheSamePrefixIsForeign()
+    {
+        using var bench = Bench.Create("sibling");
+        Bench.WriteClaudeEntry(bench.ClaudeUserFile, Path.Combine(bench.Root + "Tools", "server.exe"));
+        var result = await bench.RunAsync("unregister", "--name", "demo", "--owned-root", bench.Root, "--harness", "claude-code");
+
+        await Assert.That(result.ExitCode).IsEqualTo(3);
+        await Assert.That(result.Results[0].Action).IsEqualTo(Change.RefusedForeign);
+        await Assert.That(bench.Runner.Calls).IsEmpty();
+    }
+
+    [Test]
+    public async Task TheMachinePathReachesTheSearchForBareCommands()
+    {
+        var path = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? string.Empty;
+        var folders = Environment.ExpandEnvironmentVariables(path).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        await Assert.That(Machine.Real().NewProgramPath().Take(folders.Length).SequenceEqual(folders, StringComparer.OrdinalIgnoreCase)).IsTrue();
+    }
+
     /// <summary>
     /// Register is safe to repeat: the first adds, the next leave the entry alone, and
     /// only --replace rewrites it. One entry at the end, for each harness.
@@ -476,6 +497,9 @@ internal sealed class EngineTests
         await Assert.That(register.Results[0].Before.State).IsEqualTo(State.Absent);
         await Assert.That(register.Results[1].Before.State).IsEqualTo(State.Unknown);
         await Assert.That(register.Results[0].Manual!).Contains("claude mcp add demo --scope user '--'");
+
+        // PowerShell ends a text at a curly quote as well.
+        await Assert.That(HelpText.Quote("O'Brien\u2019s")).IsEqualTo("'O''Brien\u2019\u2019s'");
         await Assert.That(register.Results[1].Error!).Contains("chrome-native-hosts-v2.json");
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
@@ -735,7 +759,7 @@ internal sealed class EngineTests
 
         var link = Path.Combine(folder, "linked-" + file);
 
-        FileNames.HardLink(link, bench.Server);
+        _ = File.CreateHardLink(link, bench.Server);
         bench.WriteCodexEntry(bench.CodexHome, link);
 
         var relinked = (await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server)).Results[0];
@@ -783,6 +807,7 @@ internal sealed class EngineTests
         bench.Clock = new StoppedClock();
         var before = harness switch { "claude-code" => "", "codex" => verb is "register" ? "claude" : "", _ => "claude codex" };
         Task<EngineResult> run;
+        (bool Done, string Calls) observed;
         string begun() => string.Join(' ', bench.Runner.Calls.ToList().Select(call => Path.GetFileNameWithoutExtension(call.Executable)).Distinct());
 
         await using (Hold(bench, harness))
@@ -796,10 +821,12 @@ internal sealed class EngineTests
 
             await Task.Delay(TimeSpan.FromMilliseconds(500));
 
-            await Assert.That((run.IsCompleted, begun())).IsEqualTo((false, before));
+            observed = (run.IsCompleted, begun());
         }
 
-        await Assert.That((await run).ExitCode).IsEqualTo(0);
+        var result = await run;
+        await Assert.That(observed).IsEqualTo((false, before));
+        await Assert.That(result.ExitCode).IsEqualTo(0);
         await Assert.That(Directory.EnumerateFileSystemEntries(bench.Machine.Temporary)).IsEmpty();
     }
 

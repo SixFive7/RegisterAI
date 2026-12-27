@@ -100,14 +100,20 @@ internal sealed partial class DeepSeekDump
 
     private static Held Limits(Dictionary<string, object> config)
     {
-        double? limit(Setting which) => !config.TryGetValue(DeepSeekFile.Key(which), out var value) ? null
-            : double.TryParse(value as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) ? milliseconds / 1000 : double.NaN;
+        const string Unread = "A time limit of the entry in DeepSeek Harness is no number, so RegisterAI cannot tell what its time limits are.";
+        var isRead = true;
+        var limits = new EntrySettings(limit(Setting.StartupTimeout), limit(Setting.ToolTimeout));
 
-        var (startup, tool) = (limit(Setting.StartupTimeout), limit(Setting.ToolTimeout));
+        return isRead ? new(ApprovalWords.Approve, limits) : new(ApprovalWords.Approve, new(null, null, Unread)) { Problem = Unread };
 
-        var problem = startup is double.NaN || tool is double.NaN ? "A time limit of the entry in DeepSeek Harness is no number, so RegisterAI cannot tell what its time limits are." : null;
+        double? limit(Setting which)
+        {
+            var isSet = config.TryGetValue(DeepSeekFile.Key(which), out var value);
+            var number = EntrySettings.Number(value as string);
+            isRead &= !isSet || number is not null;
 
-        return new(ApprovalWords.Approve, problem is null ? new(startup, tool) : new(null, null, problem)) { Problem = problem };
+            return number / 1000;
+        }
     }
 
     private static string? Text(Dictionary<string, object> map, string key) => map.GetValueOrDefault(key) as string;

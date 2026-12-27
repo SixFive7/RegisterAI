@@ -36,12 +36,7 @@ internal static class CodexDialect
         var sandbox = Tool.Sandbox(scratch);
         var environment = sandbox.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
 
-        async Task<string> say(params string[] arguments)
-        {
-            var run = await Child.RunAsync(codex, arguments, TimeSpan.FromSeconds(60), scratch.Folder, sandbox);
-
-            return run.ExitCode + " " + (run.Output + run.Error).Trim();
-        }
+        Task<ChildResult> say(params string[] arguments) => Child.RunAsync(codex, arguments, TimeSpan.FromSeconds(60), scratch.Folder, sandbox);
 
         var added = await say("mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe");
         var answers = new List<string>();
@@ -97,20 +92,20 @@ internal static class CodexDialect
 
         return string.Join(
             " | ",
-            "add " + added[..1],
+            "add " + added.ExitCode,
             "app-server " + string.Join(' ', answers) + " exit " + (outcome.TimedOut ? "timed-out" : outcome.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"),
             "plugin-sync " + (synced ? "started" : "not-started"),
-            "get " + got[..1] + " " + Settings(got) + " " + Placement(got),
-            "get-absent " + gotAbsent[..1] + (gotAbsent.Contains("invalid transport", StringComparison.Ordinal) ? " invalid-transport" : " ?"),
-            "plain-get-absent " + plainAbsent[..1] + (plainAbsent.Contains("No MCP server named 'absent' found", StringComparison.Ordinal) ? " no-server" : " ?"),
-            "re-add " + readded[..1],
-            "get " + gotAgain[..1] + " " + Settings(gotAgain));
+            "get " + got.ExitCode + " " + Settings(got.Output) + " " + Placement(got.Output),
+            "get-absent " + gotAbsent.ExitCode + (gotAbsent.Said.Contains("invalid transport", StringComparison.Ordinal) ? " invalid-transport" : " ?"),
+            "plain-get-absent " + plainAbsent.ExitCode + (plainAbsent.Said.Contains("No MCP server named 'absent' found", StringComparison.Ordinal) ? " no-server" : " ?"),
+            "re-add " + readded.ExitCode,
+            "get " + gotAgain.ExitCode + " " + Settings(gotAgain.Output));
     }
 
     /// <summary>The three settings as RegisterAI reads them from what <c>codex mcp get</c> printed.</summary>
     private static string Settings(string said)
     {
-        var settings = CodexSettings.FromGet(said[2..], "demo");
+        var settings = CodexSettings.FromGet(said, "demo");
 
         return settings.Problem is { } problem ? "unread: " + problem : string.Join(' ', CodexSetting.All.Select(setting => setting.In(settings) ?? "-"));
     }

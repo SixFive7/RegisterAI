@@ -3,7 +3,6 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using RegisterAI.Harnesses;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -14,12 +13,6 @@ namespace RegisterAI.Tests;
 /// </summary>
 internal sealed partial class ContractTests
 {
-    /// <summary>Stands in a row for the row's own scratch folder, which the test puts in its place.</summary>
-    private const string RowScratch = "<row scratch>";
-
-    /// <summary>For every harness in the list, an executable no machine has.</summary>
-    private static string[] Nowhere => [.. HarnessList.All.SelectMany(harness => new[] { "--harness-exe", $@"{harness.Info.Id}=X:\none\{harness.Info.Executable}" })];
-
     /// <summary>Command lines that are not understood, and the verb each error names.</summary>
     /// <returns>The rows.</returns>
     public static IEnumerable<Func<(string[] Arguments, string? Verb)>> UsageErrors()
@@ -31,14 +24,15 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "bad name"], "status");
         yield return () => (["status", "--name", "demo", "--harness", "cursor"], "status");
         yield return () => (["status", "--name", "demo", "--scope=user"], "status");
-        yield return () => (["status", "--name", "demo", .. Nowhere, "--except-harness", "codex"], "status");
-        yield return () => (["unregister", "--name", "demo", .. Nowhere, "--except-harness", "codex"], "unregister");
-        yield return () => (["register", "--name", "demo", .. Nowhere, "--except-harness", "cursor", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", .. Nowhere, "--except-harness", "all", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", .. Nowhere, "--harness", "codex", "--except-harness", "claude-code", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", .. Nowhere, "--harness", "all", "--except-harness", "claude-code", "--", "x.exe"], "register");
+        yield return () => (["status", "--name", "demo", "--except-harness", "codex"], "status");
+        yield return () => (["unregister", "--name", "demo", "--except-harness", "codex"], "unregister");
+        yield return () => (["register", "--name", "demo", "--except-harness", "cursor", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--except-harness", "all", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--except-harness", "claude-code", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "all", "--except-harness", "claude-code", "--", "x.exe"], "register");
         yield return () => (["status", "--name", "demo", "--replace"], "status");
         yield return () => (["status", "--name", "demo", "--timeout", "0"], "status");
+        yield return () => (["status", "--name", "demo", "--timeout", "3601"], "status");
         yield return () => (["status", "--name", "demo", "--owned-root", "relative"], "status");
         yield return () => (["status", "--name", "demo", "--owned-root", @"\\server"], "status");
         yield return () => (["status", "--name", "demo", "stray"], "status");
@@ -49,27 +43,23 @@ internal sealed partial class ContractTests
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", "cursor=" + @"C:\Tools\cursor.exe", "--", "x.exe"], "register");
         yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--take-over"], "unregister");
 
-        // The approval and the time limits: a word or a whole number of seconds, by register
-        // only; a word only for harnesses that have it, and a limit is refused when the call
-        // names a harness that lacks it. Each harness a row names is an executable no machine
-        // has, so not even a parser that let the row through could run a harness.
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "never", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "Approve", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--startup-timeout", "0", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--startup-timeout", "86401", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "1.5", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "60s", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600", "--tool-timeout", "700", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness-exe", @"claude-code=X:\none\claude.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness-exe", @"claude-code=X:\none\claude.exe", "--tool-timeout", "600", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", .. Nowhere, "--tool-approval", "prompt", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "prompt", "--", "x.exe"], "register");
-        yield return () => (["register", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
-        yield return () => (["status", "--name", "demo", .. Nowhere, "--tool-approval", "approve"], "status");
-        yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--harness-exe", @"claude-code=X:\none\claude.exe", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-approval", "unset"], "unregister");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--tool-approval", "never", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--tool-approval", "Approve", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--startup-timeout", "0", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--startup-timeout", "86401", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--tool-timeout", "1.5", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--tool-timeout", "60s", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--tool-timeout", "600", "--tool-timeout", "700", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--tool-approval", "prompt", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--tool-timeout", "600", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--tool-approval", "prompt", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--tool-approval", "prompt", "--", "x.exe"], "register");
+        yield return () => (["register", "--name", "demo", "--harness", "codex", "--tool-approval", "approve", "--tool-approval", "unset", "--", "x.exe"], "register");
+        yield return () => (["status", "--name", "demo", "--tool-approval", "approve"], "status");
+        yield return () => (["unregister", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--tool-approval", "unset"], "unregister");
 
-        yield return () => (["status", "--name", "demo", .. Nowhere, "--tool-timeout", "600"], "status");
-        yield return () => (["unregister", "--name", "demo", "--harness", "codex", "--harness-exe", @"codex=X:\none\codex.exe", "--tool-timeout", "600"], "unregister");
+        yield return () => (["status", "--name", "demo", "--tool-timeout", "600"], "status");
+        yield return () => (["unregister", "--name", "demo", "--harness", "codex", "--tool-timeout", "600"], "unregister");
         yield return () => (["describe", "--name", "demo"], "describe");
         yield return () => (["license", "--", "x"], "license");
     }
@@ -83,6 +73,8 @@ internal sealed partial class ContractTests
 
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(VersionLine().IsMatch(run.Output)).IsTrue();
+        var stamped = System.Diagnostics.FileVersionInfo.GetVersionInfo(Published.Require()).ProductVersion;
+        await Assert.That(run.Output).IsEqualTo(stamped + "\n");
         await Assert.That(run.Error).IsEmpty();
     }
 
@@ -96,7 +88,14 @@ internal sealed partial class ContractTests
     public async Task EveryUsageErrorIsOneJsonDocumentWithExitCode2((string[] Arguments, string? Verb) row)
     {
         using var scratch = Scratch.Create("usage");
-        var run = await Tool.RunAsync(Tool.Sandbox(scratch), [.. row.Arguments.Select(argument => argument is RowScratch ? scratch.Folder : argument)]);
+        // A parser regression must never turn a negative test into a call to an installed harness.
+        var arguments = row.Arguments;
+        if (row.Verb is "status" or "register" or "unregister")
+        {
+            arguments = [arguments[0], .. FakeHarnesses.Install(scratch).Arguments, .. arguments[1..]];
+        }
+
+        var run = await Tool.RunAsync(Tool.Sandbox(scratch), arguments);
 
         await Assert.That(run.ExitCode).IsEqualTo(2);
 
@@ -142,6 +141,10 @@ internal sealed partial class ContractTests
             foreach (var option in verb.GetProperty("options").EnumerateArray())
             {
                 var line = OptionLine(option);
+                var nameOfOption = option.GetProperty("name").GetString();
+                var repeatable = nameOfOption is "--env" or "--owned-root" or "--harness" or "--except-harness" or "--harness-exe";
+
+                await Assert.That(option.GetProperty("repeatable").GetBoolean()).IsEqualTo(repeatable).Because(line);
 
                 // An option too long for the column ends its own line.
                 await Assert.That(sections["OPTIONS"].Contains("  " + line + " ", StringComparison.Ordinal) || sections["OPTIONS"].Contains("  " + line + "\n", StringComparison.Ordinal)).IsTrue()
@@ -243,13 +246,9 @@ internal sealed partial class ContractTests
         }
     }
 
-    /// <summary>
-    /// The server's command line arrives exactly as given, through two hops of
-    /// argument quoting: spaces, quotes, an apostrophe, a non-ASCII letter, variables
-    /// in both spellings, an ampersand, an empty argument and a trailing backslash.
-    /// </summary>
+    /// <summary>The document has the command and every argument as they were given, an empty one included, and of the environment the names alone.</summary>
     [Test]
-    public async Task TheCommandLineArrivesUnchanged()
+    public async Task ADryRunReportsTheServersArgumentsInOrder()
     {
         using var scratch = Scratch.Create("arrives");
 
@@ -275,7 +274,7 @@ internal sealed partial class ContractTests
 
         await Assert.That(server.GetProperty("name").GetString()).IsEqualTo("demo");
         await Assert.That(server.GetProperty("command").GetString()).IsEqualTo(tail[0]);
-        await Assert.That(server.GetProperty("args").EnumerateArray().Select(argument => argument.GetString()!).ToList()).IsEquivalentTo(tail[1..]);
+        await Assert.That(server.GetProperty("args").EnumerateArray().Select(argument => argument.GetString()!).SequenceEqual(tail[1..])).IsTrue();
         await Assert.That(server.GetProperty("env").EnumerateArray().Select(name => name.GetString()!).ToList()).IsEquivalentTo(["DEMO_HOME"]);
         await Assert.That(document.RootElement.GetProperty("dryRun").GetBoolean()).IsTrue();
 
@@ -287,28 +286,13 @@ internal sealed partial class ContractTests
     private static Dictionary<string, string> Sections(string help)
     {
         var sections = new Dictionary<string, string>(StringComparer.Ordinal);
-        string? title = null;
-        var body = new List<string>();
+        // The captured heading and its body alternate after the introduction.
+        var parts = SectionTitle().Split(help);
 
-        foreach (var line in help.Split('\n'))
+        for (var index = 1; index < parts.Length; index += 2)
         {
-            if (SectionTitle().IsMatch(line))
-            {
-                if (title is not null)
-                {
-                    sections[title] = string.Join('\n', body);
-                }
-
-                title = line;
-                body.Clear();
-            }
-            else
-            {
-                body.Add(line);
-            }
+            sections.Add(parts[index], parts[index + 1]);
         }
-
-        sections[title!] = string.Join('\n', body);
 
         return sections;
     }
@@ -327,7 +311,7 @@ internal sealed partial class ContractTests
     [GeneratedRegex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\n$")]
     private static partial Regex VersionLine();
 
-    [GeneratedRegex("^[A-Z][A-Z ]+$")]
+    [GeneratedRegex("^([A-Z][A-Z ]+)$", RegexOptions.Multiline)]
     private static partial Regex SectionTitle();
 
     [GeneratedRegex(@"^  (--[a-z-]+)", RegexOptions.Multiline)]

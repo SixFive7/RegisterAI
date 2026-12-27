@@ -8,9 +8,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>RegisterAI.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
-    <!-- Support/FileNames.cs asks Windows for a file's short name and makes a hard
-         link through LibraryImport, and FirstLook.cs asks about a process, whose
-         marshalling code needs this. -->
+    <!-- Support/FileNames.cs asks for a short name and Support/VersionResources.cs
+         writes a version resource. LibraryImport generates their marshalling code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
@@ -22,11 +21,7 @@
     <!-- The decision tests call the product in process. The contract tests run
          the published executable instead; see Support/Published.cs. -->
     <ProjectReference Include="..\..\src\RegisterAI\RegisterAI.csproj" />
-    <!-- Built first so its output exists; the tests copy it under each harness's
-         name. Its models are also compiled in here, for the decision tests, and
-         what the harness start tests ask the process for. -->
-    <ProjectReference Include="..\FakeHarness\FakeHarness.csproj" ReferenceOutputAssembly="false" />
-    <Compile Include="..\FakeHarness\*.cs" Exclude="..\FakeHarness\Program.cs" LinkBase="Support" />
+    <ProjectReference Include="..\FakeHarness\FakeHarness.csproj" />
   </ItemGroup>
 
 </Project>

@@ -534,12 +534,15 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("TimeoutMs");
     }
 
-    /// <summary>A time limit that only the harness can work out is said to be not known.</summary>
+    /// <summary>A time limit that only the harness can work out, or that has no end, is said to be not known.</summary>
     [Test]
-    public async Task ATimeLimitThatIsNoNumberIsSaid()
+    [Arguments("!!js process.env.X")]
+    [Arguments("Infinity")]
+    [Arguments("1e999")]
+    public async Task ATimeLimitThatIsNoNumberIsSaid(string value)
     {
         using var bench = Installed("ds-expression");
-        await File.WriteAllTextAsync(bench.DeepSeekFile, $"- insert:\n    - id: demo\n      config:\n        serverName: demo\n        command: {bench.Server}\n        toolCallTimeoutMs: !!js process.env.X\n");
+        await File.WriteAllTextAsync(bench.DeepSeekFile, $"- insert:\n    - id: demo\n      config:\n        serverName: demo\n        command: {bench.Server}\n        toolCallTimeoutMs: {value}\n");
 
         foreach (var run in new[] { await RunAsync(bench, "status"), await RunAsync(bench, "register", "--", bench.Server) })
         {
@@ -657,6 +660,22 @@ internal sealed class DeepSeekHarnessTests
 
             await Assert.That((removed.Action, removed.Error)).IsEqualTo((Change.Failed, $"'{bench.DeepSeekFile}' was not changed: DeepSeek Harness still has the entry without it."));
             await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(before);
+        }
+    }
+
+    /// <summary>RegisterAI's own row can have a time limit that a later row changes. That is no success.</summary>
+    [Test]
+    public async Task ATimeLimitThatAnotherRowChangesIsNotReportedAsSet()
+    {
+        using var bench = Installed("ds-over");
+        _ = await RunAsync(bench, "register", "--tool-timeout", "5", "--", bench.Server);
+        await File.AppendAllTextAsync(bench.DeepSeekFile, Hand.Replace("by-hand", "mcp-server-demo", StringComparison.Ordinal).Replace(Theirs, bench.Server, StringComparison.Ordinal).TrimEnd() + "\n        toolCallTimeoutMs: 12000\n");
+
+        foreach (var options in new string[][] { ["--dry-run"], [] })
+        {
+            var result = await RunAsync(bench, "register", ["--tool-timeout", "5", .. options, "--", bench.Server]);
+
+            await Assert.That((result.Action, result.Error)).IsEqualTo((Change.None, $"'{bench.DeepSeekFile}' was not changed: DeepSeek Harness does not read the new entry back as it was asked for."));
         }
     }
 }

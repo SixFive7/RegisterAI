@@ -74,6 +74,7 @@ internal sealed partial class ChangelogTests
     [Arguments("## [Unreleased]\n\n", "")]
     [Arguments("## [9.9.9] - 2026-01-01", "## [v9.9.9] - 2026-01-01")]
     [Arguments("## [9.9.9] - 2026-01-01", "## [9.9.9]")]
+    [Arguments("## [9.9.8] - 2025-12-31", "## [9.9.9] - 2025-12-31")]
     [Arguments("The release before.", "### Added")]
     [Arguments("### Fixed", "### Improved")]
     [Arguments("### Fixed", "### Added")]
@@ -153,6 +154,9 @@ internal sealed partial class ChangelogTests
         wrong.AddRange(sections.Skip(1).Where(section => !section.StartsWith("## [Unreleased]\n", StringComparison.Ordinal) && !Released().IsMatch(section))
             .Select(section => $"This is not '## [1.2.3] - 2026-01-01' with a paragraph below it: {section.Split('\n')[0]}"));
 
+        wrong.AddRange(Version().Matches(changelog).CountBy(found => found.Value).Where(found => found.Value > 1)
+            .Select(found => $"This version has more than one section: {found.Key}"));
+
         foreach (var section in sections.Skip(1))
         {
             var groups = Group().Matches(section).Select(group => Array.IndexOf(Groups, group.Groups[1].Value)).ToList();
@@ -175,6 +179,9 @@ internal sealed partial class ChangelogTests
 
     [GeneratedRegex(@"^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}\n\n[^#\s-]")]
     private static partial Regex Released();
+
+    [GeneratedRegex(@"^## \[[^]]*\]", RegexOptions.Multiline)]
+    private static partial Regex Version();
 
     [GeneratedRegex("^### (.*)$", RegexOptions.Multiline)]
     private static partial Regex Group();
