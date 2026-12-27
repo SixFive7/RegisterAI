@@ -5,24 +5,12 @@ using System.Text.Json;
 
 namespace RegisterAI.Harnesses;
 
-/// <summary>Finds a harness's program, and says where it looked when there is none.</summary>
 internal static class Finder
 {
-    /// <summary>
-    /// The program <c>--harness-exe</c> names, else the first on PATH, in <c>.local\bin</c>
-    /// and in the harness's own places that is the harness and can be started.
-    /// </summary>
-    /// <param name="harness">The harness.</param>
-    /// <param name="request">The request, for <c>--harness-exe</c>.</param>
-    /// <param name="machine">Where to look.</param>
-    /// <returns>A full path, or null.</returns>
+    /// <summary>Finds a harness's program. A path the caller gave takes the place of the search.</summary>
     public static string? Locate(Harness harness, Request request, Machine machine) => Search(harness, request, machine, [], []);
 
-    /// <summary>The sentence for a harness that was not found: every place looked, and every file passed over with why.</summary>
-    /// <param name="harness">The harness.</param>
-    /// <param name="request">The request.</param>
-    /// <param name="machine">The machine.</param>
-    /// <returns>The sentence.</returns>
+    /// <summary>The sentence for a harness that was not found: where it was looked for, and why each candidate was passed over.</summary>
     public static string NotFound(Harness harness, Request request, Machine machine)
     {
         var info = harness.Info;
@@ -43,15 +31,10 @@ internal static class Finder
         return $"{info.Executable} was not found {string.Join(", ", places.SkipLast(1))} or {places[^1]}, {consequence}.{over}";
     }
 
-    /// <summary>The entries of this process's PATH, in order, without surrounding quotes.</summary>
-    /// <param name="machine">The machine.</param>
-    /// <returns>The folders.</returns>
-    public static IEnumerable<string> PathFolders(Machine machine)
-    {
-        return (machine.Variable("PATH") ?? string.Empty)
+    public static IEnumerable<string> PathFolders(Machine machine) =>
+        (machine.Variable("PATH") ?? string.Empty)
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(folder => folder.Trim('"'));
-    }
 
     private static string? Search(Harness harness, Request request, Machine machine, List<string> places, List<string> passed)
     {
@@ -96,7 +79,7 @@ internal static class Finder
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
         {
-            // A place that cannot be read, or holds something else than its program writes, holds nothing.
+            // A folder that cannot be opened, or an installer's file that cannot be read, gives no candidate.
         }
 
         return null;

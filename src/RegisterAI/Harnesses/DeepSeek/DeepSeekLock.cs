@@ -9,11 +9,8 @@ using System.Text;
 namespace RegisterAI.Harnesses.DeepSeek;
 
 /// <summary>
-/// The lock DeepSeek Harness takes before it writes one of its files, as its own package
-/// <c>dsh-atomic-write</c> does it at 0.3.0-rc.4: a file beside it that only one writer can
-/// create, with that writer's process id and a line feed. A lock whose process is gone is
-/// removed under a claim, a file named for what the lock holds, so that of two writers that
-/// find it neither removes the lock the other has just made.
+/// The harness's own lock: a file with the number of the process that holds it. One that was left behind is claimed
+/// first, under a name made from its content, so that no writer deletes the lock another has just taken.
 /// </summary>
 internal sealed class DeepSeekLock : IDisposable
 {
@@ -27,7 +24,6 @@ internal sealed class DeepSeekLock : IDisposable
         _path = path;
     }
 
-    /// <summary>Takes the lock at a path, or gives null when it is still held after the wait.</summary>
     public static async Task<IDisposable?> TakeAsync(string path, TimeSpan wait)
     {
         for (var clock = Stopwatch.StartNew(); ; await Task.Delay(TimeSpan.FromMilliseconds(50)))
@@ -38,7 +34,7 @@ internal sealed class DeepSeekLock : IDisposable
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException && (Path.Exists(path) || clock.Elapsed < wait))
             {
-                // Held, or on its way out. Without a lock at the end, the folder cannot be written, and that is thrown.
+                // Another writer has the lock, or the folder cannot be written yet.
             }
 
             RemoveAbandoned(path);
@@ -50,7 +46,7 @@ internal sealed class DeepSeekLock : IDisposable
         }
     }
 
-    /// <summary>Lets go of the lock. One that cannot be removed names this process, so the next writer removes it.</summary>
+    /// <summary>Gives the lock back. One that cannot be deleted counts as left behind once this process has ended.</summary>
     public void Dispose()
     {
         try
@@ -59,7 +55,7 @@ internal sealed class DeepSeekLock : IDisposable
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // Another program has it open for a moment.
+            // Another program has it open.
         }
     }
 
@@ -71,7 +67,7 @@ internal sealed class DeepSeekLock : IDisposable
             {
                 using var claim = new DeepSeekLock(path + ".takeover-" + Convert.ToHexStringLower(SHA256.HashData(held))[..16]);
 
-                // Between the two readings another writer may have taken it over.
+                // Looked at again under the claim: another writer can have replaced the lock.
                 if (held.AsSpan().SequenceEqual(Abandoned(path)))
                 {
                     File.Delete(path);
@@ -80,11 +76,11 @@ internal sealed class DeepSeekLock : IDisposable
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // Another writer was first: what is left is there for the next try.
+            // Another writer was first.
         }
     }
 
-    /// <summary>What a lock holds when its process is gone. Anything but a number and a line feed may be half written, and proves nothing.</summary>
+    /// <summary>The content of a lock whose process has ended, or null. One without a whole number and a line end is still being written.</summary>
     private static byte[]? Abandoned(string path) =>
         SettingsFile.Read(path) is [.. var number, (byte)'\n'] held && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var process)
             && process > 0 && SettingsFile.Ended((uint)process, DateTime.MaxValue) ? held : null;

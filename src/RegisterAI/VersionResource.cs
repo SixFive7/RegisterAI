@@ -5,18 +5,9 @@ using System.Diagnostics;
 
 namespace RegisterAI;
 
-/// <summary>What a file's version resource says it is, read without starting the file.</summary>
-/// <remarks>
-/// <see cref="FileVersionInfo"/> asks Windows for the resource with
-/// <c>GetFileVersionInfoEx</c>, which reads it out of the file inside this process and starts
-/// no process of its own. It reads the strings of the first translation the resource lists.
-/// A file with no version resource, such as a script, reads as having no product name.
-/// </remarks>
+/// <summary>Reads the product name of a program from the file itself.</summary>
 internal static class VersionResource
 {
-    /// <summary>The product name in a file's version resource.</summary>
-    /// <param name="file">A full path.</param>
-    /// <returns>The name, or null when the file has none that can be read.</returns>
     public static string? ProductName(string file)
     {
         try

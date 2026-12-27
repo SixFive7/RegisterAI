@@ -7,59 +7,28 @@ using RegisterAI.Harnesses;
 
 namespace RegisterAI;
 
-/// <summary>The verbs.</summary>
 internal enum Verb
 {
-    /// <summary>Report what is registered.</summary>
     Status,
-
-    /// <summary>Make the entry exist.</summary>
     Register,
-
-    /// <summary>Remove the caller's own entry.</summary>
     Unregister,
-
-    /// <summary>The contract as JSON.</summary>
     Describe,
-
-    /// <summary>The licence terms.</summary>
     License,
-
-    /// <summary>The contract as text.</summary>
     Help,
 }
 
-/// <summary>Whether a verb takes the server's command line after <c>--</c>.</summary>
+/// <summary>Whether a verb takes the server's command line after --.</summary>
 internal enum Tail
 {
-    /// <summary>No command line.</summary>
     None,
-
-    /// <summary>A command line may follow.</summary>
     Optional,
-
-    /// <summary>A command line must follow.</summary>
     Required,
 }
 
-/// <summary>One option in the table that feeds the parser, the help text and <c>describe</c>.</summary>
-/// <param name="Name">The option, with its dashes.</param>
-/// <param name="Value">The value's placeholder, or null for a flag.</param>
-/// <param name="Summary">What it does, in one or two sentences.</param>
-/// <param name="Repeatable">Whether it may be given more than once.</param>
-/// <param name="Values">The values it accepts, when that is a fixed list.</param>
+/// <summary>Value is the placeholder in the help, null for a flag. Values lists the words of a fixed choice.</summary>
 internal sealed record OptionSpec(string Name, string? Value, string Summary, bool Repeatable = false, IReadOnlyList<string>? Values = null);
 
-/// <summary>One verb in the table.</summary>
-/// <param name="Verb">The verb.</param>
-/// <param name="Name">Its word.</param>
-/// <param name="Writes">Whether it can change a harness's configuration.</param>
-/// <param name="Summary">What it does, in one line.</param>
-/// <param name="Usage">Its usage line, after the tool's name and the verb.</param>
-/// <param name="Required">The options it requires.</param>
-/// <param name="Optional">The options it accepts besides those.</param>
-/// <param name="Tail">Whether a command line follows <c>--</c>.</param>
-/// <param name="Examples">Example argument vectors, after the tool's name.</param>
+/// <summary>Usage is what follows the verb. An example starts with it.</summary>
 internal sealed record VerbSpec(
     Verb Verb,
     string Name,
@@ -71,126 +40,82 @@ internal sealed record VerbSpec(
     Tail Tail,
     IReadOnlyList<IReadOnlyList<string>> Examples);
 
-/// <summary>A time limit in an entry that more than one harness can have, each under a key of its own.</summary>
 internal enum Setting
 {
-    /// <summary>How long the harness waits for the server to start.</summary>
     StartupTimeout,
-
-    /// <summary>How long the harness waits for one call of a tool.</summary>
     ToolTimeout,
 }
 
-/// <summary>A command line that was understood.</summary>
 internal sealed record Request
 {
-    /// <summary>The verb.</summary>
     public required Verb Verb { get; init; }
 
-    /// <summary>The server's name in the harness.</summary>
     public string Name { get; init; } = string.Empty;
 
-    /// <summary>The harnesses asked about, in the fixed order, each once.</summary>
+    /// <summary>In the order of the report, each once.</summary>
     public IReadOnlyList<Harness> Harnesses { get; init; } = [];
 
-    /// <summary>Whether every harness was asked for, as <c>all</c> or by naming none, which changes when exit code 5 applies.</summary>
+    /// <summary>False when each harness was named, also when that is all of them: one that is missing then gives exit code 5.</summary>
     public bool AllHarnesses { get; init; }
 
-    /// <summary>The harnesses among them that the call leaves out: each is read and not written.</summary>
+    /// <summary>Harnesses that are read, last, and not written.</summary>
     public IReadOnlyList<Harness> Excepted { get; init; } = [];
 
-    /// <summary>Folders under which a command is the caller's own.</summary>
     public IReadOnlyList<string> OwnedRoots { get; init; } = [];
 
-    /// <summary>Environment variables for the server, in the order given.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Environment { get; init; } = [];
 
-    /// <summary>Rewrite the caller's own entry even when it matches.</summary>
     public bool Replace { get; init; }
 
-    /// <summary>Replace a foreign entry.</summary>
     public bool TakeOver { get; init; }
 
-    /// <summary>Decide and report, and run nothing that writes.</summary>
     public bool DryRun { get; init; }
 
-    /// <summary>The budget for the whole run.</summary>
+    /// <summary>The time for the whole run, all harnesses together.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(CommandLine.DefaultTimeoutSeconds);
 
-    /// <summary>Executables named with <c>--harness-exe</c>.</summary>
     public IReadOnlyDictionary<Harness, string> HarnessExecutables { get; init; } = new Dictionary<Harness, string>();
 
-    /// <summary>The server's command, or null when none followed <c>--</c>.</summary>
     public string? Command { get; init; }
 
-    /// <summary>The server's arguments.</summary>
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
-    /// <summary>
-    /// What <c>--tool-approval</c> asks for: <see cref="ApprovalWords.Approve"/>,
-    /// <see cref="ApprovalWords.Unset"/>, a word every harness asked for has of its own, or
-    /// null when the option was left out.
-    /// </summary>
     public string? ToolApproval { get; init; }
 
-    /// <summary>The time limits the call names, in whole seconds, or null to remove one. A limit not named is not here.</summary>
+    /// <summary>In seconds. A limit that is absent here stays as it is, and null removes it.</summary>
     public IReadOnlyDictionary<Setting, int?> Settings { get; init; } = new Dictionary<Setting, int?>();
 
-    /// <summary>This request with every variable's value replaced, for what is shown.</summary>
-    /// <param name="mark">What stands in the place of each value.</param>
-    /// <returns>The request.</returns>
     public Request Masked(string mark) => this with { Environment = [.. Environment.Select(pair => KeyValuePair.Create(pair.Key, mark))] };
 }
 
-/// <summary>What a command line asks for.</summary>
 internal enum Outcome
 {
-    /// <summary>Run a verb.</summary>
     Run,
-
-    /// <summary>Print the version.</summary>
     Version,
-
-    /// <summary>Print help text.</summary>
     Help,
-
-    /// <summary>Report a usage error.</summary>
     Usage,
 }
 
-/// <summary>The parser's answer.</summary>
-/// <param name="Outcome">What to do.</param>
-/// <param name="Request">The request, for <see cref="Outcome.Run"/>.</param>
-/// <param name="Verb">The verb the text or error is about, when one was recognised.</param>
-/// <param name="Error">The usage error.</param>
-/// <param name="ExitCode">The exit code for help text: 0 when asked for, 2 when no arguments were given.</param>
+/// <summary>What the command line asks for. Help that nobody asked for, on an empty command line, exits 2.</summary>
 internal sealed record Parsed(Outcome Outcome, Request? Request = null, VerbSpec? Verb = null, string? Error = null, int ExitCode = 0);
 
-/// <summary>
-/// The command-line table and its parser. One table feeds parsing, the help text and
-/// <c>describe</c>, so the three cannot disagree.
-/// </summary>
+/// <summary>The tables of verbs and options, which the parser, help and describe share, and the parser.</summary>
 internal static partial class CommandLine
 {
-    /// <summary>The default budget, in seconds.</summary>
     public const int DefaultTimeoutSeconds = 30;
 
-    /// <summary>The longest budget accepted, in seconds.</summary>
     public const int MaximumTimeoutSeconds = 3600;
 
-    /// <summary>The longest time limit an entry is given, in seconds: a day.</summary>
     public const int MaximumLimitSeconds = 86400;
 
-    /// <summary>The option that sets each time limit, and what the harness then waits for.</summary>
     public static readonly (string Option, Setting Setting, string What)[] Limits = [("--startup-timeout", Setting.StartupTimeout, "the server to start"), ("--tool-timeout", Setting.ToolTimeout, "one call of a tool")];
 
     private static readonly string[] HarnessWords = [.. HarnessList.All.Select(harness => harness.Info.Id), "all"];
 
-    /// <summary>Every option, in the order help lists them.</summary>
     public static IReadOnlyList<OptionSpec> Options { get; } =
     [
         new("--name", "server", "The server's name in the harness. Letters, digits, '-' and '_'."),
-        new("--owned-root", "dir", "An entry whose command resolves to a file under <dir> is the caller's own. Repeatable. An entry naming exactly <command> is also the caller's own. Every other entry is foreign and is never changed.", Repeatable: true),
+        new("--owned-root", "dir", "A full path. Repeatable. A local entry belongs to the caller if its command matches <command> or resolves to a file under <dir>. Only register with --take-over can replace a foreign entry.", Repeatable: true),
         new("--env", "KEY=VALUE", "An environment variable for the server. Repeatable. Values are never echoed.", Repeatable: true),
         new(ApprovalWords.Option, "word", ApprovalText(), Values: [.. HarnessList.All.SelectMany(harness => Words(harness.Info)).Distinct()]),
         new("--replace", null, "Rewrite the caller's own entry even when it already matches."),
@@ -203,7 +128,6 @@ internal static partial class CommandLine
         new("--harness-exe", "id=path", "Seldom needed: use this executable for a harness, in place of the search. Not a batch file, unless the harness is looked for as one. Repeatable.", Repeatable: true),
     ];
 
-    /// <summary>Every verb, in the order help lists them.</summary>
     public static IReadOnlyList<VerbSpec> Verbs { get; } =
     [
         new(
@@ -243,10 +167,8 @@ internal static partial class CommandLine
         new(Verb.Help, "help", Writes: false, "Print this text, or one verb's part of it.", "[verb]", [], [], Tail.None, [["help", "register"]]),
     ];
 
-    /// <summary>The words <c>--tool-approval</c> takes for a harness.</summary>
     private static string[] Words(HarnessInfo harness) => [ApprovalWords.Approve, ApprovalWords.Unset, .. harness.ApprovalWords];
 
-    /// <summary>Words as a sentence lists them: <c>a, b or c</c>.</summary>
     private static string Either(IReadOnlyList<string> words) => string.Join(", ", words.SkipLast(1)) + " or " + words[^1];
 
     private static string ApprovalText() =>
@@ -256,14 +178,8 @@ internal static partial class CommandLine
     private static string LimitText(string what, Setting setting) =>
         $"Seldom needed: how long the harness waits for {what}, a whole number of seconds from 1 to {MaximumLimitSeconds}, or unset for the harness's own limit. Not given, it is left as it is. {string.Join(" and ", HarnessList.All.Where(harness => harness.Info.Settings.Contains(setting)).Select(harness => harness.Info.Name))} get it; in a call for every harness, the result of another says in an advice that RegisterAI sets none there.";
 
-    /// <summary>An option's row.</summary>
-    /// <param name="name">The option, with its dashes.</param>
-    /// <returns>The row.</returns>
     public static OptionSpec Option(string name) => Options.Single(option => option.Name == name);
 
-    /// <summary>Reads a command line.</summary>
-    /// <param name="args">The arguments, as the process received them.</param>
-    /// <returns>What they ask for.</returns>
     public static Parsed Parse(IReadOnlyList<string> args)
     {
         if (args.Count is 0)
@@ -479,9 +395,8 @@ internal static partial class CommandLine
             return Usage(spec, $"--timeout '{seconds}' is not a whole number of seconds from 1 to {MaximumTimeoutSeconds}.");
         }
 
-        // A harness that lacks a word would be left asking or not asking otherwise than the
-        // call says, so nothing runs for any of them. A time limit is refused only for a harness
-        // the call names: one that names none cannot know which has it, and each says so.
+        // Every selected harness must accept the approval word. Only explicitly named
+        // harnesses must support each requested time limit.
         var approval = one(ApprovalWords.Option);
 
         if (approval is not null && harnesses.Find(harness => !Words(harness.Info).Contains(approval))?.Info is { } without)
@@ -539,8 +454,7 @@ internal static partial class CommandLine
 
             var full = Path.GetFullPath(path);
 
-            // cmd.exe runs a batch file, and would expand and drop characters of the arguments.
-            // A harness that is looked for as one reads it, and starts what it names.
+            // A harness may use a batch file to locate its executable. Never run the batch file.
             if (HarnessProcess.IsBatchFile(full) && !HarnessProcess.IsBatchFile(harness.Info.Executable))
             {
                 return Usage(spec, $"--harness-exe {word}= '{path}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way. Name the program it runs.");

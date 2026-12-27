@@ -8,59 +8,37 @@ using Microsoft.Win32.SafeHandles;
 namespace RegisterAI;
 
 /// <summary>
-/// The two streams this tool writes, owned in one place.
+/// The only way to stdout and stderr. It calls WriteFile itself, because .NET's console streams say nothing
+/// when the reader has gone.
 /// </summary>
-/// <remarks>
-/// <para>
-/// stdout carries exactly one document per run: a JSON document for
-/// <c>status</c>, <c>register</c>, <c>unregister</c>, <c>describe</c> and every usage
-/// error, and plain text for <c>help</c>, <c>license</c> and <c>--version</c>. stderr
-/// carries diagnostics a person may want and a program can ignore.
-/// </para>
-/// <para>
-/// Both are written as UTF-8 without a byte order mark and with LF line ends,
-/// whatever the console's code page is. <c>System.Console</c> is banned in the product
-/// (<c>BannedSymbols.txt</c>), here too: its streams drop what a closed pipe, a missing
-/// handle or one that cannot be written does not take, and say nothing.
-/// </para>
-/// </remarks>
 internal sealed partial class Terminal : IDisposable
 {
     private readonly SafeFileHandle _output;
     private readonly SafeFileHandle _error;
 
-    /// <summary>The process's own stdout and stderr, which are not this tool's to close.</summary>
+    /// <summary>A standard handle, which is never closed here.</summary>
     public Terminal()
     {
         _output = new SafeFileHandle(GetStdHandle(-11), ownsHandle: false);
         _error = new SafeFileHandle(GetStdHandle(-12), ownsHandle: false);
     }
 
-    /// <summary>Two handles a test opened.</summary>
-    /// <param name="output">Where the document goes.</param>
-    /// <param name="error">Where diagnostics go.</param>
     public Terminal(SafeFileHandle output, SafeFileHandle error)
     {
         _output = output;
         _error = error;
     }
 
-    /// <summary>UTF-8 with no byte order mark.</summary>
     public static UTF8Encoding Utf8 { get; } = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    /// <summary>Writes the run's document to stdout.</summary>
-    /// <param name="document">The document.</param>
-    /// <returns>Why it was not written whole, in Windows' words, or null when it was.</returns>
+    /// <summary>Writes the document. Returns why it did not get there whole, or null.</summary>
     public string? WriteOutput(byte[] document) => Write(_output, document);
 
-    /// <summary>Writes text to stderr with LF line ends. Where that fails there is no other place to say so.</summary>
-    /// <param name="text">The text.</param>
     public void WriteDiagnostic(string text)
     {
         _ = Write(_error, Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         _output.Dispose();
@@ -76,7 +54,7 @@ internal sealed partial class Terminal : IDisposable
                 return Marshal.GetLastPInvokeErrorMessage();
             }
 
-            // A pipe that does not wait for its reader takes nothing once it is full.
+            // A pipe that does not wait takes nothing when it is full, and calls that a success.
             if (written is 0)
             {
                 return "It takes no more.";
@@ -88,11 +66,9 @@ internal sealed partial class Terminal : IDisposable
         return null;
     }
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll")]
     private static partial nint GetStdHandle(int which);
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool WriteFile(SafeFileHandle file, ReadOnlySpan<byte> bytes, int count, out int written, nint overlapped);

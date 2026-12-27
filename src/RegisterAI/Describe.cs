@@ -6,18 +6,9 @@ using RegisterAI.Harnesses;
 
 namespace RegisterAI;
 
-/// <summary>
-/// The contract as JSON, for a program or an agent: the verbs and options from the
-/// table the parser reads, the harnesses, the published words, the exit codes and the
-/// schema of every other document.
-/// </summary>
 internal static class Describe
 {
-    /// <summary>
-    /// The JSON Schema of the documents status, register and unregister write, and of a
-    /// usage error. The quoted placeholders are replaced with the published words, so the
-    /// schema cannot list a word the tool does not use.
-    /// </summary>
+    /// <summary>Schema() fills the placeholders from the same tables as the report writer.</summary>
     private const string OutputSchema =
         """
         {
@@ -151,8 +142,6 @@ internal static class Describe
         }
         """;
 
-    /// <summary>The schema with the published words in place.</summary>
-    /// <returns>The JSON text.</returns>
     public static string Schema() =>
         OutputSchema
             .Replace("\"@EXITCODES@\"", "[" + string.Join(", ", Vocabulary.ExitCodes.Select(code => code.Code)) + "]", StringComparison.Ordinal)
@@ -161,8 +150,6 @@ internal static class Describe
             .Replace("\"@ADVICE@\"", Array(Vocabulary.Advice.Select(advice => advice.Code)), StringComparison.Ordinal)
             .Replace("\"@HARNESSES@\"", Array(HarnessList.All.Select(harness => harness.Info.Id)), StringComparison.Ordinal);
 
-    /// <summary>The describe document.</summary>
-    /// <returns>Its bytes.</returns>
     public static byte[] Document() =>
         Json.Document(writer =>
         {
@@ -220,15 +207,11 @@ internal static class Describe
             writer.WriteEndArray();
 
             writer.WritePropertyName("output");
-            using (var schema = JsonDocument.Parse(Schema()))
-            {
-                schema.RootElement.WriteTo(writer);
-            }
+            JsonElement.Parse(Schema()).WriteTo(writer);
 
             writer.WriteEndObject();
         });
 
-    /// <summary>The published word for how a harness's entry is read or written.</summary>
     private static string Way(bool file) => file ? "file" : "harness-command";
 
     private static void WriteVerb(Utf8JsonWriter writer, VerbSpec verb)
@@ -273,13 +256,7 @@ internal static class Describe
         writer.WriteStartArray("examples");
         foreach (var example in verb.Examples)
         {
-            writer.WriteStartArray();
-            foreach (var argument in example)
-            {
-                writer.WriteStringValue(argument);
-            }
-
-            writer.WriteEndArray();
+            writer.WriteStrings(example);
         }
 
         writer.WriteEndArray();
@@ -301,8 +278,7 @@ internal static class Describe
         writer.WriteEndArray();
     }
 
-    // The published words are lower-case letters, digits and hyphens, so quoting them
-    // needs no escaping.
+    // Published words contain only lowercase ASCII letters, digits and hyphens.
     private static string Array(IEnumerable<string> words) =>
         "[" + string.Join(", ", words.Select(word => "\"" + word + "\"")) + "]";
 }

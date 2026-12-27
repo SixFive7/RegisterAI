@@ -6,13 +6,13 @@ using RegisterAI.Harnesses;
 
 namespace RegisterAI;
 
-/// <summary>The help text, rendered from the same tables the parser and <c>describe</c> read.</summary>
+/// <summary>The help, made from the same tables as describe.</summary>
 internal static class HelpText
 {
     private const int Width = 100;
     private const int OptionColumn = 28;
 
-    /// <summary>What RegisterAI does and does not do, a sentence or two on each line of the help text, and the summary of <c>describe</c>.</summary>
+    /// <summary>What RegisterAI is, also in describe.</summary>
     public static IReadOnlyList<string> Summary { get; } =
     [
         "Registers a local MCP server with coding harnesses, by running each harness's own command where it has one.",
@@ -22,8 +22,6 @@ internal static class HelpText
         "It writes nothing in the registry.",
     ];
 
-    /// <summary>The whole contract, as a person reads it.</summary>
-    /// <returns>The text, ending in a line feed.</returns>
     public static string Full()
     {
         var text = new StringBuilder();
@@ -96,9 +94,6 @@ internal static class HelpText
         return text.ToString();
     }
 
-    /// <summary>One verb's part of the help text.</summary>
-    /// <param name="verb">The verb.</param>
-    /// <returns>The text, ending in a line feed.</returns>
     public static string For(VerbSpec verb)
     {
         var text = new StringBuilder();
@@ -132,26 +127,16 @@ internal static class HelpText
         return text.ToString();
     }
 
-    /// <summary>An option's value as help shows it: <c>&lt;server&gt;</c>, <c>KEY=VALUE</c>, <c>&lt;id&gt;=&lt;path&gt;</c>.</summary>
-    /// <param name="option">The option.</param>
-    /// <returns>The placeholder, or an empty string for a flag.</returns>
+    /// <summary>An option's placeholder as the help shows it: a word in lower case gets angle brackets, KEY=VALUE none.</summary>
     public static string Placeholder(OptionSpec option) =>
         option.Value is null
             ? string.Empty
             : string.Join('=', option.Value.Split('=').Select(part => part.Any(char.IsLower) ? "<" + part + ">" : part));
 
-    /// <summary>An argument vector as a PowerShell or bash line, single-quoting what a shell would change.</summary>
-    /// <param name="arguments">The arguments after the tool's name.</param>
-    /// <returns>The line.</returns>
     public static string Example(IEnumerable<string> arguments) =>
         "registerai " + string.Join(' ', arguments.Select(Quote));
 
-    /// <summary>
-    /// An argument as PowerShell and bash read it unchanged: bare when it is plain,
-    /// otherwise in single quotes, inside which neither shell expands anything.
-    /// </summary>
-    /// <param name="argument">The argument.</param>
-    /// <returns>The quoted argument.</returns>
+    /// <summary>An argument as PowerShell takes it literally. The examples have none that bash would read otherwise.</summary>
     public static string Quote(string argument) =>
         argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "-_.:/=".Contains(character, StringComparison.Ordinal))
             ? argument
@@ -163,8 +148,6 @@ internal static class HelpText
         {
             var left = Placeholder(option) is { Length: > 0 } placeholder ? option.Name + " " + placeholder : option.Name;
 
-            // An option too long for the column has a line of its own, and its summary
-            // starts on the next line at the column.
             if (left.Length >= OptionColumn - 2)
             {
                 _ = text.Append("  ").Append(left).Append('\n');

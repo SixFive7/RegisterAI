@@ -5,20 +5,16 @@ using System.Text.Json;
 
 namespace RegisterAI;
 
-/// <summary>
-/// The documents status, register, unregister and a usage error write. Every one has
-/// the same keys; <c>server</c> and <c>results</c> are empty or null where a verb has
-/// nothing to say in them.
-/// </summary>
+/// <summary>Writes the document of a run or of a usage error. A result of status has the entry's fields beside its own.</summary>
 internal static class Report
 {
-    /// <summary>A run without results: a command line that was not understood, or a defect in this tool.</summary>
-    /// <param name="exitCode">The exit code.</param>
-    /// <param name="error">What was wrong.</param>
-    /// <param name="verb">The verb, when one was recognised.</param>
-    /// <param name="request">What was asked, when it was understood.</param>
-    /// <returns>The document.</returns>
     public static byte[] Stopped(int exitCode, string error, string? verb, Request? request = null) =>
+        Write(verb, request, exitCode, error, []);
+
+    public static byte[] Document(Request request, EngineResult result) =>
+        Write(Name(request.Verb), request, result.ExitCode, null, result.Results);
+
+    private static byte[] Write(string? verb, Request? request, int exitCode, string? error, IReadOnlyList<HarnessResult> results) =>
         Json.Document(writer =>
         {
             writer.WriteStartObject();
@@ -37,99 +33,84 @@ internal static class Report
             }
 
             writer.WriteStartArray("results");
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-        });
 
-    /// <summary>A run's results.</summary>
-    /// <param name="request">What was asked.</param>
-    /// <param name="result">What was found and done.</param>
-    /// <returns>The document.</returns>
-    public static byte[] Document(Request request, EngineResult result) =>
-        Json.Document(writer =>
-        {
-            writer.WriteStartObject();
-            writer.WriteHeader(Name(request.Verb));
-            writer.WriteBoolean("dryRun", request.DryRun);
-            writer.WriteNumber("exitCode", result.ExitCode);
-            writer.WriteNull("error");
-            WriteServer(writer, request);
-            writer.WriteStartArray("results");
-
-            foreach (var item in result.Results)
+            foreach (var item in results)
             {
-                writer.WriteStartObject();
-                writer.WriteString("harness", item.Harness.Info.Id);
-                writer.WriteString("harnessName", item.Harness.Info.Name);
-                writer.WriteString("harnessPath", item.HarnessPath);
-                writer.WriteString("config", item.Config);
-
-                if (request.Verb is Verb.Status)
-                {
-                    WriteEntryFields(writer, item.Before);
-                }
-                else
-                {
-                    writer.WriteStartObject("before");
-                    WriteEntryFields(writer, item.Before);
-                    writer.WriteEndObject();
-                    writer.WriteString("action", item.Action.Word());
-                    writer.WriteStartObject("after");
-                    WriteEntryFields(writer, item.After);
-                    writer.WriteEndObject();
-                    writer.WriteStartArray("ran");
-
-                    foreach (var ran in item.Ran)
-                    {
-                        writer.WriteStartObject();
-                        writer.WriteStrings("argv", ran.Argv);
-
-                        if (ran.ExitCode is { } code)
-                        {
-                            writer.WriteNumber("exitCode", code);
-                        }
-                        else
-                        {
-                            writer.WriteNull("exitCode");
-                        }
-
-                        writer.WriteBoolean("timedOut", ran.TimedOut);
-                        writer.WriteEndObject();
-                    }
-
-                    writer.WriteEndArray();
-                    writer.WriteString("said", item.Said);
-                }
-
-                writer.WriteStartArray("advice");
-
-                foreach (var advice in item.Advice)
-                {
-                    writer.WriteStartObject();
-                    writer.WriteString("code", advice.Code);
-                    writer.WriteString("text", advice.Text);
-                    writer.WriteEndObject();
-                }
-
-                writer.WriteEndArray();
-
-                if (request.Verb is not Verb.Status)
-                {
-                    writer.WriteString("manual", item.Manual);
-                }
-
-                writer.WriteString("error", item.Error);
-                writer.WriteEndObject();
+                WriteResult(writer, item, request?.Verb is Verb.Status);
             }
 
             writer.WriteEndArray();
             writer.WriteEndObject();
         });
 
-    /// <summary>The server block: what arrived, with environment values left out.</summary>
-    /// <param name="writer">The writer.</param>
-    /// <param name="request">What was asked.</param>
-    public static void WriteServer(Utf8JsonWriter writer, Request request)
+    private static void WriteResult(Utf8JsonWriter writer, HarnessResult item, bool status)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("harness", item.Harness.Info.Id);
+        writer.WriteString("harnessName", item.Harness.Info.Name);
+        writer.WriteString("harnessPath", item.HarnessPath);
+        writer.WriteString("config", item.Config);
+
+        if (status)
+        {
+            WriteEntryFields(writer, item.Before);
+        }
+        else
+        {
+            writer.WriteStartObject("before");
+            WriteEntryFields(writer, item.Before);
+            writer.WriteEndObject();
+            writer.WriteString("action", item.Action.Word());
+            writer.WriteStartObject("after");
+            WriteEntryFields(writer, item.After);
+            writer.WriteEndObject();
+            writer.WriteStartArray("ran");
+
+            foreach (var ran in item.Ran)
+            {
+                writer.WriteStartObject();
+                writer.WriteStrings("argv", ran.Argv);
+
+                if (ran.ExitCode is { } code)
+                {
+                    writer.WriteNumber("exitCode", code);
+                }
+                else
+                {
+                    writer.WriteNull("exitCode");
+                }
+
+                writer.WriteBoolean("timedOut", ran.TimedOut);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteString("said", item.Said);
+        }
+
+        writer.WriteStartArray("advice");
+
+        foreach (var advice in item.Advice)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("code", advice.Code);
+            writer.WriteString("text", advice.Text);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        if (!status)
+        {
+            writer.WriteString("manual", item.Manual);
+        }
+
+        writer.WriteString("error", item.Error);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>The names of the variables, never their values.</summary>
+    private static void WriteServer(Utf8JsonWriter writer, Request request)
     {
         writer.WriteStartObject("server");
         writer.WriteString("name", request.Name);
@@ -160,12 +141,7 @@ internal static class Report
         WriteSettings(writer, entry.Held.Settings);
     }
 
-    /// <summary>
-    /// The time limits of the caller's own entry: each a number of seconds, null where it is
-    /// not set or could not be read, and why they could not be. Null as a whole where they
-    /// were not read: for a harness in which RegisterAI sets none, a foreign entry, no entry,
-    /// unregister, and after a write that failed.
-    /// </summary>
+    /// <summary>Null where the time limits were not read. Where reading them failed, an object that says why.</summary>
     private static void WriteSettings(Utf8JsonWriter writer, EntrySettings? settings)
     {
         if (settings is null)
@@ -192,8 +168,5 @@ internal static class Report
         writer.WriteEndObject();
     }
 
-    /// <summary>A verb's word.</summary>
-    /// <param name="verb">The verb.</param>
-    /// <returns>The word.</returns>
     public static string Name(Verb verb) => CommandLine.Verbs.Single(spec => spec.Verb == verb).Name;
 }

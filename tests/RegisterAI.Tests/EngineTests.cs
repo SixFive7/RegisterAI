@@ -494,6 +494,24 @@ internal sealed class EngineTests
         await Assert.That(named.Results[0].Error).IsEqualTo($"The program given for Codex is '{bench.Scratch.In("missing", "codex.exe")}', which does not exist, so nothing was run for Codex.");
     }
 
+    [Test]
+    public async Task AForeignTransportCannotConfirmALocalRegistration()
+    {
+        using var bench = Bench.Create("transport");
+        bench.Runner.Answer = _ =>
+        {
+            Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: new JsonObject { ["type"] = "http" });
+
+            return new RunOutcome(0, "Added", false, null) { Printed = "Added" };
+        };
+
+        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--", bench.Server);
+        var result = run.Results.Single();
+
+        await Assert.That((run.ExitCode, result.Action, result.After.State)).IsEqualTo((1, Change.Failed, State.Foreign));
+        await Assert.That(result.Error).IsNotNull();
+    }
+
     /// <summary>
     /// A harness that refuses, hangs, cannot be started or throws is a failure in its own
     /// words with the line to run by hand, and so is a success that does not read back.
@@ -648,7 +666,7 @@ internal sealed class EngineTests
         var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--", bench.Server);
 
         await Assert.That(run.ExitCode).IsEqualTo(1);
-        await Assert.That(run.Results[0].Error).Contains("which is not what was written");
+        await Assert.That(run.Results[0].Error).Contains("the entry is now one for a server that is not a local command");
     }
 
     /// <summary>A dry run decides and predicts, and runs no write.</summary>

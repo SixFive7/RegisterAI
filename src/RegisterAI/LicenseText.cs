@@ -3,14 +3,8 @@
 
 namespace RegisterAI;
 
-/// <summary>
-/// The repository's LICENSE file, compiled into the executable, because a licence file
-/// beside it would be a support file.
-/// </summary>
 internal static class LicenseText
 {
-    /// <summary>The licence terms.</summary>
-    /// <returns>The text, as the repository holds it.</returns>
     public static string Read()
     {
         using var stream = typeof(LicenseText).Assembly.GetManifestResourceStream("LICENSE")

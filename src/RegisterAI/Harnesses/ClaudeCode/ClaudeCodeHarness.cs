@@ -101,13 +101,13 @@ internal sealed class ClaudeCodeHarness : Harness
     }
 
     /// <inheritdoc/>
-    public override Task<Held> HeldAsync(HarnessRun run, Entry entry) => Task.FromResult(Permission(run).Held());
+    public override Task<Held> ReadSettingsAsync(HarnessRun run, Entry entry) => Task.FromResult(Permission(run).Held());
 
     /// <inheritdoc/>
-    public override Task<HarnessResult> SettleAsync(HarnessRun run, HarnessResult result) => Permission(run).ApproveAsync(result);
+    public override Task<HarnessResult> ApplySettingsAsync(HarnessRun run, HarnessResult result) => Permission(run).ApproveAsync(result);
 
     /// <inheritdoc/>
-    public override Task<HarnessResult> ForgetAsync(HarnessRun run, HarnessResult result) => Permission(run).ForgetAsync(result);
+    public override Task<HarnessResult> AfterUnregisterAsync(HarnessRun run, HarnessResult result) => Permission(run).ForgetAsync(result);
 
     private ClaudePermission Permission(HarnessRun run) => new(run, Path.Combine(Info.HomeFolder(run.Machine), "settings.json"));
 }

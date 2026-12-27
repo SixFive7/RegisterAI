@@ -5,37 +5,13 @@ using System.Text.Json;
 
 namespace RegisterAI.Harnesses.Codex;
 
-/// <summary>
-/// OpenAI's Codex. Its command writes, removes and lists an entry; the entry's settings are
-/// read with <c>codex mcp get</c> and written through <c>codex app-server</c>, as is the
-/// caller's own entry when it has to change (<see cref="CodexWriter"/>).
-/// </summary>
-/// <remarks>
-/// <para>
-/// It takes no scope and writes the configuration <c>CODEX_HOME</c> points at, which is the
-/// user's own, so RegisterAI leaves that variable as the caller has it. It exits 0 when it
-/// removes something that was not there.
-/// </para>
-/// <para>
-/// Measured 2026-12-21: a write took 0.08 to 0.34 s in 45 tries, and a conversation with
-/// app-server less than 3 s in 49 of 51 and 3.75 s and 10.36 s in the other two
-/// (docs/harnesses/codex.md).
-/// </para>
-/// <para>
-/// Its errors quote a string with each backslash and each double quote escaped, and repeat
-/// what they stopped at in a config.toml they cannot read, which <see cref="Redaction"/>
-/// takes out: measured 2026-12-25 at 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 with
-/// <c>mcp list --json</c>, <c>mcp get</c> and the app-server, for 11 kinds of damage.
-/// </para>
-/// </remarks>
+/// <summary>OpenAI's Codex. Its command lists the entries as JSON, adds and removes them. Its app-server changes one in place.</summary>
 internal sealed class CodexHarness : Harness
 {
-    /// <summary>The desktop app's package family name in the Microsoft Store.</summary>
     private const string PackageFamily = "OpenAI.Codex_2p2nqsd0c76g0";
 
     private static readonly string[] Wrappers = ["servers", "mcp_servers", "mcpServers"];
 
-    /// <inheritdoc/>
     public override HarnessInfo Info { get; } = new(
         "codex",
         "Codex",
@@ -56,13 +32,7 @@ internal sealed class CodexHarness : Harness
         SwitchOn = "set enabled = true for it",
     };
 
-    /// <summary>
-    /// The CLI inside the desktop app's own package, which is the one the app itself runs, and
-    /// whose folder changes with every update, so Windows is asked for it; the one the app
-    /// names in its native-host manifest, which can be an older copy; and npm's.
-    /// </summary>
-    /// <param name="machine">Where to look.</param>
-    /// <returns>The places.</returns>
+    /// <summary>Windows is asked first: the desktop app's manifest can still name an older copy.</summary>
     public override IEnumerable<Place> Places(Machine machine)
     {
         yield return new($"in the Codex desktop app's package '{PackageFamily}'", machine.PackageFolders(PackageFamily).Select(folder => Path.Combine(folder, "app", "resources", "codex.exe")));
@@ -76,10 +46,8 @@ internal sealed class CodexHarness : Harness
         yield return new($"under '{package}'", InPackage(package));
     }
 
-    /// <inheritdoc/>
     public override string ConfigFile(Machine machine) => Path.Combine(Info.HomeFolder(machine), "config.toml");
 
-    /// <inheritdoc/>
     public override async Task<Reading> ReadAsync(HarnessRun run)
     {
         if (run.Program is null)
@@ -94,26 +62,14 @@ internal sealed class CodexHarness : Harness
             : new Reading(null, $"What Codex has registered is not known: 'codex mcp list --json' {listed.Ending}{run.Saying(listed.Beside)}.");
     }
 
-    /// <inheritdoc/>
-    public override Task<Held> HeldAsync(HarnessRun run, Entry entry) => CodexSettings.ReadAsync(run);
+    public override Task<Held> ReadSettingsAsync(HarnessRun run, Entry entry) => CodexSettings.ReadAsync(run);
 
-    /// <inheritdoc/>
     public override async Task<HarnessResult?> RewriteAsync(HarnessRun run, EntryView before) =>
         await new CodexWriter(this, run).RewriteAsync(before);
 
-    /// <inheritdoc/>
-    public override Task<HarnessResult> SettleAsync(HarnessRun run, HarnessResult result) => new CodexWriter(this, run).SettleAsync(result);
+    public override Task<HarnessResult> ApplySettingsAsync(HarnessRun run, HarnessResult result) => new CodexWriter(this, run).ApplySettingsAsync(result);
 
-    /// <summary>Reads the answer to <c>mcp list --json</c>.</summary>
-    /// <param name="json">What Codex printed.</param>
-    /// <param name="name">The server's name.</param>
-    /// <returns>What Codex holds.</returns>
-    /// <remarks>
-    /// A bare array is the shape measured; an object wrapping the array under
-    /// <c>servers</c>, <c>mcp_servers</c> or <c>mcpServers</c> is accepted as well, so
-    /// that a harness release which adds a wrapper reads as a change of shape and not as
-    /// an empty configuration.
-    /// </remarks>
+    /// <summary>Reads the entry from 'codex mcp list --json': a list, or an object with the list under one of the known names.</summary>
     public static Reading FromList(string json, string name)
     {
         try
@@ -165,7 +121,7 @@ internal sealed class CodexHarness : Harness
             DisabledReason = Entries.Text(server, "disabled_reason") is { } reason and not "unknown" ? reason : null,
         };
 
-    /// <summary>The files the desktop app's manifest names. It can name any file, a batch file included.</summary>
+    /// <summary>The paths the desktop app's manifest names. Finder decides whether one can be started.</summary>
     private static IEnumerable<string> InManifest(string manifest)
     {
         using var document = Entries.Open(manifest);

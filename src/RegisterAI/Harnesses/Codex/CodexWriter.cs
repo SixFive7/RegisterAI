@@ -5,10 +5,7 @@ using System.Globalization;
 
 namespace RegisterAI.Harnesses.Codex;
 
-/// <summary>What RegisterAI has <c>codex app-server</c> write in one run: the settings of an entry, and the caller's own entry again in place.</summary>
-/// <param name="harness">The harness, for its read.</param>
-/// <param name="run">The run.</param>
-/// <remarks>A Codex too old for a key, or one whose app-server cannot write it, still gets its entry.</remarks>
+/// <summary>What Codex's app-server writes in one call: the settings, or the caller's own entry again.</summary>
 internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 {
     private const string Overriding = "Codex reports that a setting above the user's own, such as an organisation's, wins";
@@ -16,15 +13,9 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
     private Request Request => run.Request;
 
     /// <summary>
-    /// Writes the caller's own entry again in place: its command, arguments and variables in
-    /// one <c>config/batchWrite</c>, which leaves every other key of its table and the file's
-    /// comments as they were. The entry is then read back, and the write counts when it reads
-    /// as asked and Codex said it took the write, or the entry did not read so before.
-    /// Otherwise the run fails: removing the entry and adding it again would drop every other
-    /// key of its table.
+    /// Writes the entry again in place. It never falls back on remove and add, which would lose the entry's other
+    /// settings. When the answer is lost, the entry read back shows a write only if it was different before.
     /// </summary>
-    /// <param name="before">The entry as it was found.</param>
-    /// <returns>What was done.</returns>
     public async Task<HarnessResult> RewriteAsync(EntryView before)
     {
         const string What = "writing the entry again";
@@ -34,11 +25,11 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
             return run.NotStarted(before, CodexAppServer.Arguments, late);
         }
 
-        var talked = await TalkAsync(What, [], new CodexAppServer.Entry(Request.Name, Request.Command!, Request.Arguments, Request.Environment));
+        var talked = await TalkAsync(What, [], Request);
         var reading = await harness.ReadAsync(run);
         var after = run.View(reading);
         var unlike = Engine.Unlike(reading, Request);
-        var took = talked.Talk.Batch is { Written: true };
+        var took = talked.Talk.Batch is { Error: null };
 
         if (unlike is null && (took || Engine.Unlike(new Reading(before.Entry, null), Request) is not null))
         {
@@ -56,22 +47,16 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         };
     }
 
-    /// <summary>
-    /// Makes a registered entry's settings read as wanted: what the caller named, and the
-    /// approval of its tools where the entry says nothing about it. Only the settings that
-    /// differ are written, all in one conversation, and each is read back before it counts.
-    /// </summary>
-    /// <param name="result">What was done so far.</param>
-    /// <returns>The result.</returns>
-    public async Task<HarnessResult> SettleAsync(HarnessResult result)
+    /// <summary>Writes the settings that differ from what was asked, and reads all of them back.</summary>
+    public async Task<HarnessResult> ApplySettingsAsync(HarnessResult result)
     {
         var current = result.After.Held.Settings is null ? CodexSettings.None : result.After.Held;
         var target = CodexSetting.All
             .Where(setting => setting.Limit is { } limit && Request.Settings.ContainsKey(limit))
-            .ToDictionary(setting => setting.Key, setting => new Wish(Request.Settings[setting.Limit!.Value]?.ToString(CultureInfo.InvariantCulture)), StringComparer.Ordinal);
+            .ToDictionary(setting => setting.Key, setting => Request.Settings[setting.Limit!.Value]?.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal);
         var untold = Approve(target, result, current);
         var differing = CodexSetting.All
-            .Where(setting => target.TryGetValue(setting.Key, out var wish) && (current.Problem is not null || setting.In(current) != wish.Value))
+            .Where(setting => target.TryGetValue(setting.Key, out var wanted) && (current.Problem is not null || setting.In(current) != wanted))
             .ToList();
 
         if (differing.Count is 0)
@@ -79,47 +64,39 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
             return Settled(result, current, updated: false, [], untold);
         }
 
-        // What a write leaves beside settings that could not be read is not known, so a
-        // dry run predicts the write and not the settings.
+        // A dry run says what it would write, also when the present settings are not known.
         if (Request.DryRun)
         {
-            var predicted = current.Problem is null ? CodexSettings.Of(setting => target.TryGetValue(setting.Key, out var wish) ? wish.Value : setting.In(current)) : current;
+            var predicted = current.Problem is null ? CodexSettings.Of(setting => target.TryGetValue(setting.Key, out var wanted) ? wanted : setting.In(current)) : current;
 
             return Settled(result, predicted, updated: true, [], untold);
         }
 
-        List<CodexAppServer.Edit> edits = [.. differing.SelectMany(setting => CodexAppServer.EditsFor(Request.Name, setting, target[setting.Key].Value))];
+        List<CodexAppServer.Edit> edits = [.. differing.SelectMany(setting => CodexAppServer.EditsFor(Request.Name, setting, target[setting.Key]))];
         var talked = await TalkAsync("writing the settings", edits);
         var read = await CodexSettings.ReadAsync(run);
         var missing = CodexSetting.All
-            .Where(setting => target.TryGetValue(setting.Key, out var wish) && (read.Problem is not null || setting.In(read) != wish.Value))
+            .Where(setting => target.TryGetValue(setting.Key, out var wanted) && (read.Problem is not null || setting.In(read) != wanted))
             .Select(setting => new Missing(setting, target[setting.Key], read.Problem is not null ? "not known" : setting.In(read) ?? "not set", Why(setting, talked, read)))
             .ToList();
 
-        // A setting counts as updated only when it was written and reads back as asked.
+        // An update is a change that was read back.
         var updated = differing.Any(setting => missing.All(item => item.Setting != setting));
 
         return Settled(result, read, updated, missing, untold);
     }
 
     /// <summary>
-    /// Adds how the entry's tools are approved. <c>--tool-approval approve</c>, or a word of
-    /// Codex's own, is wanted over whatever the entry says. Without the option the approval is
-    /// wanted where the entry says nothing: a word it has is somebody's choice, and stays.
-    /// <c>--tool-approval unset</c> takes an approval away and leaves every other word for the
-    /// same reason.
+    /// Puts the approval to write into target, or nothing where it stays as it is. Without the option an approval
+    /// is written only where none is set. Returns an advice when the present one is not known.
     /// </summary>
-    /// <param name="target">The settings the caller named.</param>
-    /// <param name="result">What was found and done so far.</param>
-    /// <param name="current">The settings the entry has now.</param>
-    /// <returns>The advice when the settings of the caller's own entry, kept or written in place, could not be read: it may hold such a word, so nothing is written over it.</returns>
-    private AdviceItem? Approve(Dictionary<string, Wish> target, HarnessResult result, Held current)
+    private AdviceItem? Approve(Dictionary<string, string?> target, HarnessResult result, Held current)
     {
         var approval = CodexSetting.Approval;
 
         if (Request.ToolApproval is { } asked and not ApprovalWords.Unset)
         {
-            target[approval.Key] = new(asked);
+            target[approval.Key] = asked;
             return null;
         }
 
@@ -138,23 +115,18 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         {
             if (word is ApprovalWords.Approve)
             {
-                target[approval.Key] = new(null);
+                target[approval.Key] = null;
             }
         }
         else if (word is null)
         {
-            target[approval.Key] = new(ApprovalWords.Approve);
+            target[approval.Key] = ApprovalWords.Approve;
         }
 
         return null;
     }
 
-    /// <summary>
-    /// The result with its entry's settings as they now read, the action that follows from
-    /// them, and the advice and the error about any that did not take or could not be told: a
-    /// setting a layer above the user configuration overrides is no error. A kept entry becomes
-    /// <see cref="Change.Updated"/> only when a setting was written and reads back.
-    /// </summary>
+    /// <summary>The result with its settings. One that a setting above the user's overrides is an advice, any other that is not there an error.</summary>
     private HarnessResult Settled(HarnessResult result, Held held, bool updated, List<Missing> missing, AdviceItem? untold)
     {
         var renewed = result.Action is Change.None && updated;
@@ -177,14 +149,10 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         };
     }
 
-    /// <summary>Why a write in place was not taken, in Codex's own words, and how the entry stands now.</summary>
-    /// <param name="talked">The conversation.</param>
-    /// <param name="reading">The entry as it reads back.</param>
-    /// <param name="asBefore">Whether it reads as it did before the write.</param>
     private string NotTaken(Talked talked, Reading reading, bool asBefore)
     {
         var untold = talked.Talk is { BatchSent: true, Batch: null };
-        var why = talked.Talk.Batch?.Refusal is { } refusal ? "Codex refused the write: " + refusal : Stopped(talked);
+        var why = talked.Talk.Batch?.Error is { } refusal ? "Codex refused the write: " + refusal : Stopped(talked);
         var stands = reading switch
         {
             { Unreadable: not null } when !untold => "Nothing was written",
@@ -197,14 +165,13 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         return $"Codex's app-server {(untold ? "stopped before it said whether it took" : "did not take")} the entry's command, arguments and variables in place: {why.TrimEnd('.')}. {stands}.";
     }
 
-    /// <summary>Why one setting does not read as it was written.</summary>
     private string Why(CodexSetting setting, Talked talked, Held read)
     {
         var answers = talked.Talk.Answers.Where(answer => answer.Edit.Setting == setting).ToList();
 
-        if (answers.FirstOrDefault(answer => !answer.Written) is { } refused)
+        if (answers.Select(answer => answer.Reply.Error).FirstOrDefault(error => error is not null) is { } refusal)
         {
-            return "Codex refused the write: " + refused.Refusal;
+            return "Codex refused the write: " + refusal;
         }
 
         if (!answers.Any(answer => answer.Edit.KeyPath.EndsWith("." + setting.Key, StringComparison.Ordinal)))
@@ -217,12 +184,11 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
             return "it could not be read afterwards: " + unread;
         }
 
-        return answers.Any(answer => answer.Status is "okOverridden")
+        return answers.Any(answer => answer.Reply.Status is "okOverridden")
             ? Overriding
             : "Codex took the write and does not show it afterwards, as a Codex does that does not know the setting";
     }
 
-    /// <summary>How a conversation ended before it answered a write.</summary>
     private string Stopped(Talked talked)
     {
         var (talk, outcome) = talked;
@@ -232,8 +198,6 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
             return "'codex app-server' could not be started: " + failure;
         }
 
-        // The talk stops at the first line of its output that is not UTF-8, so this is
-        // why nothing after it was answered.
         if (outcome.NotUtf8)
         {
             return "'codex app-server' printed output that is not UTF-8" + run.Saying(outcome.Output);
@@ -246,15 +210,14 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
 
     private static AdviceItem NotSet(List<Missing> missing)
     {
-        var items = missing.Select(item => $"{item.Setting.Key} should be {item.Wanted.Value ?? "not set"} and is {item.Reads}: {item.Why.TrimEnd('.')}");
+        var items = missing.Select(item => $"{item.Setting.Key} should be {item.Wanted ?? "not set"} and is {item.Reads}: {item.Why.TrimEnd('.')}");
 
         return new(
             Vocabulary.SettingsNotSet,
             $"{(missing[0].Reads is "not known" ? "RegisterAI could not confirm" : "Codex did not take")} {(missing.Count is 1 ? "this setting" : "these settings")} for the entry: {string.Join("; ", items)}. The server itself is registered.");
     }
 
-    /// <summary>One conversation with <c>codex app-server</c>, in the user's Codex home: it writes the settings, or with an entry that entry again.</summary>
-    private async Task<Talked> TalkAsync(string what, List<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
+    private async Task<Talked> TalkAsync(string what, List<CodexAppServer.Edit> edits, Request? entry = null)
     {
         var talk = new CodexAppServer(run.Redact, edits, entry);
         var outcome = await run.ConverseAsync(CodexAppServer.Arguments, what, talk.TalkAsync);
@@ -264,19 +227,7 @@ internal sealed class CodexWriter(CodexHarness harness, HarnessRun run)
         return new Talked(talk, outcome);
     }
 
-    /// <summary>What a setting has to read.</summary>
-    /// <param name="Value">The value, or null for not set.</param>
-    private sealed record Wish(string? Value);
+    private sealed record Missing(CodexSetting Setting, string? Wanted, string Reads, string Why);
 
-    /// <summary>A setting that does not read as it was wanted, and why.</summary>
-    /// <param name="Setting">The setting.</param>
-    /// <param name="Wanted">What it had to read.</param>
-    /// <param name="Reads">What it reads as: its value, <c>not set</c> or <c>not known</c>.</param>
-    /// <param name="Why">Why, as a clause.</param>
-    private sealed record Missing(CodexSetting Setting, Wish Wanted, string Reads, string Why);
-
-    /// <summary>How a conversation with <c>codex app-server</c> went.</summary>
-    /// <param name="Talk">What was asked and answered.</param>
-    /// <param name="Outcome">How the process ended.</param>
     private sealed record Talked(CodexAppServer Talk, RunOutcome Outcome);
 }

@@ -11,17 +11,14 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Version">
-    <!-- The version comes from the nearest tag of the form v1.2.3, read by
-         MinVer at build time. Between tags it is the next patch version with a
-         prerelease suffix. The output schema number is separate and lives in
-         the code. -->
+    <!-- MinVer derives the executable version from the nearest v1.2.3-style tag.
+         Vocabulary.Schema sets the JSON schema version independently. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerMinimumMajorMinor>1.0</MinVerMinimumMajorMinor>
   </PropertyGroup>
 
   <PropertyGroup Label="Native compilation">
-    <!-- One self-contained native file. AOT runs at publish only; the
-         analyzers run on every build. -->
+    <!-- Analyze every build. Compile to native code at publish time. -->
     <PublishAot>true</PublishAot>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
@@ -31,27 +28,22 @@
     <EventSourceSupport>false</EventSourceSupport>
     <DebuggerSupport>false</DebuggerSupport>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <!-- Kept on purpose, measured 2026-10-01 against a probe of this tool:
-         stack trace data costs 155 KB and full exception messages 17 KB, and
-         without them a failure reads as a resource key and not a sentence. -->
+    <!-- Keep stack traces and readable exception messages for diagnostics. -->
     <StackTraceSupport>true</StackTraceSupport>
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
-    <!-- The P/Invokes are generated at compile time by LibraryImport, whose
-         marshalling code needs this. -->
+    <!-- LibraryImport generates unsafe marshalling code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup Label="Native compilation">
-    <!-- Without this the linker writes the build folder into the executable
-         as the debug file's path. With it only the file name remains. -->
+    <!-- Embed only the PDB name to keep the build path out of the executable. -->
     <LinkerArg Include="/PDBALTPATH:%_PDB%" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="MinVer" PrivateAssets="all" />
     <AdditionalFiles Include="BannedSymbols.txt" />
-    <!-- 'registerai license' prints this, so no licence file has to sit beside
-         the executable. -->
+    <!-- Ship the license command and its text in one file. -->
     <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE" />
   </ItemGroup>
 

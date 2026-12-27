@@ -2,6 +2,8 @@
 ; SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 ;
 ; What the product alone does not call, beside build/BannedSymbols.txt.
+; Terminal writes both streams, so that it can report an output that fails.
+; The registry is only read. HouseRuleTests looks for a native writer.
 
 T:System.Console;Write through Terminal, which gives a run its one document on stdout.
 T:Microsoft.Win32.RegistryKey;RegisterAI writes nothing in the registry. Read a value through Machine.

@@ -9,89 +9,31 @@ using System.Text.Json;
 namespace RegisterAI.Harnesses.Codex;
 
 /// <summary>
-/// One conversation with <c>codex app-server</c>, the JSON-RPC interface Codex's own apps
-/// change its configuration through: one JSON message per line, without a
-/// <c>jsonrpc</c> member. It initializes, then writes each key with
-/// <c>config/value/write</c> and waits for each answer before the next; or, with an entry
-/// to write again, that entry's command, arguments and variables in one
-/// <c>config/batchWrite</c>.
+/// The exchange with 'codex app-server': one JSON message a line, each answered before the next is sent.
+/// Codex drops what it has not read when its input closes. See docs/harnesses/codex.md.
 /// </summary>
-/// <param name="redact">Takes out of Codex's words what may not be shown.</param>
-/// <param name="edits">The keys to write, in order.</param>
-/// <param name="entry">The entry to write again in place, instead of the keys, or null.</param>
-/// <remarks>
-/// <para>
-/// Every answer is waited for before the input is ended: the app-server stops taking
-/// requests the moment its input ends, so a request still queued then is never
-/// answered. Read in its source at rust-v0.178.0-alpha.5.
-/// </para>
-/// <para>
-/// Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, in scratch homes: initialize was
-/// answered 140 to 380 ms after the start, each write 2 to 14 ms after it was sent, and
-/// the app-server exited 0 about 20 ms after its input ended. A value of null removes
-/// the key, a write of the value already there leaves the file as it was, a write into
-/// a server table that does not exist is refused without touching the file, and a
-/// method this version does not have is answered with code -32600 and the words
-/// <c>unknown variant</c>.
-/// </para>
-/// <para>
-/// Measured 2026-12-21 at codex-cli 0.179.0-alpha.5.1, in scratch homes: a batch that
-/// replaces <c>command</c>, <c>args</c> and <c>env</c> of an entry leaves every other key
-/// of its table and the comments of the file as they were, and replaces the whole
-/// <c>env</c> table; and a batch with one edit Codex refuses writes none of them. Both
-/// methods are in the app-server's protocol at rust-v0.103.0, rust-v0.123.0, rust-v0.159.0
-/// and rust-v0.179.0-alpha.5.1, read in its source and not run for the older ones.
-/// </para>
-/// </remarks>
-internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<CodexAppServer.Edit> edits, CodexAppServer.Entry? entry = null)
+internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<CodexAppServer.Edit> edits, Request? entry = null)
 {
     private const int Initialize = 0;
     private const int FirstWrite = 1;
     private readonly List<string> _transcript = [];
 
-    /// <summary>The app-server's arguments: plugins switched off for this one process, then the subcommand.</summary>
-    /// <remarks>
-    /// <para>
-    /// At its start the app-server syncs Codex's curated plugins, and the sync begins with
-    /// <c>git ls-remote https://github.com/openai/plugins.git HEAD</c>, which inherits the
-    /// app-server's handles. Measured 2026-12-15 at codex-cli 0.178.0-alpha.5, in scratch
-    /// homes: in each of 4 starts without the override, git was started 190 to 400 ms
-    /// after the app-server, the app-server exited about 20 ms after its input ended, and
-    /// git was still running 45 s later, holding the app-server's output open, which
-    /// RegisterAI reads for 5 s after the app-server has gone. In each of 4 starts with the
-    /// override the app-server started no process, its output ended when it exited, and
-    /// nothing was added under <c>.tmp</c> in Codex's home.
-    /// </para>
-    /// <para>
-    /// The key is the <c>plugins</c> feature, stable and on by default in the source of
-    /// rust-v0.123.0, rust-v0.166.0-alpha.6 and rust-v0.178.0-alpha.5. An override is a
-    /// layer of this one process and is not written to config.toml. The source of
-    /// rust-v0.103.0 has no such feature, and logs an unknown feature key and goes on;
-    /// that version was read, not run.
-    /// </para>
-    /// </remarks>
+    /// <summary>Without plugins, because the git that Codex starts to fetch them can keep the output open.</summary>
     public static IReadOnlyList<string> Arguments { get; } = ["-c", "features.plugins=false", "app-server"];
 
-    /// <summary>How each edit was answered, in order, as far as the conversation got.</summary>
-    public List<Answer> Answers { get; } = [];
+    public List<(Edit Edit, Reply Reply)> Answers { get; } = [];
 
-    /// <summary>Why the conversation stopped before every edit was answered, or null.</summary>
     public string? Failure { get; private set; }
 
-    /// <summary>Whether the entry's batch was sent.</summary>
+    /// <summary>The entry was sent. Without an answer it can still have been written.</summary>
     public bool BatchSent { get; private set; }
 
-    /// <summary>How the entry's batch was answered, or null when it was not.</summary>
-    public BatchAnswer? Batch { get; private set; }
+    public Reply? Batch { get; private set; }
 
-    /// <summary>One line per message answered, for <c>said</c>.</summary>
+    /// <summary>What was asked and answered, for the report, without the values of variables.</summary>
     public IReadOnlyList<string> Transcript => _transcript;
 
-    /// <summary>The edits that make a setting read as a value: the key, and every older key Codex reads in its place, removed.</summary>
-    /// <param name="name">The server's name.</param>
-    /// <param name="setting">The setting.</param>
-    /// <param name="value">The value as Codex prints it, or null to remove the key.</param>
-    /// <returns>The edits.</returns>
+    /// <summary>The write of a setting, and one for each older key that Codex would otherwise fall back on.</summary>
     public static IEnumerable<Edit> EditsFor(string name, CodexSetting setting, string? value)
     {
         yield return new(setting, $"mcp_servers.{name}.{setting.Key}", value);
@@ -102,10 +44,6 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         }
     }
 
-    /// <summary>Has the conversation. It never throws for an app-server that misbehaves.</summary>
-    /// <param name="conversation">The app-server's input and output.</param>
-    /// <param name="cancellationToken">Ends it.</param>
-    /// <returns>The conversation.</returns>
     public async Task TalkAsync(IConversation conversation, CancellationToken cancellationToken)
     {
         var hello = Message(Initialize, "initialize", writer =>
@@ -162,13 +100,13 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
                 return;
             }
 
-            Answers.Add(new(edit, reply.Error is null, reply.Status, reply.Error));
+            Answers.Add((edit, reply));
             _transcript.Add($"config/value/write {edit.KeyPath} = {edit.Value ?? "null"}: {reply.Error ?? reply.Status ?? "answered"}");
         }
     }
 
-    /// <summary>Writes the entry's command, arguments and variables in one batch.</summary>
-    private async Task RewriteAsync(IConversation conversation, Entry rewritten, CancellationToken cancellationToken)
+    /// <summary>Writes the command, the arguments and the variables in one step. Every other key and comment of the entry stays.</summary>
+    private async Task RewriteAsync(IConversation conversation, Request rewritten, CancellationToken cancellationToken)
     {
         if (!await conversation.SendAsync(BatchWrite(rewritten), cancellationToken))
         {
@@ -184,27 +122,16 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
             return;
         }
 
-        Batch = new BatchAnswer(reply.Error is null, reply.Error);
+        Batch = reply;
         _transcript.Add($"config/batchWrite mcp_servers.{rewritten.Name}.command, mcp_servers.{rewritten.Name}.args, mcp_servers.{rewritten.Name}.env: {reply.Error ?? reply.Status ?? "answered"}");
     }
 
-    /// <summary>The batch that writes an entry's command, arguments and variables, each in place of what was there.</summary>
-    private static string BatchWrite(Entry rewritten) =>
+    private static string BatchWrite(Request rewritten) =>
         Message(FirstWrite, "config/batchWrite", writer =>
         {
             writer.WriteStartArray("edits");
             WriteEdit(writer, $"mcp_servers.{rewritten.Name}.command", value => value.WriteStringValue(rewritten.Command));
-            WriteEdit(writer, $"mcp_servers.{rewritten.Name}.args", value =>
-            {
-                value.WriteStartArray();
-
-                foreach (var argument in rewritten.Arguments)
-                {
-                    value.WriteStringValue(argument);
-                }
-
-                value.WriteEndArray();
-            });
+            WriteEdit(writer, $"mcp_servers.{rewritten.Name}.args", value => value.WriteStrings(rewritten.Arguments));
             WriteEdit(writer, $"mcp_servers.{rewritten.Name}.env", value =>
             {
                 if (rewritten.Environment.Count is 0)
@@ -274,7 +201,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    /// <summary>The answer to one request; every other line, a notification included, is passed over.</summary>
+    /// <summary>The answer to this request. Whatever else Codex sends is passed over.</summary>
     private async Task<Reply?> ReplyAsync(IConversation conversation, int id, CancellationToken cancellationToken)
     {
         while (await conversation.ReceiveAsync(cancellationToken) is { } line)
@@ -311,7 +238,7 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
             }
 
             return root.TryGetProperty("result", out var result)
-                ? new(result.ValueKind is JsonValueKind.Object && result.TryGetProperty("status", out var status) && status.ValueKind is JsonValueKind.String ? status.GetString() : null, null)
+                ? new(result.ValueKind is JsonValueKind.Object ? Entries.Text(result, "status") : null, null)
                 : null;
         }
         catch (JsonException)
@@ -320,15 +247,11 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         }
     }
 
-    /// <summary>
-    /// An error's message on one line, cut to a length a sentence can carry. It may repeat
-    /// what it was sent, the values of the variables included, or a line of a file; that goes
-    /// first, because a cut or a joined line would leave a part of it.
-    /// </summary>
+    /// <summary>Codex's message in one line. Redacted before it is joined and cut, so that no part of a value is left.</summary>
     private string Refusal(JsonElement error)
     {
-        var message = error.ValueKind is JsonValueKind.Object && error.TryGetProperty("message", out var text) && text.ValueKind is JsonValueKind.String
-            ? text.GetString() ?? string.Empty
+        var message = error.ValueKind is JsonValueKind.Object && Entries.Text(error, "message") is { } text
+            ? text
             : error.GetRawText();
 
         var line = string.Join(' ', redact(message).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
@@ -336,30 +259,8 @@ internal sealed class CodexAppServer(Func<string, string> redact, IReadOnlyList<
         return line.Length <= 200 ? line : line[..200] + " (cut)";
     }
 
-    /// <summary>One key to write, or to remove when its value is null.</summary>
-    /// <param name="Setting">The setting it belongs to.</param>
-    /// <param name="KeyPath">The dotted path from the top of the configuration.</param>
-    /// <param name="Value">The value as Codex prints it, or null.</param>
+    /// <summary>A null value deletes the key.</summary>
     internal sealed record Edit(CodexSetting Setting, string KeyPath, string? Value);
 
-    /// <summary>How one edit was answered.</summary>
-    /// <param name="Edit">The edit.</param>
-    /// <param name="Written">Whether Codex took it.</param>
-    /// <param name="Status">Codex's status word for a write it took: <c>ok</c>, or <c>okOverridden</c> when a layer above the user configuration holds the key.</param>
-    /// <param name="Refusal">Codex's message for a write it refused.</param>
-    internal sealed record Answer(Edit Edit, bool Written, string? Status, string? Refusal);
-
-    /// <summary>An entry written again in place.</summary>
-    /// <param name="Name">The server's name.</param>
-    /// <param name="Command">The command.</param>
-    /// <param name="Arguments">The arguments.</param>
-    /// <param name="Environment">The variables with their values.</param>
-    internal sealed record Entry(string Name, string Command, IReadOnlyList<string> Arguments, IReadOnlyList<KeyValuePair<string, string>> Environment);
-
-    /// <summary>How the batch that writes an entry again was answered.</summary>
-    /// <param name="Written">Whether Codex took it.</param>
-    /// <param name="Refusal">Codex's message for a batch it refused.</param>
-    internal sealed record BatchAnswer(bool Written, string? Refusal);
-
-    private sealed record Reply(string? Status, string? Error);
+    internal sealed record Reply(string? Status, string? Error);
 }

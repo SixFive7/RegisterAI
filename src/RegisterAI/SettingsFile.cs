@@ -10,38 +10,22 @@ using Microsoft.Win32.SafeHandles;
 
 namespace RegisterAI;
 
-/// <summary>What a plan makes of a file's bytes.</summary>
-/// <param name="Bytes">The bytes to write, or null when nothing changes or the plan refused.</param>
-/// <param name="Problem">Why the plan refused, or null.</param>
+/// <summary>What to write: new bytes, nothing, or why the file must not be changed.</summary>
 internal readonly record struct Planned(byte[]? Bytes, string? Problem)
 {
-    /// <summary>Nothing changes.</summary>
     public static Planned Unchanged { get; } = new(null, null);
 
-    /// <summary>The file is of a kind the plan does not edit.</summary>
-    /// <param name="problem">Why.</param>
-    /// <returns>The refusal.</returns>
     public static Planned Refused(string problem) => new(null, problem);
 }
 
-/// <summary>How a write ended.</summary>
-/// <param name="Written">Whether new bytes were put in place and read back as written.</param>
-/// <param name="Problem">Why nothing was written, or why it does not read back; null when it was written or nothing had to change.</param>
+/// <summary>What became of a write. It can be written and still have a problem, when another program changed the file right after.</summary>
 internal readonly record struct Wrote(bool Written, string? Problem);
 
 /// <summary>
-/// A file another program writes too, read and replaced in one step: that program's own
-/// lock honoured, the file read again just before it is replaced and the work started
-/// over when it moved, a temporary file beside it renamed over it, through a link when the
-/// file is one, and the result read back.
+/// Changes a harness's file in one step: the new text goes to a temporary file beside it, which is
+/// renamed over it only while the file is still as it was read. A symbolic link is followed. A hard
+/// link is not kept.
 /// </summary>
-/// <remarks>
-/// The lock is a folder beside the file, <c>&lt;file&gt;.lock</c>. This writer takes it when it
-/// can, waits for one that is held, takes over one older than ten seconds, and writes without
-/// it once the wait is over, because a harness with this lock does so itself; what was measured
-/// of one is in its folder. A rename over the file breaks a hard link to it: the other name
-/// keeps the old text.
-/// </remarks>
 internal static partial class SettingsFile
 {
     private const int AlreadyExists = 183;
@@ -49,22 +33,15 @@ internal static partial class SettingsFile
     private const uint QueryLimitedInformation = 0x1000;
     private const uint StillActive = 259;
 
-    /// <summary>How often a plan is made again because the file moved while it was being written.</summary>
     public const int Attempts = 5;
 
-    /// <summary>How long a lock somebody else holds is waited for.</summary>
     public static TimeSpan LockWait { get; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>The age at which a lock somebody else left is taken over.</summary>
     public static TimeSpan LockStale { get; } = TimeSpan.FromSeconds(10);
 
     private static TimeSpan Pause { get; } = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>A file's bytes, read while other programs may hold it open, or null when it does not exist.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>The bytes, or null.</returns>
-    /// <exception cref="IOException">The file exists and could not be read.</exception>
-    /// <exception cref="UnauthorizedAccessException">The file may not be read.</exception>
+    /// <summary>The bytes, or null when there is no file. Any other failure is thrown.</summary>
     public static byte[]? Read(string path)
     {
         try
@@ -81,13 +58,11 @@ internal static partial class SettingsFile
         }
     }
 
-    /// <summary>Makes a file what a plan makes of it, in one step, within a budget.</summary>
-    /// <param name="path">The file.</param>
-    /// <param name="plan">What the file's current bytes, or null for none, become.</param>
-    /// <param name="budget">The time there is.</param>
-    /// <param name="lockWait">How long a held lock is waited for; <see cref="LockWait"/> when null.</param>
-    /// <param name="takeLock">Takes the lock of a harness that has another kind, given its path and how long to wait, and gives what lets go of it, or null when it is still held, and then nothing is written. A folder when null.</param>
-    /// <returns>How it ended.</returns>
+    /// <summary>
+    /// Plans on the bytes of the file and writes, and plans again when the file changed meanwhile. With
+    /// takeLock nothing is written without that lock. The usual lock is a folder beside the file, taken if it can
+    /// be, as the harness that uses it does.
+    /// </summary>
     public static async Task<Wrote> WriteAsync(string path, Func<byte[]?, Planned> plan, TimeSpan budget, TimeSpan? lockWait = null, Func<string, TimeSpan, Task<IDisposable?>>? takeLock = null)
     {
         var clock = Stopwatch.StartNew();
@@ -126,10 +101,11 @@ internal static partial class SettingsFile
                     }
 
                     var target = Target(path);
-                    var temporary = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target))!, string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(target)}.registerai-{Environment.ProcessId}-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))}.tmp"));
+                    var suffix = RandomNumberGenerator.GetHexString(8, lowercase: true);
+                    var name = string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(target)}.registerai-{Environment.ProcessId}-{suffix}.tmp");
+                    var temporary = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target))!, name);
 
-                    // Write-through puts every write on the disk before it returns, which a
-                    // flush of the stream cannot ask for.
+                    // Written through to the disk before the rename.
                     await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough | FileOptions.Asynchronous))
                     {
                         await stream.WriteAsync(planned.Bytes);
@@ -177,13 +153,7 @@ internal static partial class SettingsFile
         }
     }
 
-    /// <summary>
-    /// Removes the temporary files a run left beside the file when it was ended before its
-    /// rename: those named for a process that has ended, and those named for a process that
-    /// started after the file was made, which got the number once the run that made the
-    /// file was gone. One named for a process that may still be writing it stays, as does a
-    /// link, and one that cannot be removed is left for the next write.
-    /// </summary>
+    /// <summary>Deletes the temporary files of runs that were killed: only RegisterAI's own, and only when their process has ended.</summary>
     private static void RemoveLeftovers(string target)
     {
         var name = Path.GetFileName(target);
@@ -204,24 +174,20 @@ internal static partial class SettingsFile
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
                 {
-                    // Held, or not ours to remove: the next write tries again.
+                    // A later run tries again.
                 }
             }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // A folder that cannot be listed holds nothing this write can remove.
+            // There is no folder yet, or it cannot be looked through.
         }
     }
 
     /// <summary>
-    /// Whether the run a temporary file is named for is over: no process has the number,
-    /// the one that has it has exited, or it started after the file was made. A process
-    /// that may not be asked is taken to be running.
+    /// Whether the process of this number has ended. One that started after the given time is another one
+    /// with the same number. A process that cannot be looked at counts as running.
     /// </summary>
-    /// <param name="number">The process id.</param>
-    /// <param name="made">When the file was made; the end of time to ask for the number alone.</param>
-    /// <returns>Whether it is.</returns>
     internal static bool Ended(uint number, DateTime made)
     {
         using var process = OpenProcess(QueryLimitedInformation, false, number);
@@ -235,12 +201,7 @@ internal static partial class SettingsFile
             || (GetProcessTimes(process, out var created, out _, out _, out _) && DateTime.FromFileTimeUtc(created) > made));
     }
 
-    /// <summary>
-    /// Takes the harness's lock: a folder made beside the file, which only one maker gets.
-    /// A held lock is waited for, an old one is taken over, and after the wait the write
-    /// goes on without it, as the harness's own does.
-    /// </summary>
-    /// <returns>Whether this run holds the lock and has to remove it.</returns>
+    /// <summary>Takes the lock by making its folder, and takes over one that has been left behind.</summary>
     private static async Task<bool> TakeLockAsync(string folder, TimeSpan wait)
     {
         var clock = Stopwatch.StartNew();
@@ -260,8 +221,6 @@ internal static partial class SettingsFile
 
             try
             {
-                // A folder that has not moved for longer than the harness allows is left
-                // behind by a write that never finished.
                 if (Directory.Exists(folder) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > LockStale)
                 {
                     Directory.Delete(folder);
@@ -270,7 +229,7 @@ internal static partial class SettingsFile
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
-                // Taken over or refilled by somebody else meanwhile: it counts as held.
+                // Another program was first.
             }
 
             if (clock.Elapsed >= wait)
@@ -282,11 +241,7 @@ internal static partial class SettingsFile
         }
     }
 
-    /// <summary>
-    /// A path in the form Windows takes past its old limit of 260 characters, which the
-    /// operating system's own calls need where .NET's calls do not: <c>\\?\</c> before a full
-    /// path, and <c>\\?\UNC\</c> in place of the two backslashes of a share's.
-    /// </summary>
+    /// <summary>The path in the form that CreateDirectoryW takes at any length.</summary>
     private static string Long(string path)
     {
         var full = Path.GetFullPath(path);
@@ -304,65 +259,45 @@ internal static partial class SettingsFile
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // Taken over by the harness after the stale time: it is the harness's now.
+            // Another program has taken the lock over.
         }
     }
 
     /// <summary>
-    /// Renames the temporary file over the file, again while another program holds it for a
-    /// moment. Before each try after the first the file is read again: a program that held it
-    /// may have saved into it in place, and a rename then would put back what the plan was
-    /// made from. A file that cannot be read is not known to be unchanged, and is not renamed
-    /// over until it can.
+    /// Renames the temporary file over the target, and tries again while another program has it open. Each new
+    /// try first looks whether the file was changed meanwhile.
     /// </summary>
-    /// <returns>Whether it was done, whether the file changed first, and why it could not be done.</returns>
     private static async Task<Move> MoveAsync(string temporary, string target, string path, byte[]? current, TimeSpan budget)
     {
         var clock = Stopwatch.StartNew();
-        var unchanged = true;
-        string? problem = null;
+        var retry = false;
 
         while (true)
         {
-            if (unchanged)
-            {
-                try
-                {
-                    // Where there was no file, one that appeared meanwhile is not written over.
-                    File.Move(temporary, target, overwrite: current is not null);
-                    return new Move(true, false, null);
-                }
-                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-                {
-                    problem = failure.Message;
-                }
-            }
-
-            if (clock.Elapsed + Pause >= budget || clock.Elapsed >= LockWait)
-            {
-                return new Move(false, false, problem);
-            }
-
-            await Task.Delay(Pause);
-
             try
             {
-                if (!Same(Read(path), current))
+                if (retry && !Same(Read(path), current))
                 {
                     return new Move(false, true, null);
                 }
 
-                unchanged = true;
+                // Where there was no file, one that appeared meanwhile is not written over.
+                File.Move(temporary, target, overwrite: current is not null);
+                return new Move(true, false, null);
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
-                problem = failure.Message;
-                unchanged = false;
+                if (clock.Elapsed + Pause >= budget || clock.Elapsed >= LockWait)
+                {
+                    return new Move(false, false, failure.Message);
+                }
             }
+
+            retry = true;
+            await Task.Delay(Pause);
         }
     }
 
-    /// <summary>The file a write lands in: the last target of a link, or the file itself.</summary>
     private static string Target(string path)
     {
         try
@@ -380,34 +315,25 @@ internal static partial class SettingsFile
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;
 
-    /// <summary>Windows' message as a clause: the sentence it goes into ends it, so its own full stop goes.</summary>
     private static string? Clause(string? message) => message?.TrimEnd().TrimEnd('.');
 
-    /// <summary>What follows the file's name in the name of a temporary file this writer makes: the number of its process and 8 random hex digits.</summary>
     [GeneratedRegex(@"^\.registerai-([0-9]{1,10})-[0-9a-f]{8}\.tmp\z")]
     private static partial Regex TemporaryTail();
 
-    /// <summary>How a rename ended.</summary>
-    /// <param name="Done">Whether the temporary file is in place.</param>
-    /// <param name="Changed">Whether the file changed while the rename waited, so the plan is to be made again.</param>
-    /// <param name="Problem">Why it could not be done, or null.</param>
+    /// <summary>Changed when another program wrote the file meanwhile, and the plan has to be made again.</summary>
     private readonly record struct Move(bool Done, bool Changed, string? Problem);
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CreateDirectoryW(string path, nint securityAttributes);
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetExitCodeProcess(SafeProcessHandle process, out uint exitCode);
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetProcessTimes(SafeProcessHandle process, out long creation, out long exit, out long kernel, out long user);

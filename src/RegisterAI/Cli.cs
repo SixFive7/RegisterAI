@@ -3,17 +3,9 @@
 
 namespace RegisterAI;
 
-/// <summary>Reads the command line and writes the one document the run produces.</summary>
 internal static class Cli
 {
-    /// <summary>
-    /// Runs one command line. It does not end with exit code 0 without its document on
-    /// stdout: one that could not be written is a failure of its own, said on stderr.
-    /// </summary>
-    /// <param name="args">The arguments.</param>
-    /// <param name="terminal">Where the document goes.</param>
-    /// <param name="machine">The machine the harnesses are on.</param>
-    /// <returns>The exit code.</returns>
+    /// <summary>A run whose document does not reach stdout whole has failed, whatever it did.</summary>
     public static async Task<int> RunAsync(IReadOnlyList<string> args, Terminal terminal, Machine machine)
     {
         Request? request = null;

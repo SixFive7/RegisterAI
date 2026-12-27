@@ -5,23 +5,17 @@ using System.Text.RegularExpressions;
 
 namespace RegisterAI;
 
-/// <summary>Takes the values given with --env, and what a harness repeats of a file it cannot read, out of a harness's words.</summary>
+/// <summary>Takes out of a message what may be a secret: the values of the caller's variables, and text a harness quotes from its file.</summary>
 internal static partial class Redaction
 {
-    /// <summary>What a value is replaced with.</summary>
     public const string Mark = "<redacted>";
 
     /// <summary>
-    /// Replaces every value with <see cref="Mark"/>, the longest first, because one can be part
-    /// of another: as it is, and escaped, as a message that repeats it inside quotes writes it.
-    /// A value of more lines is looked for line by line, because what is printed can end them
-    /// another way. Blanks around a line are not looked for, because what is printed can lose
-    /// them, and a line shorter than three characters is left, because it would match too much.
-    /// What the message repeats of a file goes before that.
+    /// Replaces every value with <see cref="Mark"/>, as it is and as a message that quotes it
+    /// escapes it, the longest first, because one can hold another. A value of more lines goes
+    /// line by line, because what is printed can end them another way. A line shorter than three
+    /// characters stays: it would match too much. Call this before the text is cut.
     /// </summary>
-    /// <param name="text">The words, whole and with their line ends: a cut or a joined line hides a value from this.</param>
-    /// <param name="values">The values.</param>
-    /// <returns>The words without the values.</returns>
     public static string Apply(string text, IEnumerable<string> values) =>
         values
             .SelectMany(value => value.Split(['\r', '\n'], StringSplitOptions.TrimEntries))
@@ -32,18 +26,9 @@ internal static partial class Redaction
                 .Replace(line, Mark, StringComparison.Ordinal));
 
     /// <summary>
-    /// Replaces with <see cref="Mark"/> what an error repeats of a file that cannot be read:
-    /// the text of the line it stopped at, <c>4 | TOKEN = "..."</c>, whose number stays, and a
-    /// value of a wrong kind, <c>invalid type: integer `4`, expected a string</c>, whose kind
-    /// stays. Either can hold a value RegisterAI was never given: the entry's old one, or one
-    /// of another server.
+    /// Cuts what a message quotes of a harness's own file, which can hold another server's secrets, and keeps
+    /// the line number or the type. The last ", expected" ends the quote, because a value can contain one.
     /// </summary>
-    /// <param name="text">The words, with their line ends.</param>
-    /// <returns>The words without it.</returns>
-    /// <remarks>
-    /// A value is taken out up to the last <c>, expected</c> of its line, because it can hold
-    /// those words itself.
-    /// </remarks>
     private static string WithoutFileText(string text) =>
         WrongKind().Replace(QuotedLine().Replace(text, "$1" + Mark), "$1" + Mark);
 

@@ -41,7 +41,7 @@ empty folder. Write down the version and the day of each fact.
 | Do quotes, `%`, `$`, a backslash at the end and an accented letter come back unchanged? | Whether it can be supported |
 | Which file holds the entries, and which variable moves it? | `ConfigFile`, and the tests |
 | Does it replace variables in a command, and in which spelling? | `Expand` |
-| Does it ask before it runs a tool? What stops that for one server, and what wins over it? | `HeldAsync`, `SettleAsync` |
+| Does it ask before it runs a tool? What stops that for one server, and what wins over it? | `ReadSettingsAsync`, `ApplySettingsAsync` |
 | Has it time limits for a start and for a tool, and what are they when none is set? | `Settings` |
 | Can an entry be switched off, and does the harness say so? | `ReadAsync`, and `SwitchOn` in `Info` |
 | When does an open session see a change? | The last text of `Info` |
@@ -132,9 +132,9 @@ Override one only when yours has it:
 | `NotThisProgram(file)` | Any file of the right name is taken |
 | `Launch(file, machine)` | The file that was found is started, and a batch file is refused. Yours can name another program, arguments that go first, and variables |
 | `Expand(command, variable)` | Variables in a command stay as they are |
-| `HeldAsync(run, entry)` | The approval and the time limits are those `ReadAsync` gave with the entry, if any |
-| `SettleAsync(run, result)` | No approval or time limit is written. With `--tool-approval` the advice says so, and `approve` gives exit code 6. A time limit that is not in `Settings` gets its advice from RegisterAI itself |
-| `ForgetAsync(run, result)` | Nothing is left outside the entry after `unregister` |
+| `ReadSettingsAsync(run, entry)` | The approval and the time limits are those `ReadAsync` gave with the entry, if any |
+| `ApplySettingsAsync(run, result)` | No approval or time limit is written. With `--tool-approval` the advice says so, and `approve` gives exit code 6. A time limit that is not in `Settings` gets its advice from RegisterAI itself |
+| `AfterUnregisterAsync(run, result)` | Nothing is left outside the entry after `unregister` |
 | `RewriteAsync(run, before)` | An entry that has to change is removed and added again |
 | `AddAsync(run)`, `RemoveAsync(run)` | The two commands above are run. Yours gives what went wrong as a sentence, or null; RegisterAI reads the entry back whatever it gives |
 
@@ -150,12 +150,14 @@ More of `Info`, each left out when it does not hold:
 | `WritesFile` | It has no command, so RegisterAI writes its file: in one step, also over an old entry |
 | `Writing` | A sentence for `help`, on what RegisterAI writes beside the entry, and how |
 
-**Reach outside only through `run`**, the `HarnessRun` you are given: `RunAsync` and
-`WriteAsync` start the harness's program, `Config` is its file, and `Machine` has the folders,
-the registry and the PATH, which the tests replace. The time that is left, the record of what
-ran and the hiding of values are kept there, so they hold for your harness without a line of
-yours. The class itself keeps nothing between runs; what one run reads once goes through
-`run.Once`, which keeps one object, so put all you need in it.
+**Use the supplied `HarnessRun` for every command.** Use `RunAsync` to read. Pass
+`home: folder` to read with an isolated configuration folder. Use `WriteAsync` to change an
+entry and pass a masked copy of the arguments for the log. Only writes contribute to `said`.
+Both methods share the deadline. Use `run.Config` for the file and `run.Machine` for
+folders, registry values and PATH. The tests supply their own machine.
+
+Keep the harness stateless. If several methods share data, `run.Once` caches one object
+per harness per run. Use the same type at every call site.
 
 **Write every error and advice for a person** who sees it in the window of some program: say what
 happened in your harness, name it, and name no option of RegisterAI and no key of the document. The

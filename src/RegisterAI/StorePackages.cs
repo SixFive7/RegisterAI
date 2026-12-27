@@ -5,23 +5,15 @@ using System.Runtime.InteropServices;
 
 namespace RegisterAI;
 
-/// <summary>
-/// Where Windows installed a Store app's packages for this account. The folder carries the
-/// version in its name, so it moves with every update of the app and only Windows knows it.
-/// </summary>
+/// <summary>Where Windows keeps the packages of its app store. The folder has the version in its name, so Windows is asked for it.</summary>
 internal static partial class StorePackages
 {
     private const int Success = 0;
     private const int InsufficientBuffer = 122;
 
-    /// <summary>The install folders of a family's packages.</summary>
-    /// <param name="family">The package family name: the package's name, <c>_</c> and the publisher's id.</param>
-    /// <returns>The folders, the newest version first; none when the app is not installed or Windows does not say.</returns>
+    /// <summary>The folders of a package, the newest first, or none when it is not installed.</summary>
     public static IReadOnlyList<string> Folders(string family) => [.. NewestFirst(FullNames(family)).Select(Folder).OfType<string>()];
 
-    /// <summary>Full names of packages, <c>name_version_architecture_resource_publisher</c>, by version.</summary>
-    /// <param name="fullNames">The names.</param>
-    /// <returns>The names, the highest version first and one without a version last.</returns>
     public static IEnumerable<string> NewestFirst(IEnumerable<string> fullNames) => fullNames.OrderByDescending(VersionOf);
 
     private static Version VersionOf(string fullName) =>
@@ -32,8 +24,7 @@ internal static partial class StorePackages
         uint count = 0;
         uint length = 0;
 
-        // The first call gives the sizes. An app installed or updated between the two calls
-        // fails the second, and reads as not installed.
+        // The first call gives the sizes, which an update between the two calls can change.
         if (GetPackagesByPackageFamily(family, ref count, null, ref length, null) is not InsufficientBuffer || count is 0)
         {
             return [];
@@ -75,11 +66,9 @@ internal static partial class StorePackages
         }
     }
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static unsafe partial int GetPackagesByPackageFamily(string family, ref uint count, char** fullNames, ref uint length, char* buffer);
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static unsafe partial int GetPackagePathByFullName(string fullName, ref uint length, char* path);
 }

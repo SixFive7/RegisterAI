@@ -9,11 +9,7 @@ using System.Text.Unicode;
 
 namespace RegisterAI;
 
-/// <summary>
-/// A harness this process started, with its three standard streams. This is the one place a
-/// harness is started: directly and never through a shell, without a window, and in the job
-/// this process is in, <see cref="OwnJob"/>.
-/// </summary>
+/// <summary>A harness's process, started without a shell and without a window, in RegisterAI's own job where there is one.</summary>
 internal sealed class HarnessProcess : IDisposable
 {
     private readonly Process _process;
@@ -23,34 +19,20 @@ internal sealed class HarnessProcess : IDisposable
     {
         _process = process;
 
-        // Latin-1 has a character for each byte, so a line's own bytes can be had back and
-        // read as UTF-8 by themselves, whatever follows them in the pipe.
+        // Read as Latin-1, which keeps every byte, and decoded line by line: a line that is
+        // not UTF-8 then spoils no line before it.
         _lines = new StreamReader(process.StandardOutput.BaseStream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false);
     }
 
-    /// <summary>How long the harness's streams, and a talk over them, get to end after the harness has gone.</summary>
     public static TimeSpan AfterTheEnd { get; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>The harness's standard input, UTF-8. Closing it is how the harness learns there is no more.</summary>
     public StreamWriter Input => _process.StandardInput;
 
-    /// <summary>Whether what was read of the harness's standard output so far was UTF-8. Its standard error decides nothing.</summary>
     public bool OutputIsUtf8 { get; private set; } = true;
 
-    /// <summary>Starts a harness.</summary>
-    /// <param name="executable">The harness, a full path to a program. A batch file, whose arguments cmd.exe would change, and a file that is not a Windows program are refused before Windows is asked for them.</param>
-    /// <param name="arguments">Its arguments, one element each. Each reaches it unchanged.</param>
-    /// <param name="workingDirectory">Where it runs.</param>
-    /// <param name="environment">Variables to set on top of this process's own.</param>
-    /// <param name="failure">Why it did not start, null when it did.</param>
-    /// <returns>The running harness, or null when it did not start.</returns>
     public static HarnessProcess? Start(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, out string? failure)
     {
-        // Windows is never handed a batch file, whose arguments cmd.exe would read a second
-        // time, or a file that is not a Windows program, for which Windows may put up its
-        // dialog for a 16-bit application and wait for a person: seen on 2026-12-21 for a
-        // text file named with .exe. An npm package can keep a shell script where its program
-        // goes until its install script has run.
+        // cmd.exe changes a batch file's arguments, and a text file named .exe can make Windows open a dialog.
         failure = Refusal(executable);
 
         if (failure is not null)
@@ -68,8 +50,7 @@ internal sealed class HarnessProcess : IDisposable
             RedirectStandardError = true,
             StandardInputEncoding = Terminal.Utf8,
 
-            // Beside its three pipes it gets none of the handles RegisterAI's caller handed on:
-            // a process it left running would hold open a pipe that caller reads to the end.
+            // A harness that inherits the caller's pipe would keep the caller waiting after RegisterAI has ended.
             InheritedHandles = [],
         };
 
@@ -91,9 +72,7 @@ internal sealed class HarnessProcess : IDisposable
         }
     }
 
-    /// <summary>The harness's next line of standard output, or null at its end and from the first line on that is not UTF-8.</summary>
-    /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>The line.</returns>
+    /// <summary>The next line, or null at the end and at a line that is not UTF-8. OutputIsUtf8 tells the two apart.</summary>
     public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
     {
         if (!OutputIsUtf8 || await _lines.ReadLineAsync(cancellationToken) is not { } line)
@@ -108,8 +87,7 @@ internal sealed class HarnessProcess : IDisposable
         return OutputIsUtf8 ? Text(bytes) : null;
     }
 
-    /// <summary>All of the harness's standard output, with U+FFFD for each byte that is not UTF-8.</summary>
-    /// <returns>The text.</returns>
+    /// <summary>Everything it prints. The pipe is read to its end first, because a full pipe stops the writer.</summary>
     public async Task<string> ReadOutputAsync()
     {
         var bytes = await ReadAsync(_process.StandardOutput);
@@ -119,17 +97,10 @@ internal sealed class HarnessProcess : IDisposable
         return Text(bytes);
     }
 
-    /// <summary>All of the harness's standard error, with U+FFFD for each byte that is not UTF-8.</summary>
-    /// <returns>The text.</returns>
     public async Task<string> ReadErrorAsync() => Text(await ReadAsync(_process.StandardError));
 
-    /// <summary>Reads what is left of the harness's standard output and drops it, so a full pipe never holds the harness up on its way out.</summary>
-    /// <returns>When it has ended.</returns>
     public Task DrainAsync() => _process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
 
-    /// <summary>Waits until the harness has ended.</summary>
-    /// <param name="cancellationToken">Ends the wait, and not the harness.</param>
-    /// <returns>Its exit code.</returns>
     public async Task<int> EndAsync(CancellationToken cancellationToken)
     {
         await _process.WaitForExitAsync(cancellationToken);
@@ -137,8 +108,7 @@ internal sealed class HarnessProcess : IDisposable
         return _process.ExitCode;
     }
 
-    /// <summary>Ends the harness, and nothing it started, and waits until it has gone.</summary>
-    /// <returns>When it has.</returns>
+    /// <summary>Stops the process that was started, and none that it started itself.</summary>
     public Task StopAsync()
     {
         _process.Kill();
@@ -146,14 +116,7 @@ internal sealed class HarnessProcess : IDisposable
         return _process.WaitForExitAsync();
     }
 
-    /// <summary>
-    /// What readings of a harness's streams held, once the harness has gone. A process it
-    /// left behind with its streams in hand would hold them open for as long as that
-    /// lives, so the wait is bounded, and then what they held is not known and the text
-    /// says why.
-    /// </summary>
-    /// <param name="readings">The readings, each of a whole stream.</param>
-    /// <returns>What they held, each trimmed, one after the other.</returns>
+    /// <summary>Waits for the end of the output, for a bounded time: a program the harness started can hold the pipe open.</summary>
     public static async Task<string> CollectAsync(params Task<string>[] readings)
     {
         try
@@ -168,7 +131,6 @@ internal sealed class HarnessProcess : IDisposable
         }
     }
 
-    /// <summary>Lets go of the harness, and ends one that still runs because something failed on the way.</summary>
     public void Dispose()
     {
         if (!_process.HasExited)
@@ -180,13 +142,7 @@ internal sealed class HarnessProcess : IDisposable
         _process.Dispose();
     }
 
-    /// <summary>
-    /// Whether Windows would hand a file to cmd.exe: its extension is <c>.cmd</c> or
-    /// <c>.bat</c>, in capitals or not, once the dots and blanks Windows drops at the end of
-    /// a name are gone.
-    /// </summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Whether its name makes it a batch file.</returns>
+    /// <summary>Whether the file is a batch file. The path is normalized first, because Windows drops spaces and dots at its end.</summary>
     internal static bool IsBatchFile(string path)
     {
         try
@@ -199,13 +155,7 @@ internal sealed class HarnessProcess : IDisposable
         }
     }
 
-    /// <summary>
-    /// Whether a file is a Windows program by its first bytes: <c>MZ</c>, and <c>PE\0\0</c>
-    /// where the four bytes at 0x3C point. A file that cannot be opened to be read is left
-    /// to Windows, which has an error of its own for each.
-    /// </summary>
-    /// <param name="executable">The file, named as Windows will be given it.</param>
-    /// <returns>Whether it is one; null when it could not be read.</returns>
+    /// <summary>Whether the file is a Windows program, by its signatures. Null when it cannot be read: Windows then says why at the start.</summary>
     internal static bool? IsWindowsProgram(string executable)
     {
         try
@@ -236,9 +186,6 @@ internal sealed class HarnessProcess : IDisposable
         }
     }
 
-    /// <summary>Why a file is not handed to Windows, or null when it is.</summary>
-    /// <param name="executable">The file.</param>
-    /// <returns>Why, as a sentence.</returns>
     internal static string? Refusal(string executable) =>
         IsBatchFile(executable) ? $"'{executable}' is a batch file, which RegisterAI does not start: cmd.exe would change the arguments on the way."
         : IsWindowsProgram(executable) is false ? $"'{executable}' is not a Windows program."

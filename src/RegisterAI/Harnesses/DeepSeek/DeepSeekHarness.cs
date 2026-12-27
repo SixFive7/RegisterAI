@@ -4,18 +4,9 @@
 namespace RegisterAI.Harnesses.DeepSeek;
 
 /// <summary>
-/// DeepSeek Harness, <c>dsh</c>. It has no command that adds a server, so RegisterAI keeps a
-/// line of its own in the person's file (<see cref="DeepSeekFile"/>) and has the harness read
-/// that file, before and after a change (<see cref="DeepSeekConfig"/>). It runs a server's tools
-/// without asking and has no setting per server for that, so every entry reads as approved.
+/// DeepSeek Harness. It has no command that adds a server, so RegisterAI edits its file, after the harness
+/// itself has read a copy as asked. It runs tools without asking, and has no setting for that.
 /// </summary>
-/// <remarks>
-/// Its command line is a script, run by the desktop app's own program or by <c>node.exe</c> for
-/// the npm package. <c>dsh.cmd</c>, the batch file each of the two has for a person, shows where
-/// that is and is never started. Without <c>ELECTRON_RUN_AS_NODE=1</c> the app's program opens
-/// the app's window, so an app whose own batch file does not set it, or runs another script, is
-/// not started. Seen at 0.3.0-rc.5 on 2026-12-25.
-/// </remarks>
 internal sealed class DeepSeekHarness : Harness
 {
     private const string App = "DeepSeek Harness.exe";
@@ -23,10 +14,8 @@ internal sealed class DeepSeekHarness : Harness
     private const string AppScript = @"app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\cli.js";
     private const string PackageScript = @"node_modules\@deepseek-ai\dsh\lib\bin.js";
 
-    /// <summary>The app's uninstall record, which its installer writes for one user.</summary>
     private const string Installed = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\1bf39983-50d0-5fe0-9ef4-cece76f67c5e";
 
-    /// <inheritdoc/>
     public override HarnessInfo Info { get; } = new(
         "deepseek-harness",
         "DeepSeek Harness",
@@ -46,7 +35,6 @@ internal sealed class DeepSeekHarness : Harness
         SwitchOn = "take \"disabled\": true or \"enabled\": false out of its row",
     };
 
-    /// <inheritdoc/>
     public override IEnumerable<Place> Places(Machine machine)
     {
         foreach (var folder in new[] { machine.RegistryText(false, Installed, "InstallLocation"), Path.Combine(machine.LocalAppData, "Programs", "DeepSeek Harness") }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
@@ -59,13 +47,13 @@ internal sealed class DeepSeekHarness : Harness
         yield return new($"in '{npm}'", [Path.Combine(npm, Info.Executable)]);
     }
 
-    /// <inheritdoc/>
-    public override string ConfigFile(Machine machine) => Path.Combine(DeepSeekFile.Home(machine.Variable(Info.Home.Variable), machine.Profile), DeepSeekFile.FileName);
+    public override string ConfigFile(Machine machine) =>
+        Path.Combine(DeepSeekFile.Home(machine.Variable(Info.Home.Variable), machine.Profile), DeepSeekFile.FileName);
 
-    /// <summary>The start that goes with the app's program, either batch file or the package's script. Node.js is taken from beside the batch file, as that does, and then from the PATH.</summary>
-    /// <param name="file">The file, which exists.</param>
-    /// <param name="machine">Where Node.js is looked for.</param>
-    /// <returns>The start, or why there is none.</returns>
+    /// <summary>
+    /// Finds the script behind the dsh.cmd of npm or of the app, and starts that instead of the batch file. The app's own
+    /// program opens a window unless ELECTRON_RUN_AS_NODE is set, so it is started only when its launcher does the same.
+    /// </summary>
     public override Launch Launch(string file, Machine machine)
     {
         var folder = Path.GetDirectoryName(file)!;
@@ -104,24 +92,17 @@ internal sealed class DeepSeekHarness : Harness
             : new(file) { Problem = "a DeepSeek Harness whose command line is started in a way RegisterAI does not know" };
     }
 
-    /// <inheritdoc/>
     public override Task<Reading> ReadAsync(HarnessRun run) => Config(run).ReadAsync();
 
-    /// <inheritdoc/>
     public override Task<string?> AddAsync(HarnessRun run) => Config(run).WriteAsync();
 
-    /// <inheritdoc/>
     public override Task<string?> RemoveAsync(HarnessRun run) => Config(run).RemoveAsync();
 
     /// <summary>
-    /// Writes the time limits asked for into an entry that was kept: any other has them from
-    /// its own write. A dry run has the harness try the file that write would make. An approval
-    /// that is to be taken away was never RegisterAI's, so nothing is lacking, and it is said.
+    /// A new entry was written with its limits, so only one that was kept is edited here. A dry run has the
+    /// harness read the proposed file.
     /// </summary>
-    /// <param name="run">The run.</param>
-    /// <param name="result">What was done so far; in a dry run, what would be.</param>
-    /// <returns>The result with what this found and did.</returns>
-    public override async Task<HarnessResult> SettleAsync(HarnessRun run, HarnessResult result)
+    public override async Task<HarnessResult> ApplySettingsAsync(HarnessRun run, HarnessResult result)
     {
         var request = run.Request;
         var isKept = result.Action is Change.None;
@@ -155,14 +136,10 @@ internal sealed class DeepSeekHarness : Harness
         };
     }
 
-    /// <summary>A dry run has the harness try the file without the entry.</summary>
-    /// <param name="run">The run.</param>
-    /// <param name="result">What was done so far; in a dry run, what would be.</param>
-    /// <returns>The result.</returns>
-    public override async Task<HarnessResult> ForgetAsync(HarnessRun run, HarnessResult result) =>
+    /// <summary>In a dry run, has the harness read the file without the entry.</summary>
+    public override async Task<HarnessResult> AfterUnregisterAsync(HarnessRun run, HarnessResult result) =>
         run.Request.DryRun && result.Action is Change.Removed && await Config(run).RemoveAsync() is { } problem ? Refused(result, problem) : result;
 
-    /// <summary>What a dry run says of a write that would fail.</summary>
     private static HarnessResult Refused(HarnessResult result, string problem) =>
         result with { Action = Change.Failed, After = result.Before with { Held = Held.Nothing }, Advice = [], Error = problem };
 

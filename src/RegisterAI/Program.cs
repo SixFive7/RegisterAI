@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Runtime.InteropServices;
 using RegisterAI;
+
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 using var terminal = new Terminal();
 

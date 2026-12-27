@@ -7,17 +7,10 @@ using System.Text.RegularExpressions;
 namespace RegisterAI.Harnesses.DeepSeek;
 
 /// <summary>
-/// The person's configuration of DeepSeek Harness, in its home folder: read by asking the
-/// harness what it composes, and changed in one line of the home file, once the harness has
-/// composed a copy with that line in it as asked.
+/// The entry as DeepSeek Harness itself reads it, from --dump-config. That command writes profile files, so it runs in a
+/// scratch home and gets the user's real files as patches: that of the app first and the home file after it, in
+/// the order in which they count. It knows no profile "desktop", so "web" stands in for it.
 /// </summary>
-/// <remarks>
-/// <c>--dump-config</c> makes the files of the profile it is asked for and does not take the
-/// app's own, <c>desktop</c>. So it is asked for <c>web</c> in a home folder made for the call,
-/// with the person's files as <c>--patch</c> in the order the app reads them: its profile's
-/// file, then the home file, which holds for every profile.
-/// </remarks>
-/// <param name="run">The run.</param>
 internal sealed partial class DeepSeekConfig(HarnessRun run)
 {
     private const string Candidate = "registerai-candidate.yml";
@@ -28,7 +21,6 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
 
     private Request Request => run.Request;
 
-    /// <summary>What the harness has under the name asked for, or why that is not known.</summary>
     public async Task<Reading> ReadAsync()
     {
         if (!Path.Exists(run.Config) && !Path.Exists(_app))
@@ -49,9 +41,8 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
     }
 
     /// <summary>
-    /// Writes the entry asked for in RegisterAI's line, or gives what went wrong as a sentence. What a
-    /// person added in the caller's own line stays, and one that is switched off in another line
-    /// stays so. In one that is taken over it was added to another server, and goes.
+    /// Writes the caller's row. Its own row keeps what a person added to it. An entry of the caller that is in
+    /// another row and switched off gets a new row that is off as well. A take-over starts with a new row.
     /// </summary>
     public Task<string?> WriteAsync() => EditAsync(
         own =>
@@ -63,16 +54,13 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         },
         new Entry(Request.Command, Request.Arguments, [.. Request.Environment.Select(pair => pair.Key)], IsStdio: true));
 
-    /// <summary>Writes the time limits asked for in RegisterAI's line and leaves the rest of the entry as it was read, or gives what went wrong as a sentence.</summary>
     public Task<string?> LimitAsync(Entry kept) => EditAsync(own => own is null ? null : DeepSeekFile.Limit(own, Request), kept);
 
-    /// <summary>Takes RegisterAI's line out, or gives what went wrong as a sentence.</summary>
     public Task<string?> RemoveAsync() => EditAsync(_ => null, null);
 
     /// <summary>
-    /// The harness tries the new file before the lock is taken: it needs half a second or more
-    /// for that, and its own writers wait 2 seconds for the lock. A home file that is another one
-    /// by then is left alone. A dry run ends with the try.
+    /// Has the harness read a copy of the changed file, and then writes it. The copy is read before the lock is taken, because
+    /// other writers wait only two seconds for that. When the file changed meanwhile, nothing is written.
     /// </summary>
     private async Task<string?> EditAsync(Func<JsonObject?, JsonObject?> change, Entry? wanted)
     {
@@ -112,7 +100,6 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         }
     }
 
-    /// <summary>What is wrong with what the harness composes from the new file, or null.</summary>
     private string? Wrong(DeepSeekDump dump, Entry? wanted)
     {
         var id = DeepSeekFile.Id(Request.Name);
@@ -123,12 +110,15 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
             : dump.HoldsOther(id, Request.Name) ? $"another row has the id '{id}', and this one would replace it"
             : server is null ? "DeepSeek Harness does not show the new entry"
             : !own ? $"the row '{server.Row}' of {(Path.GetFileName(server.File) == Candidate ? "this file" : $"'{server.File}'")} has a server of that name, which RegisterAI did not write and which has to be taken out by hand"
-            : server.Entry is { IsStdio: true } shown && shown.Reads(wanted.Command, wanted.Arguments, wanted.EnvironmentNames)
+            : server.Entry is { } shown && shown.Reads(wanted.Command, wanted.Arguments, wanted.EnvironmentNames)
                 && Request.Settings.All(limit => shown.Held.Settings?[limit.Key] == limit.Value) ? null
             : "DeepSeek Harness does not read the new entry back as it was asked for";
     }
 
-    /// <summary>Has the harness compose the person's files, with these bytes in place of the home file when there are any, and gives what is asked of the result, or why there is none.</summary>
+    /// <summary>
+    /// Asks the harness for its configuration, with the home file as it is or a candidate in its place. What it prints can
+    /// hold secrets, so none of it goes into a message.
+    /// </summary>
     private async Task<(T? Found, string? Problem)> ComposeAsync<T>(byte[]? candidate, Func<DeepSeekDump, T?> ask)
         where T : class
     {
@@ -139,14 +129,14 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         {
             _ = Directory.CreateDirectory(folder);
 
-            // It holds what variables are set to, so Windows deletes it with the handle, also when RegisterAI is ended.
+            // The copy can hold secrets, so Windows deletes it when it is closed, also when this process is killed.
             using var copy = candidate is null ? null : new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, 0, FileOptions.DeleteOnClose);
             copy?.Write(candidate);
 
             string[] files = [.. new[] { _app, file }.Where(Path.Exists)];
-            var outcome = await run.RunAsync(["--profile", "web", .. files.SelectMany(each => new[] { "--patch", each }), "--dump-config"], variables: new Dictionary<string, string> { ["DSH_HOME"] = folder });
+            var outcome = await run.RunAsync(["--profile", "web", .. files.SelectMany(each => new[] { "--patch", each }), "--dump-config"], home: folder);
 
-            // While the copy is open: once it is closed, its name stays for as long as another program has it open.
+            // Before the copy is closed, because another handle on it can keep its name.
             Clear(folder);
 
             if (outcome.Answered)
@@ -154,8 +144,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
                 return (ask(new DeepSeekDump(outcome.Printed)), null);
             }
 
-            // Its message repeats lines of the file it stopped at, which can hold what a
-            // variable is set to, so the place is said and not its words.
+            // Only the place: the message can quote secrets from the file.
             var refused = Array.Find(files, each => outcome.Output.Contains(each, StringComparison.OrdinalIgnoreCase));
             var place = Place().Match(outcome.Output) is { Success: true } found ? $"line {found.Groups[1]}, column {found.Groups[2]} of" : "the rows of";
 
@@ -173,7 +162,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         }
     }
 
-    /// <summary>Removes the folder of a call one entry at a time, without going into a link. What cannot be removed stays in the temporary folder.</summary>
+    /// <summary>Empties and deletes the scratch folder. A link in it is not followed.</summary>
     private static void Clear(string folder)
     {
         var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
@@ -187,7 +176,7 @@ internal sealed partial class DeepSeekConfig(HarnessRun run)
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // Held for a moment by another program.
+            // Another program still has a file open.
         }
     }
 

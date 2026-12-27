@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace RegisterAI;
 
-/// <summary>How every JSON document is written: indented, LF, non-ASCII left as UTF-8.</summary>
+/// <summary>RegisterAI's JSON: UTF-8, indented, with a line feed at the end.</summary>
 internal static class Json
 {
     private static readonly JsonWriterOptions WriterOptions = new()
@@ -15,19 +15,13 @@ internal static class Json
         Indented = true,
         NewLine = "\n",
 
-        // A path with a non-ASCII letter stays readable. The documents go to a
-        // program or a terminal, never into HTML, which is all the stricter
-        // default encoder guards against.
+        // A path with other letters stays readable. This never goes into HTML.
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>How a harness's file is read: a thousand levels deep, where .NET stops at 64. Written with its indentation, a deeper one would become many times its size.</summary>
+    /// <summary>Settings as deep as a harness can have them, with a limit on what the indenting costs.</summary>
     public static readonly JsonDocumentOptions Nested = new() { MaxDepth = 1000 };
 
-    /// <summary>One document as UTF-8, followed by a line feed.</summary>
-    /// <param name="body">What it says.</param>
-    /// <param name="options">The format when a harness requires its own.</param>
-    /// <returns>The bytes.</returns>
     public static byte[] Document(Action<Utf8JsonWriter> body, JsonWriterOptions? options = null)
     {
         using var document = new MemoryStream();
@@ -42,29 +36,24 @@ internal static class Json
         return document.ToArray();
     }
 
-    /// <summary>
-    /// Why JSON could not be read. Where .NET names the place, that is all of it that is
-    /// said: its message also repeats what stands there, which may be a secret.
-    /// </summary>
-    /// <param name="failure">What was thrown.</param>
-    /// <returns>The words, without a full stop.</returns>
+    /// <summary>Why JSON could not be read: the place alone where .NET names it, because its message repeats what stands there, which can be a secret.</summary>
     public static string Why(Exception failure) =>
         failure is JsonException { LineNumber: { } line, BytePositionInLine: { } at }
             ? $"reading stops at line {line + 1}, byte {at + 1}"
             : failure.Message.TrimEnd('.');
 
-    /// <summary>A file's bytes without a byte order mark, which JSON does not have and a harness skips.</summary>
-    /// <param name="bytes">The bytes.</param>
-    /// <returns>The JSON.</returns>
+    /// <summary>A file's bytes without a byte order mark, which a harness skips and .NET's reader refuses.</summary>
     public static ReadOnlyMemory<byte> WithoutMark(byte[] bytes) => bytes.AsMemory(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0);
 
-    /// <summary>An array of strings.</summary>
-    /// <param name="writer">The writer.</param>
-    /// <param name="name">The property.</param>
-    /// <param name="values">The values.</param>
     public static void WriteStrings(this Utf8JsonWriter writer, string name, IEnumerable<string> values)
     {
-        writer.WriteStartArray(name);
+        writer.WritePropertyName(name);
+        writer.WriteStrings(values);
+    }
+
+    public static void WriteStrings(this Utf8JsonWriter writer, IEnumerable<string> values)
+    {
+        writer.WriteStartArray();
 
         foreach (var value in values)
         {
@@ -74,9 +63,6 @@ internal static class Json
         writer.WriteEndArray();
     }
 
-    /// <summary>The document every verb and usage error starts with.</summary>
-    /// <param name="writer">The writer.</param>
-    /// <param name="verb">The verb, or null when none was recognised.</param>
     public static void WriteHeader(this Utf8JsonWriter writer, string? verb)
     {
         writer.WriteString("tool", Vocabulary.Tool);

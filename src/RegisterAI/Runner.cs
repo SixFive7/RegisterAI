@@ -3,48 +3,25 @@
 
 namespace RegisterAI;
 
-/// <summary>What one harness invocation did.</summary>
-/// <param name="ExitCode">The exit code, or null when it did not run to an exit.</param>
-/// <param name="Output">What it said: both streams, each trimmed, standard output first. For a conversation, whose output the talk reads, its standard error alone.</param>
-/// <param name="TimedOut">Whether it ran past its budget and was stopped.</param>
-/// <param name="Failure">Why it could not be started, when that is what happened.</param>
+/// <summary>How a command ended. Output is what it printed on both streams; after a conversation, on stderr alone.</summary>
 internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, string? Failure)
 {
-    /// <summary>
-    /// Its standard output alone, trimmed: the only text a reading parses, so that what a
-    /// harness writes to its standard error never makes its answer unreadable. Empty for a
-    /// conversation, whose output the talk reads, and for a harness that did not start.
-    /// </summary>
+    /// <summary>Its stdout, which is what a reader parses.</summary>
     public required string Printed { get; init; }
 
-    /// <summary>
-    /// What it said beside its standard output. A reading that fails repeats this alone: what
-    /// it was to read can hold the variables of every server with their values.
-    /// </summary>
+    /// <summary>Its stderr, which is all that a failed read may quote: stdout can hold every server's variables.</summary>
     public string Beside => Output.StartsWith(Printed, StringComparison.Ordinal) ? Output[Printed.Length..].TrimStart() : string.Empty;
 
-    /// <summary>
-    /// Whether its standard output was not UTF-8, which makes it a command that failed
-    /// whatever its exit code: what it printed cannot be read as it was meant. Its standard
-    /// error decides nothing. Each byte that is not UTF-8 is U+FFFD in <see cref="Output"/>,
-    /// from either stream.
-    /// </summary>
+    /// <summary>Its stdout is not UTF-8, so there is no answer, whatever the exit code.</summary>
     public bool NotUtf8 { get; init; }
 
-    /// <summary>
-    /// Whether its standard output could not be read to its end, because a process it started
-    /// still holds it. What it was started to write is written all the same;
-    /// <see cref="Output"/> says why nothing it printed is there.
-    /// </summary>
+    /// <summary>A program it started kept stdout open, so the output can be incomplete. A write can have worked all the same.</summary>
     public bool Held { get; init; }
 
-    /// <summary>Whether it ran to completion, printed UTF-8 and exited zero.</summary>
     public bool Succeeded => !TimedOut && Failure is null && !NotUtf8 && ExitCode is 0;
 
-    /// <summary>Whether it succeeded and <see cref="Printed"/> is all it printed, which is what a reading needs.</summary>
     public bool Answered => Succeeded && !Held;
 
-    /// <summary>One clause saying how it ended, for an error sentence.</summary>
     public string Ending => this switch
     {
         { TimedOut: true } => "did not finish in time and was stopped",
@@ -53,32 +30,17 @@ internal sealed record RunOutcome(int? ExitCode, string Output, bool TimedOut, s
         _ => "exited " + ExitCode,
     };
 
-    /// <summary>A harness that was not started, and why.</summary>
-    /// <param name="failure">Why.</param>
-    /// <returns>The outcome, with nothing said and no exit code.</returns>
     public static RunOutcome NotStarted(string? failure) => new(null, string.Empty, false, failure) { Printed = string.Empty };
 }
 
-/// <summary>Starts a harness and waits for it within a budget.</summary>
 internal interface IRunner
 {
-    /// <summary>Runs a harness to completion, or stops it when the budget runs out.</summary>
-    /// <param name="executable">The harness, a full path.</param>
-    /// <param name="arguments">Its arguments, passed one by one.</param>
-    /// <param name="workingDirectory">Where it runs.</param>
-    /// <param name="environment">Variables to set on top of this process's own.</param>
-    /// <param name="budget">How long it may run.</param>
-    /// <returns>What it did. Never throws for a harness that fails.</returns>
+    /// <summary>Runs a command and waits for it. The variables are set on top of those this process has.</summary>
     Task<RunOutcome> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, TimeSpan budget);
 }
 
-/// <summary>
-/// The real runner: a <see cref="HarnessProcess"/> whose input is ended at once and whose
-/// output is read to its end.
-/// </summary>
 internal sealed class ProcessRunner : IRunner
 {
-    /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(
         string executable,
         IReadOnlyList<string> arguments,
@@ -93,7 +55,7 @@ internal sealed class ProcessRunner : IRunner
             return RunOutcome.NotStarted(failure);
         }
 
-        // A harness that asks a question gets end of input at once.
+        // Its input ends at once, so that it cannot wait for an answer.
         harness.Input.Close();
 
         var output = harness.ReadOutputAsync();
@@ -114,8 +76,7 @@ internal sealed class ProcessRunner : IRunner
 
         var said = await HarnessProcess.CollectAsync(output, error);
 
-        // The output alone, which has come to its end also when a process the harness left
-        // behind holds only its error.
+        // A program it started can keep stderr open after stdout has ended.
         var printed = output.IsCompletedSuccessfully ? (await output).Trim() : string.Empty;
 
         return new RunOutcome(exitCode, said, exitCode is null, null) { Printed = printed, NotUtf8 = !harness.OutputIsUtf8, Held = !output.IsCompleted };

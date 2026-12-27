@@ -7,16 +7,12 @@ using System.Text.RegularExpressions;
 
 namespace RegisterAI.Harnesses.DeepSeek;
 
-/// <summary>One server in what DeepSeek Harness composes: the id of its row, the file that row is from, its name, and its entry, or null when a value in it is of a form that is not read.</summary>
+/// <summary>A server in the dump. Entry is null when one of its values has a form that is not read.</summary>
 internal sealed record DumpedServer(string Row, string File, string Name, Entry? Entry);
 
 /// <summary>
-/// What <c>--dump-config</c> prints: the rows DeepSeek Harness composes from its own packages and
-/// the person's files, as YAML, under a line <c># == &lt;file&gt;</c> for each file. There is no
-/// other form of it. This reads the one style the harness prints in (yaml 2.9.1 at 80 columns,
-/// seen 2026-12-25 at 0.3.0-rc.4 and rc.5) and no other YAML: a line that does not fit makes the
-/// whole not known, a value that does not fit its own entry. What a variable is set to can be asked
-/// about and not read.
+/// Reads the YAML that --dump-config prints, and no other. Any other layout is a FormatException. A value of a
+/// form that is not read spoils only its own entry.
 /// </summary>
 internal sealed partial class DeepSeekDump
 {
@@ -26,7 +22,7 @@ internal sealed partial class DeepSeekDump
     private readonly string[] _lines;
     private int _at;
 
-    /// <summary>Reads a dump, or throws a <see cref="FormatException"/> whose message names the line and holds none of its text.</summary>
+    /// <summary>A failure names the line and not its text, which can be a secret.</summary>
     public DeepSeekDump(string text)
     {
         _lines = text.Split('\n');
@@ -35,7 +31,7 @@ internal sealed partial class DeepSeekDump
         {
             if (_lines[_at].StartsWith("# == ", StringComparison.Ordinal))
             {
-                // A row of a package is there under the package's name, and an entry in it is from the last file that changes it.
+                // A package's row counts as the last file's that patched it.
                 var label = _lines[_at++][5..].Split(", patched by ");
                 file = label[0].StartsWith('@') ? Patches().Split(label[^1])[^1] : label[0];
                 continue;
@@ -48,7 +44,7 @@ internal sealed partial class DeepSeekDump
         }
     }
 
-    /// <summary>The server the harness starts under a name, or null: a row replaces an earlier one with its id, and of two servers with one name the first that is on starts.</summary>
+    /// <summary>The server of this name. Of rows with the same id the last counts, and of servers with the same name the first that is on.</summary>
     public DumpedServer? Server(string name)
     {
         var named = _rows.Where((row, index) => row.Server?.Name == name && !_rows.Skip(index + 1).Any(later => later.Id == row.Id)).Select(row => row.Server!).ToList();
@@ -56,7 +52,7 @@ internal sealed partial class DeepSeekDump
         return named.Find(server => server.Entry is not { Enabled: false }) ?? named.FirstOrDefault();
     }
 
-    /// <summary>Whether a row with this id holds something else than the server of this name.</summary>
+    /// <summary>Whether another row has this id, which a row of the caller would replace.</summary>
     public bool HoldsOther(string id, string name) => _rows.Exists(row => row.Id == id && row.Server?.Name != name);
 
     private void Add(object node, string file)
@@ -66,7 +62,7 @@ internal sealed partial class DeepSeekDump
         var on = Text(row, "disabled") switch { null or "false" => (bool?)true, "true" => false, _ => null };
         var config = row.GetValueOrDefault("config") as Dictionary<string, object> ?? [];
 
-        // The servers in the list of the harness's own MCP manager, which are all in one row.
+        // A row of the built-in manager can hold several servers.
         foreach (var (name, value) in config.GetValueOrDefault("servers") as Dictionary<string, object> ?? [])
         {
             var managed = value as Dictionary<string, object> ?? [];
@@ -93,8 +89,8 @@ internal sealed partial class DeepSeekDump
                 File = file,
                 Held = Limits(config),
 
-                // A value of a form that is not read is not said to be another one.
-                // The last one of a group of rows has lost a blank at its end when it is printed without quotes.
+                // A value that is not read shows no difference. The dump can also drop the spaces at the end
+                // of a value.
                 HasValue = (key, value) => variables.Any(variable => variable.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && (variable.Value is not string held || held == value || held == value.TrimEnd())),
             }
             : null;
@@ -102,7 +98,6 @@ internal sealed partial class DeepSeekDump
         return new(id, file, name, entry);
     }
 
-    /// <summary>What goes with an entry: its two time limits, and the approval every server has.</summary>
     private static Held Limits(Dictionary<string, object> config)
     {
         double? limit(Setting which) => !config.TryGetValue(DeepSeekFile.Key(which), out var value) ? null
@@ -125,7 +120,6 @@ internal sealed partial class DeepSeekDump
 
     private static bool IsItem(string body) => body.StartsWith("- ", StringComparison.Ordinal);
 
-    /// <summary>The list, map or value that begins on this line.</summary>
     private object Node(int indent)
     {
         var body = At(indent) ? _lines[_at][indent..] : throw Strange();
@@ -139,7 +133,7 @@ internal sealed partial class DeepSeekDump
 
         while (At(indent) && IsItem(_lines[_at][indent..]))
         {
-            // An item is what follows its dash, read as if the dash were a blank.
+            // The dash becomes a space, so that the item reads as a nested node.
             _lines[_at] = new string(' ', indent + 2) + _lines[_at][(indent + 2)..];
             items.Add(Node(indent + 2));
         }
@@ -167,14 +161,13 @@ internal sealed partial class DeepSeekDump
         return map;
     }
 
-    /// <summary>A value that begins on this line and goes on over each line indented by at least as much.</summary>
     private object Value(string text, int indent)
     {
         var read = true;
 
         for (_at++; _at < _lines.Length && (_lines[_at].Length is 0 || Indent(_lines[_at]) >= indent); _at++)
         {
-            // In double quotes an odd number of backslashes at a line's end joins the next to it.
+            // A backslash at the end of a line, itself not escaped, joins it to the next without a space.
             var joined = text[0] is '"' && (text.Length - text.TrimEnd('\\').Length) % 2 is 1;
 
             read &= _lines[_at].Length > 0;
@@ -184,7 +177,7 @@ internal sealed partial class DeepSeekDump
         return !read ? NotRead : text switch { "[]" => new List<object>(), "{}" => new Dictionary<string, object>(), _ => Bare(text) };
     }
 
-    /// <summary>A key or value without its quotes. An expression, <c>!!js ...</c>, stays as it is printed, because only the harness knows what it gives.</summary>
+    /// <summary>A single value. A !!js expression stays as text, because only the harness knows what it gives.</summary>
     private static object Bare(string text)
     {
         if (text[0] is '\'')
@@ -196,7 +189,7 @@ internal sealed partial class DeepSeekDump
 
         try
         {
-            // Only text with a control character has an escape that JSON does not know.
+            // JSON has the escapes that are in use. One that only YAML has is not read.
             using var json = text[0] is '"' ? JsonDocument.Parse(text) : null;
 
             return json?.RootElement.GetString() ?? (Marks.Contains(text[text.StartsWith("!!js ", StringComparison.Ordinal) ? 5 : 0], StringComparison.Ordinal) ? NotRead : text);
