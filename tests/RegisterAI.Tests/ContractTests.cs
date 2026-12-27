@@ -40,6 +40,7 @@ internal sealed partial class ContractTests
         yield return () => (["status", "--name", "demo", "--replace"], "status");
         yield return () => (["status", "--name", "demo", "--timeout", "0"], "status");
         yield return () => (["status", "--name", "demo", "--owned-root", "relative"], "status");
+        yield return () => (["status", "--name", "demo", "--owned-root", @"\\server"], "status");
         yield return () => (["status", "--name", "demo", "stray"], "status");
         yield return () => (["status", "--name", "demo", "--name", "again"], "status");
         yield return () => (["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex"], "register");

@@ -16,10 +16,6 @@ namespace RegisterAI;
 /// </summary>
 internal sealed class HarnessProcess : IDisposable
 {
-    // With the mark, a reader skips a UTF-8 mark at the very start. It is not told to look for
-    // the mark of another encoding, which would read bytes that are not UTF-8 as if they were.
-    private static readonly UTF8Encoding LenientUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: false);
-
     private readonly Process _process;
     private readonly StreamReader _lines;
 
@@ -256,10 +252,5 @@ internal sealed class HarnessProcess : IDisposable
         return bytes.ToArray();
     }
 
-    private static string Text(byte[] bytes)
-    {
-        using var reader = new StreamReader(new MemoryStream(bytes), LenientUtf8, detectEncodingFromByteOrderMarks: false);
-
-        return reader.ReadToEnd();
-    }
+    private static string Text(byte[] bytes) => Encoding.UTF8.GetString(Json.WithoutMark(bytes).Span);
 }

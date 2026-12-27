@@ -442,12 +442,13 @@ internal static partial class CommandLine
 
         foreach (var root in many("--owned-root"))
         {
-            if (!Path.IsPathFullyQualified(root))
+            // Two backslashes, or a computer without a share, are full paths to .NET, and no folder.
+            if (!Path.IsPathFullyQualified(root) || Path.GetFullPath(root) is not { } full || (full.StartsWith(@"\\", StringComparison.Ordinal) && !full.Trim('\\').Contains('\\', StringComparison.Ordinal)))
             {
-                return Usage(spec, $"--owned-root '{root}' is not a full path.");
+                return Usage(spec, $"--owned-root '{root}' is not the full path of a folder.");
             }
 
-            roots.Add(Path.GetFullPath(root));
+            roots.Add(full);
         }
 
         var environment = new List<KeyValuePair<string, string>>();

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using RegisterAI.FakeHarness;
+using RegisterAI.Harnesses;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
@@ -17,8 +18,8 @@ internal sealed class TimeLeftTests
 {
     /// <summary>
     /// A write runs with exactly the time it needs left, and with a hundredth of a second
-    /// less nothing of it does: 3 s, or half of <c>--timeout</c> when that is less, for
-    /// each command it takes: a rewrite of the caller's own Codex entry is one, the
+    /// less nothing of it does: 3 s for each command it takes, and never more than half of
+    /// <c>--timeout</c>. A rewrite of the caller's own Codex entry is one command, the
     /// conversation that writes it in place, and an entry taken over is two, the remove and
     /// the add, also where the call names a setting. The clock stands still while the write runs,
     /// so a new or rewritten entry then has the same time left for its approval. The command that was
@@ -38,7 +39,7 @@ internal sealed class TimeLeftTests
     [Arguments("rewrite", "30", 3.0, "writing the entry again needs 3 s, and 2.9 s of the 30 s allowed was left")]
     [Arguments("rewrite", "5", 2.5, "writing the entry again needs 2.5 s, and 2.4 s of the 5 s allowed was left")]
     [Arguments("take-over", "30", 6.0, "removing the entry and writing it again needs 6 s, and 5.9 s of the 30 s allowed was left")]
-    [Arguments("take-over", "5", 5.0, "removing the entry and writing it again needs 5 s, and 4.9 s of the 5 s allowed was left")]
+    [Arguments("take-over", "5", 2.5, "removing the entry and writing it again needs 2.5 s, and 2.4 s of the 5 s allowed was left")]
     public async Task AWriteIsStartedOnlyWithTheTimeItNeeds(string write, string timeout, double needed, string refusal)
     {
         var all = double.Parse(timeout, CultureInfo.InvariantCulture);
@@ -105,6 +106,18 @@ internal sealed class TimeLeftTests
         await Assert.That(refused.Said).IsNull();
         await Assert.That(refused.Advice.Count).IsEqualTo(0);
         await Assert.That(refused.Manual!).Contains(write is "remove" ? "mcp remove demo" : "mcp add demo");
+    }
+
+    /// <summary>The time left is looked at once for each command: a millisecond over it is over, and never the -1 that .NET takes for no limit.</summary>
+    [Test]
+    public async Task ACommandGetsTheTimeThatWasLeftWhenItWasDecided()
+    {
+        using var bench = Bench.Create("timeonce");
+        bench.Clock = new RunningClock();
+
+        _ = await new HarnessRun(Bench.Codex, Bench.Parse("status", "--name", "demo", "--timeout", "1"), bench.Machine, 0).RunAsync(["mcp", "list"]);
+
+        await Assert.That(bench.Runner.Budget).IsEqualTo(TimeSpan.FromMilliseconds(1));
     }
 
     /// <summary>
@@ -304,5 +317,15 @@ internal sealed class TimeLeftTests
 
             return null;
         };
+    }
+
+    /// <summary>A clock on which 999 ms pass with each look at it.</summary>
+    private sealed class RunningClock : TimeProvider
+    {
+        private long _passed;
+
+        public override long TimestampFrequency => 1000;
+
+        public override long GetTimestamp() => _passed += 999;
     }
 }

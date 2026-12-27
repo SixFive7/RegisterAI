@@ -65,9 +65,10 @@ internal sealed class ClaudeCodeHarness : Harness
     /// <returns>The file.</returns>
     public override string ConfigFile(Machine machine)
     {
-        var preferred = Path.Combine(Info.HomeFolder(machine), ".config.json");
+        var home = Info.HomeFolder(machine);
+        var preferred = Path.Combine(home, ".config.json");
 
-        return File.Exists(preferred) ? preferred : Path.Combine(machine.Variable(Info.Home.Variable) is { Length: > 0 } moved ? moved : machine.Profile, ".claude.json");
+        return File.Exists(preferred) ? preferred : Path.Combine(machine.Variable(Info.Home.Variable) is { Length: > 0 } ? home : machine.Profile, ".claude.json");
     }
 
     /// <inheritdoc/>

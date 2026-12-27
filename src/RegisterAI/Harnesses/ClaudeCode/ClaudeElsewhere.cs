@@ -102,7 +102,7 @@ internal sealed class ClaudeElsewhere
                 return false;
             }
 
-            var text = SettingsJson.WithoutMark(bytes);
+            var text = Json.WithoutMark(bytes);
 
             if (!Utf8.IsValid(text.Span))
             {
@@ -334,7 +334,7 @@ internal sealed class ClaudeElsewhere
                 return [];
             }
 
-            using var document = JsonDocument.Parse(SettingsJson.WithoutMark(bytes), Json.Nested);
+            using var document = JsonDocument.Parse(Json.WithoutMark(bytes), Json.Nested);
 
             return document.RootElement.ValueKind is JsonValueKind.Object
                 && document.RootElement.TryGetProperty("projects", out var projects)

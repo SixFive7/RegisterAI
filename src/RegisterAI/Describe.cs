@@ -244,7 +244,7 @@ internal static class Describe
         {
             writer.WriteStartObject();
             writer.WriteString("name", option.Name);
-            writer.WriteNullableString("value", option.Value);
+            writer.WriteString("value", option.Value);
             writer.WriteBoolean("required", verb.Required.Contains(option.Name));
             writer.WriteBoolean("repeatable", option.Repeatable);
 

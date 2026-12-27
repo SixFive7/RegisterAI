@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -51,21 +52,10 @@ internal static class Json
             ? $"reading stops at line {line + 1}, byte {at + 1}"
             : failure.Message.TrimEnd('.');
 
-    /// <summary>A string, or null.</summary>
-    /// <param name="writer">The writer.</param>
-    /// <param name="name">The property.</param>
-    /// <param name="value">The value.</param>
-    public static void WriteNullableString(this Utf8JsonWriter writer, string name, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNull(name);
-        }
-        else
-        {
-            writer.WriteString(name, value);
-        }
-    }
+    /// <summary>A file's bytes without a byte order mark, which JSON does not have and a harness skips.</summary>
+    /// <param name="bytes">The bytes.</param>
+    /// <returns>The JSON.</returns>
+    public static ReadOnlyMemory<byte> WithoutMark(byte[] bytes) => bytes.AsMemory(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0);
 
     /// <summary>An array of strings.</summary>
     /// <param name="writer">The writer.</param>
@@ -91,6 +81,6 @@ internal static class Json
         writer.WriteString("tool", Vocabulary.Tool);
         writer.WriteString("version", ToolVersion.Text);
         writer.WriteNumber("schema", Vocabulary.Schema);
-        writer.WriteNullableString("verb", verb);
+        writer.WriteString("verb", verb);
     }
 }

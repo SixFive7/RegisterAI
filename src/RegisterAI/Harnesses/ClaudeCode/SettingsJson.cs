@@ -58,14 +58,9 @@ internal static class SettingsJson
         return stream.ToArray();
     }
 
-    /// <summary>A file's bytes without a byte order mark, which JSON does not have and Claude Code skips.</summary>
-    /// <param name="bytes">The bytes.</param>
-    /// <returns>The rest.</returns>
-    public static ReadOnlyMemory<byte> WithoutMark(byte[] bytes) => bytes.AsMemory(bytes.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0);
-
     private static ReadOnlyMemory<byte> Text(byte[]? bytes)
     {
-        var text = WithoutMark(bytes ?? "{}"u8.ToArray());
+        var text = Json.WithoutMark(bytes ?? "{}"u8.ToArray());
 
         // .NET's reader does not look inside a string, and its writer puts U+FFFD for what is not UTF-8.
         return !Utf8.IsValid(text.Span) ? throw new JsonException("it is not UTF-8 text")

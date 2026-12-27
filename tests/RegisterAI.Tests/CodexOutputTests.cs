@@ -120,16 +120,20 @@ internal sealed class CodexOutputTests
         await Assert.That(run.Results[0].Error!).DoesNotContain("did not take");
     }
 
-    /// <summary>A value is found in what a command printed also where that lost the line feed the value ends with.</summary>
+    /// <summary>A value is found in what a command printed also where that lost the line feed the value ends with, or ends the value's lines another way.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="printed">What the command printed.</param>
     [Test]
-    public async Task AValueIsFoundInWhatACommandPrinted()
+    [Arguments("Wq7-Zx9\n", "cannot set Wq7-Zx9")]
+    [Arguments("Wq7-Zx9\nWq7-Zx8", "cannot set Wq7-Zx9\r\nWq7-Zx8")]
+    public async Task AValueIsFoundInWhatACommandPrinted(string value, string printed)
     {
         using var bench = Bench.Create("codexprinted");
         bench.Runner.Answer = arguments => CodexModel.Overrides(arguments).Command is [_, "add", ..]
-            ? new RunOutcome(1, "cannot set Wq7-Zx9", false, null) { Printed = "cannot set Wq7-Zx9" }
+            ? new RunOutcome(1, printed, false, null) { Printed = printed }
             : null;
 
-        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7-Zx9\n", "--replace", "--", bench.Server])).Results[0];
+        var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--replace", "--", bench.Server])).Results[0];
         string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();

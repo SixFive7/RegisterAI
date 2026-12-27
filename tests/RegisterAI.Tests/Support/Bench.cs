@@ -28,6 +28,9 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <summary>An answer that replaces the model's for the calls it returns one for.</summary>
     public Func<IReadOnlyList<string>, RunOutcome?>? Answer { get; set; }
 
+    /// <summary>The time the last command was given.</summary>
+    public TimeSpan Budget { get; private set; }
+
     /// <summary>What every conversation comes to in place of the model's.</summary>
     public RunOutcome? Talked { get; set; }
 
@@ -51,6 +54,7 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     /// <inheritdoc/>
     public Task<RunOutcome> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, TimeSpan budget)
     {
+        Budget = budget;
         Calls.Add((executable, [.. arguments], workingDirectory, new Dictionary<string, string>(environment, StringComparer.OrdinalIgnoreCase)));
 
         if (Throws)

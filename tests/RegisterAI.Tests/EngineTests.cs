@@ -417,6 +417,9 @@ internal sealed class EngineTests
         Bench.WriteClaudeEntry(file, @"D:\Other\demo-mcp.exe");
         await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Foreign);
 
+        Bench.WriteClaudeEntry(file, bench.Server, extra: new JsonObject { ["type"] = false });
+        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Foreign);
+
         // A value is only compared, so one that is no text leaves the entry read.
         await File.WriteAllTextAsync(file, "{\"mcpServers\": {\"demo\": {\"command\": \"x.exe\", \"env\": {\"HALF\": \"\\ud800\", \"NUMBER\": 5}}}}");
         var odd = Entries.FromJsonFile(file, "mcpServers", "demo").Entry;
@@ -602,6 +605,8 @@ internal sealed class EngineTests
         var first = Directory.CreateDirectory(bench.Scratch.In("path-a")).FullName;
         var second = Directory.CreateDirectory(bench.Scratch.In("path-b")).FullName;
 
+        // Windows starts "demo-mcp" as demo-mcp.exe, and not the script of that name.
+        await File.WriteAllTextAsync(Path.Combine(first, "demo-mcp"), "#!/bin/sh");
         bench.NewProgramPath.AddRange([first, second]);
         await File.WriteAllTextAsync(Path.Combine(second, "demo-mcp.exe"), "server");
 
@@ -626,6 +631,24 @@ internal sealed class EngineTests
         await Assert.That(gone.Results[0].Before.State).IsEqualTo(State.OursStale);
         await Assert.That(gone.Results[0].Before.ResolvesTo).IsNull();
         await Assert.That(gone.Results[0].Advice).IsEmpty();
+    }
+
+    /// <summary>An entry that reads back as one of another kind is not what was written, though it names the command.</summary>
+    [Test]
+    public async Task AnEntryThatBecameAnotherKindIsNotWhatWasWritten()
+    {
+        using var bench = Bench.Create("kind");
+        bench.Runner.Answer = _ =>
+        {
+            Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: new JsonObject { ["type"] = "http", ["url"] = "https://example.com/mcp" });
+
+            return new RunOutcome(0, "added", false, null) { Printed = "added" };
+        };
+
+        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--", bench.Server);
+
+        await Assert.That(run.ExitCode).IsEqualTo(1);
+        await Assert.That(run.Results[0].Error).Contains("which is not what was written");
     }
 
     /// <summary>A dry run decides and predicts, and runs no write.</summary>

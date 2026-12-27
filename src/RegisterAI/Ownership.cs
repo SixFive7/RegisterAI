@@ -67,14 +67,18 @@ internal static class Ownership
         return State.Ours;
     }
 
-    /// <summary>Whether an entry names the caller's command: as written, case aside, or as the same full path spelled another way.</summary>
+    /// <summary>
+    /// Whether an entry names the caller's command: as written, case aside, or as the same full
+    /// path spelled another way. The second is not asked of a command with a variable, whose
+    /// value can hold more folders than the one a <c>..</c> behind it takes away.
+    /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="request">The request.</param>
     /// <returns>Whether it does.</returns>
     public static bool NamesCommand(Entry? entry, Request request) =>
         entry?.Command is { } command
             && request.Command is { } wanted
-            && (string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase) || SamePath(command, wanted));
+            && (string.Equals(command, wanted, StringComparison.OrdinalIgnoreCase) || (!command.Contains("${", StringComparison.Ordinal) && SamePath(command, wanted)));
 
     /// <summary>
     /// Whether two full paths are the same path once spelling is set aside: separators,
@@ -125,19 +129,7 @@ internal static class Ownership
 
         var text = harness.Expand(command, machine.Variable);
 
-        if (IsBareName(text))
-        {
-            return Search(text, machine.NewProgramPath());
-        }
-
-        try
-        {
-            return Path.IsPathFullyQualified(text) ? Path.GetFullPath(text) : null;
-        }
-        catch (Exception failure) when (failure is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
+        return IsBareName(text) ? Search(text, machine.NewProgramPath()) : Spelled(text);
     }
 
     /// <summary>Whether a command is a file name with no folder, which a harness finds through PATH.</summary>
@@ -150,48 +142,12 @@ internal static class Ownership
     /// <param name="path">A full path.</param>
     /// <param name="root">A full path to a folder.</param>
     /// <returns>Whether the path is under it.</returns>
-    public static bool IsUnder(string path, string root)
-    {
-        try
-        {
-            var prefix = Path.GetFullPath(root).TrimEnd('\\', '/') + '\\';
+    public static bool IsUnder(string path, string root) =>
+        Spelled(root) is { } folder && Spelled(path) is { } file && file.StartsWith(folder.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase);
 
-            return Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception failure) when (failure is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// The first folder holding the name, or the name with <c>.exe</c> when it has no
-    /// extension, which is what starting it would add.
-    /// </summary>
-    private static string? Search(string name, IReadOnlyList<string> folders)
-    {
-        string[] names = Path.HasExtension(name) ? [name] : [name, name + ".exe"];
-
-        foreach (var folder in folders)
-        {
-            foreach (var candidate in names)
-            {
-                try
-                {
-                    var path = Path.Combine(folder.Trim().Trim('"'), candidate);
-
-                    if (Path.IsPathFullyQualified(path) && File.Exists(path))
-                    {
-                        return Path.GetFullPath(path);
-                    }
-                }
-                catch (Exception failure) when (failure is ArgumentException or NotSupportedException or PathTooLongException)
-                {
-                    // A PATH entry that is not a path holds nothing.
-                }
-            }
-        }
-
-        return null;
-    }
+    /// <summary>The first file of the name in the folders. A name without an extension gets <c>.exe</c>, as it does when Windows starts it.</summary>
+    private static string? Search(string name, IReadOnlyList<string> folders) =>
+        folders
+            .Select(folder => Spelled(Path.Combine(folder.Trim().Trim('"'), Path.HasExtension(name) ? name : name + ".exe")))
+            .FirstOrDefault(File.Exists);
 }

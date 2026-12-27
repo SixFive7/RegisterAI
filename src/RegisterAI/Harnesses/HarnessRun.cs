@@ -54,7 +54,7 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     public string? TooLate(string what, int writes = 1)
     {
         var left = Left;
-        var needed = TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks, request.Timeout.Ticks / 2) * writes);
+        var needed = TimeSpan.FromTicks(Math.Min(WriteNeeds.Ticks * writes, request.Timeout.Ticks / 2));
 
         return left >= needed ? null : string.Create(
             CultureInfo.InvariantCulture,
@@ -67,12 +67,17 @@ internal sealed class HarnessRun(Harness harness, Request request, Machine machi
     /// <param name="shown">The arguments as the record shows them, when they hold a variable's value.</param>
     /// <param name="variables">Variables for this call, on top of those of every call.</param>
     /// <returns>What it did. A reading takes <see cref="RunOutcome.Printed"/> only of one that <see cref="RunOutcome.Answered"/>.</returns>
-    public Task<RunOutcome> RunAsync(IReadOnlyList<string> arguments, bool write = false, IReadOnlyList<string>? shown = null, IReadOnlyDictionary<string, string>? variables = null) =>
-        RecordAsync(
+    public Task<RunOutcome> RunAsync(IReadOnlyList<string> arguments, bool write = false, IReadOnlyList<string>? shown = null, IReadOnlyDictionary<string, string>? variables = null)
+    {
+        // Looked at once: a moment later it can be less than nothing, which .NET takes for no limit or refuses.
+        var left = Left;
+
+        return RecordAsync(
             shown ?? arguments,
             write,
-            Left > TimeSpan.Zero ? null : string.Create(CultureInfo.InvariantCulture, $"the {request.Timeout.TotalSeconds} s allowed were over"),
-            () => machine.Runner.RunAsync(Launch.Executable, [.. Launch.Leading, .. arguments], machine.Profile, Variables(variables), Left));
+            left > TimeSpan.Zero ? null : string.Create(CultureInfo.InvariantCulture, $"the {request.Timeout.TotalSeconds} s allowed were over"),
+            () => machine.Runner.RunAsync(Launch.Executable, [.. Launch.Leading, .. arguments], machine.Profile, Variables(variables), left));
+    }
 
     /// <summary>Runs the harness's program to write or remove the entry.</summary>
     /// <param name="arguments">Its arguments.</param>

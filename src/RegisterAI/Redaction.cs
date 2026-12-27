@@ -12,23 +12,24 @@ internal static partial class Redaction
     public const string Mark = "<redacted>";
 
     /// <summary>
-    /// Replaces every value of three characters or more with <see cref="Mark"/>, the longest
-    /// first, because one can be part of another: as it is, and escaped, as a message that
-    /// repeats it inside quotes writes it. Blanks around a value are not looked for, because
-    /// what is printed loses them at its end, and shorter values are left, because they would
-    /// match too much. What the message repeats of a file goes before that.
+    /// Replaces every value with <see cref="Mark"/>, the longest first, because one can be part
+    /// of another: as it is, and escaped, as a message that repeats it inside quotes writes it.
+    /// A value of more lines is looked for line by line, because what is printed can end them
+    /// another way. Blanks around a line are not looked for, because what is printed can lose
+    /// them, and a line shorter than three characters is left, because it would match too much.
+    /// What the message repeats of a file goes before that.
     /// </summary>
     /// <param name="text">The words, whole and with their line ends: a cut or a joined line hides a value from this.</param>
     /// <param name="values">The values.</param>
     /// <returns>The words without the values.</returns>
     public static string Apply(string text, IEnumerable<string> values) =>
         values
-            .Select(value => value.Trim())
-            .Where(value => value.Length >= 3)
-            .OrderByDescending(value => value.Length)
-            .Aggregate(WithoutFileText(text), (current, value) => current
-                .Replace(Escaped(value), Mark, StringComparison.Ordinal)
-                .Replace(value, Mark, StringComparison.Ordinal));
+            .SelectMany(value => value.Split(['\r', '\n'], StringSplitOptions.TrimEntries))
+            .Where(line => line.Length >= 3)
+            .OrderByDescending(line => line.Length)
+            .Aggregate(WithoutFileText(text), (current, line) => current
+                .Replace(line.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\t", "\\t"), Mark, StringComparison.Ordinal)
+                .Replace(line, Mark, StringComparison.Ordinal));
 
     /// <summary>
     /// Replaces with <see cref="Mark"/> what an error repeats of a file that cannot be read:
@@ -51,7 +52,4 @@ internal static partial class Redaction
 
     [GeneratedRegex(@"(invalid (?:type|value): [a-z ]+ )[""`\\](?:[^\r\n]*(?=, expected)|[^\r\n]*)", RegexOptions.CultureInvariant)]
     private static partial Regex WrongKind();
-
-    private static string Escaped(string value) =>
-        value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
 }

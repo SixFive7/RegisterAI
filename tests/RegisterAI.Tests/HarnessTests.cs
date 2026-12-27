@@ -119,6 +119,20 @@ internal sealed class HarnessTests
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
+    /// <summary>A home folder that is not a full path is found from the folder the harness is started in, so that the file read is the file written.</summary>
+    [Test]
+    public async Task ARelativeHomeFolderIsTheOneTheHarnessFinds()
+    {
+        using var bench = Bench.Create("relativehome");
+
+        foreach (var harness in HarnessList.All)
+        {
+            bench.Variables[harness.Info.Home.Variable] = "moved";
+
+            await Assert.That(Path.GetDirectoryName(harness.ConfigFile(bench.Machine))).IsEqualTo(Path.Combine(bench.Profile, "moved"));
+        }
+    }
+
     private static Task<EngineResult> RunAsync(Bench bench, Harness harness, string verb, params string[] rest) =>
         PersonText.CheckedAsync(Engine.RunAsync(Bench.Parse([verb, "--name", "demo", .. rest]) with { Harnesses = [harness] }, bench.Machine));
 

@@ -23,7 +23,7 @@ internal sealed class ClaudeCodeHarnessTests
 
         // JSON in Latin-1, where Claude Code writes UTF-8: the letter is one byte and not two.
         var latin1 = Encoding.Latin1.GetBytes(json);
-        byte[][] contents = [latin1, [0xEF, 0xBB, 0xBF, .. latin1]];
+        byte[][] contents = [latin1, [0xEF, 0xBB, 0xBF, .. latin1], [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(json)]];
         var file = bench.ClaudeUserFile;
 
         foreach (var bytes in contents)
@@ -111,5 +111,10 @@ internal sealed class ClaudeCodeHarnessTests
         var named = Bench.Parse("status", "--name", "demo", "--", Spelled);
 
         await Assert.That(Ownership.Classify(entry, named, Ownership.Resolve(Spelled, Bench.Codex, bench.Machine))).IsEqualTo(State.OursStale);
+
+        // The folder a variable holds can be two folders, so what follows it does not take it away.
+        var other = new Entry(Path.Combine(bench.Root, @"${BRANCH}\..\demo-mcp.exe"), [], [], IsStdio: true);
+
+        await Assert.That(Ownership.NamesCommand(other, Bench.Parse("status", "--name", "demo", "--", Path.Combine(bench.Root, "demo-mcp.exe")))).IsFalse();
     }
 }

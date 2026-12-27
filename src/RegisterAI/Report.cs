@@ -61,8 +61,8 @@ internal static class Report
                 writer.WriteStartObject();
                 writer.WriteString("harness", item.Harness.Info.Id);
                 writer.WriteString("harnessName", item.Harness.Info.Name);
-                writer.WriteNullableString("harnessPath", item.HarnessPath);
-                writer.WriteNullableString("config", item.Config);
+                writer.WriteString("harnessPath", item.HarnessPath);
+                writer.WriteString("config", item.Config);
 
                 if (request.Verb is Verb.Status)
                 {
@@ -98,7 +98,7 @@ internal static class Report
                     }
 
                     writer.WriteEndArray();
-                    writer.WriteNullableString("said", item.Said);
+                    writer.WriteString("said", item.Said);
                 }
 
                 writer.WriteStartArray("advice");
@@ -115,10 +115,10 @@ internal static class Report
 
                 if (request.Verb is not Verb.Status)
                 {
-                    writer.WriteNullableString("manual", item.Manual);
+                    writer.WriteString("manual", item.Manual);
                 }
 
-                writer.WriteNullableString("error", item.Error);
+                writer.WriteString("error", item.Error);
                 writer.WriteEndObject();
             }
 
@@ -133,7 +133,7 @@ internal static class Report
     {
         writer.WriteStartObject("server");
         writer.WriteString("name", request.Name);
-        writer.WriteNullableString("command", request.Command);
+        writer.WriteString("command", request.Command);
         writer.WriteStrings("args", request.Arguments);
         writer.WriteStrings("env", request.Environment.Select(pair => pair.Key));
         writer.WriteEndObject();
@@ -142,10 +142,10 @@ internal static class Report
     private static void WriteEntryFields(Utf8JsonWriter writer, EntryView entry)
     {
         writer.WriteString("state", entry.State.Word());
-        writer.WriteNullableString("command", entry.Entry?.Command);
+        writer.WriteString("command", entry.Entry?.Command);
         writer.WriteStrings("args", entry.Entry?.Arguments ?? []);
         writer.WriteStrings("env", entry.Entry?.EnvironmentNames ?? []);
-        writer.WriteNullableString("resolvesTo", entry.ResolvesTo);
+        writer.WriteString("resolvesTo", entry.ResolvesTo);
 
         if (entry.Entry?.Enabled is { } enabled)
         {
@@ -156,7 +156,7 @@ internal static class Report
             writer.WriteNull("enabled");
         }
 
-        writer.WriteNullableString("toolApproval", entry.Held.ToolApproval);
+        writer.WriteString("toolApproval", entry.Held.ToolApproval);
         WriteSettings(writer, entry.Held.Settings);
     }
 
@@ -188,7 +188,7 @@ internal static class Report
             }
         }
 
-        writer.WriteNullableString("error", settings.Error);
+        writer.WriteString("error", settings.Error);
         writer.WriteEndObject();
     }
 

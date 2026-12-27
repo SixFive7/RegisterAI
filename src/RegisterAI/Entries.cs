@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
-using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace RegisterAI;
 
@@ -28,13 +28,14 @@ internal sealed record Entry(string? Command, IReadOnlyList<string> Arguments, I
     /// <summary>What goes with it, where the read that found it gives that as well.</summary>
     public Held Held { get; init; } = Held.Nothing;
 
-    /// <summary>Whether it has this command, these arguments in this order and variables of these names.</summary>
+    /// <summary>Whether it is a local command with this command, these arguments in this order and variables of these names.</summary>
     /// <param name="command">The command.</param>
     /// <param name="arguments">The arguments.</param>
     /// <param name="names">The variables' names.</param>
     /// <returns>Whether it has.</returns>
     public bool Reads(string? command, IEnumerable<string> arguments, IEnumerable<string> names) =>
-        string.Equals(Command, command, StringComparison.Ordinal)
+        IsStdio
+        && string.Equals(Command, command, StringComparison.Ordinal)
         && Arguments.SequenceEqual(arguments, StringComparer.Ordinal)
         && EnvironmentNames.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(names.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 }
@@ -91,12 +92,6 @@ internal sealed record Reading(Entry? Entry, string? Unreadable, bool IsUnknown 
 /// </remarks>
 internal static class Entries
 {
-    // Strict, as Terminal.Utf8 is, and with the byte order mark as its preamble. A reader
-    // skips a mark its encoding names and keeps that encoding; a mark it finds by itself
-    // makes it decode with the lenient Encoding.UTF8, which puts U+FFFD where a byte is
-    // not UTF-8.
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
-
     /// <summary>Reads the entry of a name from a harness's JSON file.</summary>
     /// <param name="file">The file.</param>
     /// <param name="member">The member at its top that holds the entries by name.</param>
@@ -104,33 +99,30 @@ internal static class Entries
     /// <returns>What the file holds.</returns>
     public static Reading FromJsonFile(string file, string member, string name)
     {
-        string text;
+        ReadOnlyMemory<byte> text;
 
         try
         {
-            // The harness may hold the file open; sharing read, write and delete
-            // keeps this reader from failing because a session is running.
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: true);
+            if (SettingsFile.Read(file) is not { } bytes)
+            {
+                return Reading.Nothing;
+            }
 
-            text = reader.ReadToEnd();
-        }
-        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return Reading.Nothing;
+            text = Json.WithoutMark(bytes);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             return new Reading(null, $"'{file}' could not be read ({failure.Message}), so what is registered there is not known.");
         }
-        catch (DecoderFallbackException)
+
+        if (!Utf8.IsValid(text.Span))
         {
             return new Reading(null, $"'{file}' is not UTF-8, so what is registered there is not known.");
         }
 
         // A file that exists and is empty is what a write cut short leaves. The harness
         // never writes one, so it is not taken to mean that nothing is registered.
-        if (text.Trim().Length is 0)
+        if (text.Span.Trim(" \t\r\n"u8).IsEmpty)
         {
             return new Reading(null, $"'{file}' exists and is empty, so what is registered there is not known.");
         }
@@ -177,8 +169,7 @@ internal static class Entries
             return new Entry(null, [], [], IsStdio: false);
         }
 
-        var stdio = (!entry.TryGetProperty("type", out var type) || type.ValueKind is not JsonValueKind.String || type.GetString() is "stdio")
-            && !entry.TryGetProperty("url", out _);
+        var stdio = (!entry.TryGetProperty("type", out _) || Text(entry, "type") is "stdio") && !entry.TryGetProperty("url", out _);
 
         var variables = entry.TryGetProperty("env", out var env) && env.ValueKind is JsonValueKind.Object
             ? env.EnumerateObject().Select(variable => (variable.Name, Value: Plain(variable.Value))).ToList()

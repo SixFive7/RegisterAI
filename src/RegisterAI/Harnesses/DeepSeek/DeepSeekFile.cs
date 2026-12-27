@@ -31,7 +31,7 @@ internal static partial class DeepSeekFile
 
     /// <summary>The harness's home folder as the harness finds it, from what <c>DSH_HOME</c> holds and the profile folder.</summary>
     public static string Home(string? moved, string profile) =>
-        string.IsNullOrWhiteSpace(moved) ? Path.Combine(profile, ".dsh") : Path.GetFullPath(moved is "~" or ['~', '/' or '\\', ..] ? profile + moved[1..] : moved);
+        string.IsNullOrWhiteSpace(moved) ? Path.Combine(profile, ".dsh") : Path.GetFullPath(moved is "~" or ['~', '/' or '\\', ..] ? profile + moved[1..] : moved, profile);
 
     /// <summary>The id of RegisterAI's row, which the harness's own pages give a server of that name too.</summary>
     public static string Id(string name) => "mcp-server-" + name;

@@ -328,7 +328,8 @@ internal static partial class SettingsFile
             {
                 try
                 {
-                    File.Move(temporary, target, overwrite: true);
+                    // Where there was no file, one that appeared meanwhile is not written over.
+                    File.Move(temporary, target, overwrite: current is not null);
                     return new Move(true, false, null);
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)

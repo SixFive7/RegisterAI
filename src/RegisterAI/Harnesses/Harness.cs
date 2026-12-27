@@ -159,7 +159,7 @@ internal sealed record HarnessInfo(
     /// <summary>Its configuration folder.</summary>
     /// <param name="machine">The machine.</param>
     /// <returns>The folder.</returns>
-    public string HomeFolder(Machine machine) => machine.Variable(Home.Variable) is { Length: > 0 } moved ? moved : Path.Combine(machine.Profile, Home.Folder);
+    public string HomeFolder(Machine machine) => Path.GetFullPath(machine.Variable(Home.Variable) is { Length: > 0 } moved ? moved : Home.Folder, machine.Profile);
 }
 
 /// <summary>One place a harness's program can be in.</summary>

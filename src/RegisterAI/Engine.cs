@@ -126,19 +126,12 @@ internal static class Engine
     {
         var codes = results.Select(result => CodeOf(request.Verb, result)).ToList();
 
-        foreach (var code in Vocabulary.ExitCodeOrder)
+        if (request.AllHarnesses && codes.Exists(code => code is not 5))
         {
-            var applies = code is 5
-                ? codes.Contains(5) && (!request.AllHarnesses || codes.All(each => each is 5))
-                : code is 0 || codes.Contains(code);
-
-            if (applies)
-            {
-                return code;
-            }
+            _ = codes.RemoveAll(code => code is 5);
         }
 
-        return 0;
+        return Vocabulary.ExitCodeOrder.First(codes.Contains);
     }
 
     /// <summary>What one result calls for, alone.</summary>
