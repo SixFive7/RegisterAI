@@ -5,19 +5,11 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The state-by-verb table as one test, the published words, and the exit-code order.
-/// </summary>
 internal sealed class DecisionTableTests
 {
-    /// <summary>
-    /// Every state against every verb and flag that changes the answer: the action and
-    /// the exit code that follow.
-    /// </summary>
-    /// <returns>The rows.</returns>
+    /// <summary>The table of docs/reference/rules.md and what status answers, with the exit code of each row.</summary>
     public static IEnumerable<Func<(Verb Verb, State State, string Flags, bool NamesCommand, Change Action, int ExitCode)>> Table()
     {
-        // status reads only; its exit code follows the state.
         yield return () => (Verb.Status, State.Absent, "", false, Change.None, 0);
         yield return () => (Verb.Status, State.Ours, "", true, Change.None, 0);
         yield return () => (Verb.Status, State.OursStale, "", false, Change.None, 0);
@@ -45,8 +37,6 @@ internal sealed class DecisionTableTests
         yield return () => (Verb.Unregister, State.Unknown, "", false, Change.HarnessNotFound, 5);
     }
 
-    /// <summary>The state-by-verb table.</summary>
-    /// <param name="row">One state, one verb, its flags, and what must follow.</param>
     [Test]
     [MethodDataSource(nameof(Table))]
     public async Task TheStateByVerbTable((Verb Verb, State State, string Flags, bool NamesCommand, Change Action, int ExitCode) row)
@@ -68,10 +58,7 @@ internal sealed class DecisionTableTests
         await Assert.That(Engine.ExitCode(request, [result])).IsEqualTo(row.ExitCode);
     }
 
-    /// <summary>
-    /// The published words, exactly. A caller matches on them, so changing one is a
-    /// schema change and has to show up as a red test first.
-    /// </summary>
+    /// <summary>Callers match on these words, so a change of one is a change of the contract.</summary>
     [Test]
     public async Task ThePublishedWordsAreFixed()
     {
@@ -88,15 +75,11 @@ internal sealed class DecisionTableTests
         await Assert.That(string.Join(", ", CommandLine.Verbs.Select(verb => verb.Name)))
             .IsEqualTo("status, register, unregister, describe, license, help");
 
-        // Every enum member has its word, and no word is used twice.
+        // Every member of the enums has its word.
         await Assert.That(Vocabulary.States.Select(state => state.State).Distinct().Count()).IsEqualTo(Enum.GetValues<State>().Length);
         await Assert.That(Vocabulary.Actions.Select(action => action.Change).Distinct().Count()).IsEqualTo(Enum.GetValues<Change>().Length);
     }
 
-    /// <summary>
-    /// With several harnesses the code is the first of 1, 4, 3, 5, 6 and 0 that applies, and
-    /// when every harness was asked for a missing one counts only when all are missing.
-    /// </summary>
     [Test]
     public async Task SeveralHarnessesTakeTheFirstCodeThatAppliesAndAllForgivesOneMissingHarness()
     {

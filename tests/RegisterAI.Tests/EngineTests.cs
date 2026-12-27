@@ -7,14 +7,16 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The decisions, in process: what each verb does to each state, with the harness model
-/// answering every call and every call recorded.
-/// The calls a test expects to be absent are asserted absent, because "refused" and
-/// "tried and failed" differ only in whether anything ran.
-/// </summary>
+/// <summary>What each verb does to each state, in process. Where a verb has to refuse, the test also checks that no command ran.</summary>
 internal sealed class EngineTests
 {
+    [Test]
+    public async Task PowerShellTakesACurlyQuoteForAQuote() =>
+        await Assert.That(HelpText.Quote("O'Brien\u2019s")).IsEqualTo("'O''Brien\u2019\u2019s'");
+
+    /// <summary>A harness's command that did what was asked.</summary>
+    private static RunOutcome Added => new(0, "Added", false, null) { Printed = "Added" };
+
     private const string RemoveAdd = "remove add";
     private const string ListGet = "list get";
     private const string ListOnly = "list";
@@ -40,10 +42,6 @@ internal sealed class EngineTests
         await Assert.That(Machine.Real().NewProgramPath().Take(folders.Length).SequenceEqual(folders, StringComparer.OrdinalIgnoreCase)).IsTrue();
     }
 
-    /// <summary>
-    /// Register is safe to repeat: the first adds, the next leave the entry alone, and
-    /// only --replace rewrites it. One entry at the end, for each harness.
-    /// </summary>
     [Test]
     public async Task RepeatedRegistersLeaveExactlyOneEntryAndOnlyReplaceRewritesIt()
     {
@@ -53,17 +51,15 @@ internal sealed class EngineTests
         await Assert.That((await bench.RunAsync(register)).Results[0].Action).IsEqualTo(Change.Added);
         await Assert.That((await bench.RunAsync(register)).Results[0].Action).IsEqualTo(Change.None);
 
-        // Claude Code is read from its file, so a register with nothing to do runs nothing.
+        // RegisterAI reads Claude Code's file itself, so the second register ran no command.
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("add");
 
         await Assert.That((await bench.RunAsync(With(register, "--replace"))).Results[0].Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs.Skip(1))).IsEqualTo(RemoveAdd);
         await Assert.That(JsonNode.Parse(await File.ReadAllTextAsync(bench.ClaudeUserFile))!["mcpServers"]!.AsObject().Count).IsEqualTo(1);
 
-        // Codex, read through its own list command, and the settings of the caller's own
-        // entry through its get command. A new entry has no approval, which the app-server
-        // writes, and a rewrite of the caller's own entry is written in place by the
-        // app-server, which keeps it.
+        // Codex is read through its own commands: list for the entry, and get for its settings.
+        // The app-server writes the approval, and writes an entry again in place.
         bench.Runner.Calls.Clear();
         string[] codex = ["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server];
 
@@ -79,17 +75,13 @@ internal sealed class EngineTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list get app-server list get");
     }
 
-    /// <summary>
-    /// An own entry gone stale is rewritten; a foreign one is refused with nothing run,
-    /// unless --take-over says a person asked for exactly that.
-    /// </summary>
     [Test]
     public async Task AnOwnStaleEntryIsRewrittenAndAForeignOneIsRefused()
     {
         using var bench = Bench.Create("stale");
         string[] register = ["register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--", bench.Server];
 
-        // Own: under the root, naming a file an older version had.
+        // Under the owned root, but the file is gone.
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, Path.Combine(bench.Root, "old", "demo-mcp.exe"));
 
         var rewritten = (await bench.RunAsync(register)).Results[0];
@@ -100,7 +92,6 @@ internal sealed class EngineTests
         await Assert.That(rewritten.After.Entry!.Command).IsEqualTo(bench.Server);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(RemoveAdd);
 
-        // Foreign: refused, the file unchanged, nothing run.
         bench.Runner.Calls.Clear();
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe");
         var untouched = await File.ReadAllTextAsync(bench.ClaudeUserFile);
@@ -119,10 +110,6 @@ internal sealed class EngineTests
         await Assert.That(takenOver.Results[0].After.State).IsEqualTo(State.Ours);
     }
 
-    /// <summary>
-    /// An own entry that already names the command is left as it is, arguments a person
-    /// added included. One naming another file under the root is rewritten.
-    /// </summary>
     [Test]
     public async Task AnOwnMatchingEntryIsLeftAloneArgumentsAndAll()
     {
@@ -131,7 +118,7 @@ internal sealed class EngineTests
 
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, ["--added-by-a-person"]);
 
-        // The approval register writes is there, so the entry is all that could change.
+        // With the approval there already, only the entry could still change.
         bench.ApproveInClaude();
 
         var kept = (await bench.RunAsync(register)).Results[0];
@@ -141,7 +128,7 @@ internal sealed class EngineTests
         await Assert.That(kept.Before.Entry!.Arguments).IsEquivalentTo(["--added-by-a-person"]);
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
-        // Another file of the same product, which exists: own, and not the one asked for.
+        // Another file under the owned root, which exists but is not the command asked for.
         var other = Path.Combine(bench.Root, "demo-app.exe");
         await File.WriteAllTextAsync(other, "the product's window, not its server");
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, other);
@@ -153,12 +140,7 @@ internal sealed class EngineTests
         await Assert.That(repointed.After.Entry!.Command).IsEqualTo(bench.Server);
     }
 
-    /// <summary>
-    /// The caller's own entry that is kept though the call asks for something else is said, in a
-    /// dry run too: its arguments, and each variable by its name and never by its value. The
-    /// exit code stays 0. An entry that is as asked, or is written again, says nothing of it.
-    /// </summary>
-    /// <param name="harness">The harness.</param>
+    /// <summary>The advice names a variable and never shows its value, and the exit code stays 0.</summary>
     [Test]
     [Arguments("claude-code")]
     [Arguments("codex")]
@@ -191,7 +173,7 @@ internal sealed class EngineTests
                 $"The entry in {result.Harness.Info.Name} was kept as it is, and differs from what was asked: other arguments; variables with another value: Token; variables not in the entry: LEVEL; variables only in the entry: DEBUG.");
         }
 
-        // A kept entry whose approval is written says both, and one difference is said alone.
+        // An entry that is kept while its approval is written still says what differs.
         File.Delete(bench.ClaudeSettingsFile);
 
         var (settled, both) = await run([.. register, "--tool-approval", harness is "codex" ? "auto" : "approve", "--env", "SAME=1", "--env", "TOKEN=old-secret", "--env", "DEBUG=1", "--", bench.Server]);
@@ -206,7 +188,6 @@ internal sealed class EngineTests
         await Assert.That((await run([.. register, .. second])).Told).IsNull();
     }
 
-    /// <summary>A harness that shows a variable's name and not its value has the name compared, and nothing said of the value.</summary>
     [Test]
     public async Task AValueAHarnessDoesNotShowIsNotCompared()
     {
@@ -216,10 +197,6 @@ internal sealed class EngineTests
         await Assert.That(Engine.Differs(new Entry("demo.exe", [], ["TOKEN"], IsStdio: true), request)).IsEqualTo("variables not in the entry: LEVEL");
     }
 
-    /// <summary>
-    /// A configuration that cannot be read is never taken to hold nothing: every verb
-    /// refuses with exit code 4 and runs nothing.
-    /// </summary>
     [Test]
     public async Task AnUnreadableConfigurationIsNeverReadAsNothingRegistered()
     {
@@ -243,7 +220,6 @@ internal sealed class EngineTests
 
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
-        // Codex: a list that fails, and a list that is not JSON.
         foreach (var answer in new[] { new RunOutcome(1, "codex: something went wrong", false, null) { Printed = string.Empty }, new RunOutcome(0, "codex: unrecognized subcommand", false, null) { Printed = "codex: unrecognized subcommand" } })
         {
             bench.Runner.Calls.Clear();
@@ -257,11 +233,6 @@ internal sealed class EngineTests
         }
     }
 
-    /// <summary>
-    /// Neither register nor unregister touches an entry the caller did not write, for
-    /// either harness, and an entry with a URL, another transport or no command is never the
-    /// caller's.
-    /// </summary>
     [Test]
     public async Task NeitherVerbTouchesAForeignEntry()
     {
@@ -282,11 +253,11 @@ internal sealed class EngineTests
             await Assert.That(result.ExitCode).IsEqualTo(3);
             await Assert.That(result.Results.Select(item => item.Error!)).IsEquivalentTo(result.Results.Select(item => $@"{item.Harness.Info.Name} has an entry named 'demo' that starts 'D:\Other\demo-mcp.exe'. It is not known to belong to this server. Nothing was changed."));
 
-            // The one call is Codex's list: a read.
+            // The one command that ran is Codex's list, which only reads.
             await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
         }
 
-        // An entry that is not a local command, under the caller's own name.
+        // Entries under the caller's name that are not a local command.
         foreach (var extra in new[] { new JsonObject { ["url"] = "https://example.com/mcp" }, new JsonObject { ["type"] = "http" }, new JsonObject { ["command"] = "" } })
         {
             Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: extra);
@@ -308,11 +279,7 @@ internal sealed class EngineTests
         await Assert.That(blind.Results[0].Action).IsEqualTo(Change.RefusedForeign);
     }
 
-    /// <summary>
-    /// A harness that register is told to leave out is read and never written, whatever is there
-    /// and whatever else the call asks, and that is no failure. It is read last, so that it takes no
-    /// time from the others, and its result stands where it always does.
-    /// </summary>
+    /// <summary>A harness that is left out is read last, so that it takes no time from the others. Its result keeps its place.</summary>
     [Test]
     public async Task AHarnessTheCallLeavesOutIsReadAndNotWritten()
     {
@@ -340,15 +307,15 @@ internal sealed class EngineTests
 
         await Assert.That(await run(except)).IsEqualTo("0: claude-code Added Ours, codex Excepted Absent, deepseek-harness Added Ours");
 
-        // The entry of an earlier call stays, also where another harness has its own written again.
+        // An entry from an earlier call stays, also with --replace.
         await Assert.That((await bench.RunAsync(all)).Results[1].Action).IsEqualTo(Change.Added);
         await Assert.That(await run([.. except, "--replace", "--env", "LEVEL=3"])).IsEqualTo("0: claude-code Replaced Ours, codex Excepted Ours, deepseek-harness Replaced Ours");
 
-        // Somebody else's stays too.
+        // So does somebody else's, also with --take-over.
         bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
         await Assert.That(await run([.. except, "--take-over"])).IsEqualTo("0: claude-code None Ours, codex Excepted Foreign, deepseek-harness None Ours");
 
-        // So do the files of the other two, with the approval.
+        // The files of the other two stay as they are when those two are left out.
         string files() => string.Join('\n', new[] { bench.ClaudeUserFile, bench.ClaudeSettingsFile, bench.DeepSeekFile }.Select(File.ReadAllText));
         var before = files();
         var others = await bench.RunAsync(With(all, "--except-harness", "claude-code", "--except-harness", "deepseek-harness", "--replace", "--tool-approval", "unset", "--env", "LEVEL=4"));
@@ -356,19 +323,12 @@ internal sealed class EngineTests
         await Assert.That(others.Results.Select(result => result.Action)).IsEquivalentTo([Change.Excepted, Change.RefusedForeign, Change.Excepted]);
         await Assert.That(files()).IsEqualTo(before);
 
-        // A list that cannot be read is no failure of this call.
+        // Codex's list cannot be read, which is no failure of a call that leaves Codex out.
         bench.Runner.Answer = arguments => arguments is ["mcp", "list", ..] ? new RunOutcome(1, "codex: something went wrong", false, null) { Printed = string.Empty } : null;
         await Assert.That(await run(except)).IsEqualTo("0: claude-code None Ours, codex Excepted Unreadable, deepseek-harness None Ours");
     }
 
-    /// <summary>
-    /// What a call that leaves a harness out comes to is decided by the others, and it says that no
-    /// harness was found only where that is so for the one left out as well: a person who switched
-    /// off the only one they have made no mistake.
-    /// </summary>
-    /// <param name="installed">The harnesses on the PC.</param>
-    /// <param name="excepted">Those the call leaves out.</param>
-    /// <param name="exitCode">The exit code.</param>
+    /// <summary>Exit code 5 says that no harness was found. A person who switched off the only one they have made no mistake, so that is 0.</summary>
     [Test]
     [Arguments("claude-code codex", "codex", 0)]
     [Arguments("claude-code", "codex", 0)]
@@ -402,17 +362,13 @@ internal sealed class EngineTests
 
         await Assert.That((File.Exists(bench.ClaudeUserFile), File.Exists(bench.ClaudeSettingsFile))).IsEqualTo((added, added));
 
-        // Somebody else's entry in a harness that is not left out is refused as ever.
+        // Somebody else's entry in another harness is still refused.
         Bench.WriteClaudeEntry(bench.ClaudeUserFile, @"D:\Other\demo-mcp.exe");
         var refused = await bench.RunAsync("register", "--name", "demo", "--except-harness", "codex", "--", bench.Server);
 
         await Assert.That(refused.ExitCode).IsEqualTo(3);
     }
 
-    /// <summary>
-    /// The reader tells every state apart: no file, no servers, no entry, own, own and
-    /// gone, own and something else, and foreign.
-    /// </summary>
     [Test]
     public async Task TheReaderTellsEveryStateApart()
     {
@@ -420,28 +376,32 @@ internal sealed class EngineTests
         var file = bench.ClaudeUserFile;
         var request = Bench.Parse("status", "--name", "demo", "--owned-root", bench.Root, "--", bench.Server);
 
-        State stateOf(Reading reading) =>
-            Ownership.Classify(reading.Entry, request, Ownership.Resolve(reading.Entry?.Command, Bench.Claude, bench.Machine));
+        State state(string name = "demo")
+        {
+            var entry = Entries.FromJsonFile(file, "mcpServers", name).Entry;
 
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Absent);
+            return Ownership.Classify(entry, request, Ownership.Resolve(entry?.Command, Bench.Claude, bench.Machine));
+        }
+
+        await Assert.That(state()).IsEqualTo(State.Absent);
 
         await File.WriteAllTextAsync(file, "{\"projects\": {}}");
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Absent);
+        await Assert.That(state()).IsEqualTo(State.Absent);
 
         Bench.WriteClaudeEntry(file, bench.Server);
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "something-else"))).IsEqualTo(State.Absent);
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Ours);
+        await Assert.That(state("something-else")).IsEqualTo(State.Absent);
+        await Assert.That(state()).IsEqualTo(State.Ours);
 
         Bench.WriteClaudeEntry(file, Path.Combine(bench.Root, "gone.exe"));
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.OursStale);
+        await Assert.That(state()).IsEqualTo(State.OursStale);
 
         Bench.WriteClaudeEntry(file, @"D:\Other\demo-mcp.exe");
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Foreign);
+        await Assert.That(state()).IsEqualTo(State.Foreign);
 
         Bench.WriteClaudeEntry(file, bench.Server, extra: new JsonObject { ["type"] = false });
-        await Assert.That(stateOf(Entries.FromJsonFile(file, "mcpServers", "demo"))).IsEqualTo(State.Foreign);
+        await Assert.That(state()).IsEqualTo(State.Foreign);
 
-        // A value is only compared, so one that is no text leaves the entry read.
+        // An environment value that is not text does not keep the entry from being read.
         await File.WriteAllTextAsync(file, "{\"mcpServers\": {\"demo\": {\"command\": \"x.exe\", \"env\": {\"HALF\": \"\\ud800\", \"NUMBER\": 5}}}}");
         var odd = Entries.FromJsonFile(file, "mcpServers", "demo").Entry;
 
@@ -450,10 +410,7 @@ internal sealed class EngineTests
         await Assert.That(odd.HasValue!("NUMBER", "5")).IsTrue();
     }
 
-    /// <summary>
-    /// Unregister removes an own entry; over nothing it runs nothing and reports none,
-    /// for both harnesses, even though Codex exits 0 when asked to remove nothing.
-    /// </summary>
+    /// <summary>Codex ends with exit code 0 also when there was nothing to remove.</summary>
     [Test]
     public async Task UnregisterRemovesAnOwnEntryAndAnAbsentOneRunsNothing()
     {
@@ -468,8 +425,7 @@ internal sealed class EngineTests
         await Assert.That(removed.Results.Select(item => item.After.State)).IsEquivalentTo([State.Absent, State.Absent]);
         await Assert.That(removed.ExitCode).IsEqualTo(0);
 
-        // Claude Code is read from its file and Codex through its list; unregister reads
-        // no settings.
+        // The list is Codex's. RegisterAI reads Claude Code's file itself.
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("remove list remove list");
 
         bench.Runner.Calls.Clear();
@@ -480,10 +436,7 @@ internal sealed class EngineTests
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo(ListOnly);
     }
 
-    /// <summary>
-    /// With no harness anywhere the tool says where it looked and what to run, and runs
-    /// nothing. Claude Code's state is still read from its file; Codex's is unknown.
-    /// </summary>
+    /// <summary>Claude Code's state is still known, because RegisterAI reads its file. Codex's is not.</summary>
     [Test]
     public async Task AMachineWithNoHarnessIsReportedAndNothingRuns()
     {
@@ -497,14 +450,10 @@ internal sealed class EngineTests
         await Assert.That(register.Results[0].Before.State).IsEqualTo(State.Absent);
         await Assert.That(register.Results[1].Before.State).IsEqualTo(State.Unknown);
         await Assert.That(register.Results[0].Manual!).Contains("claude mcp add demo --scope user '--'");
-
-        // PowerShell ends a text at a curly quote as well.
-        await Assert.That(HelpText.Quote("O'Brien\u2019s")).IsEqualTo("'O''Brien\u2019\u2019s'");
         await Assert.That(register.Results[1].Error!).Contains("chrome-native-hosts-v2.json");
         await Assert.That(bench.Runner.Calls).IsEmpty();
 
-        // status answers for Claude Code from its file; with all, a missing harness is
-        // exit 5 only when every harness is missing.
+        // In a call for every harness the missing ones do not count while the state of another is known.
         var all = await bench.RunAsync("status", "--name", "demo");
         var codex = await bench.RunAsync("status", "--name", "demo", "--harness", "codex");
 
@@ -512,7 +461,6 @@ internal sealed class EngineTests
         await Assert.That(codex.ExitCode).IsEqualTo(5);
         await Assert.That(codex.Results[0].Error!).Contains("not known");
 
-        // A named executable that is not there is reported as such.
         var named = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--harness-exe", "codex=" + bench.Scratch.In("missing", "codex.exe"), "--", bench.Server);
 
         await Assert.That(named.Results[0].Error).IsEqualTo($"The program given for Codex is '{bench.Scratch.In("missing", "codex.exe")}', which does not exist, so nothing was run for Codex.");
@@ -526,20 +474,16 @@ internal sealed class EngineTests
         {
             Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: new JsonObject { ["type"] = "http" });
 
-            return new RunOutcome(0, "Added", false, null) { Printed = "Added" };
+            return Added;
         };
 
         var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--", bench.Server);
         var result = run.Results.Single();
 
         await Assert.That((run.ExitCode, result.Action, result.After.State)).IsEqualTo((1, Change.Failed, State.Foreign));
-        await Assert.That(result.Error).IsNotNull();
+        await Assert.That(result.Error).Contains("the entry is now one for a server that is not a local command");
     }
 
-    /// <summary>
-    /// A harness that refuses, hangs, cannot be started or throws is a failure in its own
-    /// words with the line to run by hand, and so is a success that does not read back.
-    /// </summary>
     [Test]
     public async Task AHarnessThatFailsIsReportedInItsOwnWordsWithTheManualLine()
     {
@@ -564,8 +508,8 @@ internal sealed class EngineTests
         bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? RunOutcome.NotStarted("Access is denied.") : null;
         await Assert.That((await bench.RunAsync(register)).Results[0].Error!).IsEqualTo("claude.exe could not be started for writing the entry: Access is denied.");
 
-        // Exit 0 and nothing written: the read-back is what decides.
-        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? new RunOutcome(0, "Added", false, null) { Printed = "Added" } : null;
+        // An exit code of 0 is not enough: the entry is read back.
+        bench.Runner.Answer = arguments => arguments is ["mcp", "add", ..] ? Added : null;
         var unconfirmed = await bench.RunAsync(register);
 
         await Assert.That(unconfirmed.Results[0].Action).IsEqualTo(Change.Failed);
@@ -578,13 +522,13 @@ internal sealed class EngineTests
         await Assert.That(thrown.Results[0].Action).IsEqualTo(Change.Failed);
         await Assert.That(thrown.Results[0].Error!).Contains("could not be started");
 
-        // Exit 0, and a variable with another value than asked: neither value is shown.
+        // Another value than asked was stored. The error shows neither of the two.
         bench.Runner.Throws = false;
         bench.Runner.Answer = arguments =>
         {
             Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: new JsonObject { ["env"] = new JsonObject { ["TOKEN"] = "hush-old" } });
 
-            return new RunOutcome(0, "Added", false, null) { Printed = "Added" };
+            return Added;
         };
         var other = await bench.RunAsync([.. register[..^2], "--env", "TOKEN=hush-new", "--", bench.Server]);
 
@@ -592,11 +536,7 @@ internal sealed class EngineTests
         await Assert.That(other.Results[0].Error).IsEqualTo("claude.exe ended without an error, but the entry is not as it was written: variables with another value: TOKEN.");
     }
 
-    /// <summary>
-    /// Windows itself is asked where a Store package is: a package every Windows 11 has
-    /// gives folders that exist, the newest version first, and a family nobody installed
-    /// gives none and no failure.
-    /// </summary>
+    /// <summary>The first package is one that every Windows 11 has.</summary>
     [Test]
     public async Task WindowsTellsWhereAStorePackageIs()
     {
@@ -614,7 +554,6 @@ internal sealed class EngineTests
         await Assert.That(Machine.Real().PackageFolders("not a family name").Count).IsEqualTo(0);
     }
 
-    /// <summary>The harnesses, always in the same order, whatever order they were asked in, and every harness there is for <c>all</c> and for a call that names none.</summary>
     [Test]
     public async Task TheHarnessesAreListedInAFixedOrderWithDistinctIds()
     {
@@ -635,11 +574,6 @@ internal sealed class EngineTests
         }
     }
 
-    /// <summary>
-    /// A bare command is looked up on the PATH a new program gets: found, it is reported
-    /// with where, and Codex is advised to restart; found nowhere, it resolves to nothing
-    /// and no advice names a PATH command, because RegisterAI has none.
-    /// </summary>
     [Test]
     public async Task ABareCommandIsFoundOnTheNewProgramPathOrResolvesToNothing()
     {
@@ -647,7 +581,7 @@ internal sealed class EngineTests
         var first = Directory.CreateDirectory(bench.Scratch.In("path-a")).FullName;
         var second = Directory.CreateDirectory(bench.Scratch.In("path-b")).FullName;
 
-        // Windows starts "demo-mcp" as demo-mcp.exe, and not the script of that name.
+        // For "demo-mcp" Windows starts demo-mcp.exe, and not this script.
         await File.WriteAllTextAsync(Path.Combine(first, "demo-mcp"), "#!/bin/sh");
         bench.NewProgramPath.AddRange([first, second]);
         await File.WriteAllTextAsync(Path.Combine(second, "demo-mcp.exe"), "server");
@@ -675,25 +609,6 @@ internal sealed class EngineTests
         await Assert.That(gone.Results[0].Advice).IsEmpty();
     }
 
-    /// <summary>An entry that reads back as one of another kind is not what was written, though it names the command.</summary>
-    [Test]
-    public async Task AnEntryThatBecameAnotherKindIsNotWhatWasWritten()
-    {
-        using var bench = Bench.Create("kind");
-        bench.Runner.Answer = _ =>
-        {
-            Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server, extra: new JsonObject { ["type"] = "http", ["url"] = "https://example.com/mcp" });
-
-            return new RunOutcome(0, "added", false, null) { Printed = "added" };
-        };
-
-        var run = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--", bench.Server);
-
-        await Assert.That(run.ExitCode).IsEqualTo(1);
-        await Assert.That(run.Results[0].Error).Contains("the entry is now one for a server that is not a local command");
-    }
-
-    /// <summary>A dry run decides and predicts, and runs no write.</summary>
     [Test]
     public async Task ADryRunDecidesAndRunsNoWrite()
     {
@@ -707,12 +622,7 @@ internal sealed class EngineTests
         await Assert.That(File.Exists(bench.ClaudeUserFile)).IsFalse();
     }
 
-    /// <summary>
-    /// An own entry that names the asked command spelled another way, with forward
-    /// slashes, in other case, with a doubled separator, '.' or '..', is current and is not
-    /// rewritten, for both harnesses. A hard link reaches the same file today and is another
-    /// path, which an update can point at another file, so that entry is rewritten.
-    /// </summary>
+    /// <summary>A hard link is another path, which an update can point at another file, so that entry is written again.</summary>
     [Test]
     public async Task AnOwnEntrySpellingTheCommandAnotherWayIsCurrent()
     {
@@ -734,8 +644,7 @@ internal sealed class EngineTests
 
             foreach (var spelled in spellings)
             {
-                // The approval register writes is there, so the spelling is all that could
-                // make the entry change.
+                // With the approval there already, only the spelling could make the entry change.
                 if (harness is "codex")
                 {
                     bench.WriteCodexEntry(bench.CodexHome, spelled);
@@ -768,7 +677,6 @@ internal sealed class EngineTests
         await Assert.That(relinked.Action).IsEqualTo(Change.Replaced);
     }
 
-    /// <summary>An own entry that names the asked command by its 8.3 short name is current and is not rewritten.</summary>
     [Test]
     public async Task AnOwnEntryNamingTheCommandByItsShortNameIsCurrent()
     {
@@ -787,14 +695,7 @@ internal sealed class EngineTests
         await Assert.That(result.Action).IsEqualTo(Change.None);
     }
 
-    /// <summary>
-    /// A call that writes waits while another one has its turn with a harness, and does not start
-    /// that harness until then: most read their file, change it and write it back whole, so of two
-    /// that do it at one moment one undoes the other. The harnesses before that one are done
-    /// meanwhile, and the file both calls go by is gone afterwards.
-    /// </summary>
-    /// <param name="verb">Which verb.</param>
-    /// <param name="harness">Which harness another call is busy with.</param>
+    /// <summary>Most harnesses read their file, change it and write it back whole, so of two calls at the same moment one would undo the other.</summary>
     [Test]
     [Arguments("register", "claude-code")]
     [Arguments("register", "codex")]
@@ -830,9 +731,6 @@ internal sealed class EngineTests
         await Assert.That(Directory.EnumerateFileSystemEntries(bench.Machine.Temporary)).IsEmpty();
     }
 
-    /// <summary>A call that writes nothing waits for none.</summary>
-    /// <param name="verb">Which verb.</param>
-    /// <param name="options">Its options beside the name.</param>
     [Test]
     [Arguments("status", "--timeout 3600")]
     [Arguments("register", "--timeout 3600 --dry-run")]
@@ -848,11 +746,7 @@ internal sealed class EngineTests
         await Assert.That(result.ExitCode).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// A call waits until a third of its time is over and not longer, for all harnesses together,
-    /// so that one that hangs in another call does not take this one along. The clock stands still
-    /// but where the test lets time pass, so both sides of that limit are met exactly.
-    /// </summary>
+    /// <summary>A harness that hangs in another call must not take this one along. The third is for all harnesses together.</summary>
     [Test]
     public async Task ACallWaitsForAThirdOfItsTimeAtMost()
     {
@@ -874,14 +768,14 @@ internal sealed class EngineTests
         await Assert.That((await run.WaitAsync(TimeSpan.FromSeconds(60))).ExitCode).IsEqualTo(0);
     }
 
-    /// <summary>Holds the file another call that writes to a harness would have open.</summary>
+    /// <summary>Holds the file that another call has open while it writes to a harness.</summary>
     private static FileStream Hold(Bench bench, string harness) =>
         new(Path.Combine(bench.Machine.Temporary, $"registerai-{harness}.lock"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
 
-    /// <summary>A sequence as one string, so an assertion on it holds the order too.</summary>
+    /// <summary>One string, so that an assertion on it holds the order too.</summary>
     private static string Sequence(IEnumerable<string> items) => string.Join(' ', items);
 
-    /// <summary>A command line with options added before its <c>--</c>, where options belong.</summary>
+    /// <summary>The command line with options added before its <c>--</c>.</summary>
     private static string[] With(string[] command, params string[] options)
     {
         var separator = Array.IndexOf(command, "--");

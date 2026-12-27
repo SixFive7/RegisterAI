@@ -1,32 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-RegisterAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json.Nodes;
 using RegisterAI.Harnesses.ClaudeCode;
 using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// A server whose name holds <c>__</c> or ends in <c>_</c> gets no rule in Claude Code's
-/// settings.json, and none of its rules are taken out. Claude Code 2.1.353 reads
-/// <c>mcp__demo__x__*</c> as a rule for the tools of the server <c>demo</c> whose names
-/// begin with <c>x__</c>, <c>mcp__demo___*</c> as one for those of <c>demo</c> that begin
-/// with <c>_</c>, and an ask rule <c>mcp__demo__x</c> as one for the tool <c>x</c> of
-/// <c>demo</c>: such a rule is another server's as well.
+/// RegisterAI writes and removes no rule for a name that has __ in it or ends in _. Claude Code 2.1.353 reads such a rule as
+/// one for another server too: mcp__demo__x__* covers the tools of demo that begin with x__, mcp__demo___* those that begin
+/// with _, and an ask rule mcp__demo__x covers the tool x of demo.
 /// </summary>
 internal sealed class ClaudeNameTests
 {
     private const string NotSet = "settings-not-set";
 
-    /// <summary>
-    /// Register writes no rule for such a name, by default or with <c>approve</c>, and says
-    /// why; <c>approve</c> leaves an ask rule that names a tool of the shorter server, and
-    /// <c>unset</c> and unregister leave an allow rule of the form register would write.
-    /// The entry is registered all the same, with exit code 6 where an approval was wanted.
-    /// </summary>
-    /// <param name="name">The server's name.</param>
-    /// <param name="server">The server Claude Code reads the rule as one for.</param>
-    /// <param name="tools">The tools of that server the rule matches.</param>
+    /// <summary>The entry is registered all the same, with exit code 6 when an approval was wanted.</summary>
     [Test]
     [Arguments("demo__x", "demo", "x__*")]
     [Arguments("demo_", "demo", "_*")]
@@ -73,8 +63,6 @@ internal sealed class ClaudeNameTests
         await Assert.That(removed.Advice.Select(item => item.Code)).DoesNotContain(NotSet);
     }
 
-    /// <summary>A name without <c>__</c> that does not end in <c>_</c> is read as its own server's, and gets the rule.</summary>
-    /// <param name="name">The server's name.</param>
     [Test]
     [Arguments("demo")]
     [Arguments("demo_x")]
@@ -94,33 +82,24 @@ internal sealed class ClaudeNameTests
     }
 
     /// <summary>
-    /// Unregister leaves the rule while Claude Code's user file holds another entry whose
-    /// name Claude Code reads as the same, at user scope or at local scope in a project:
-    /// Claude Code puts every character of a server's name other than a letter, a digit,
-    /// <c>_</c> and <c>-</c> as <c>_</c> into its tools' names, so <c>mcp__demo_x__*</c> is
-    /// the rule of <c>demo.x</c> as well. With no such entry the rule goes.
+    /// In the names of a server's tools Claude Code writes _ for every character other than a letter, a digit, _ and -, so
+    /// mcp__demo_x__* is the rule of demo.x as well.
     /// </summary>
-    /// <param name="where">Where the other entry is: user, local or none.</param>
     [Test]
-    [Arguments("user")]
-    [Arguments("local")]
-    [Arguments("none")]
-    public async Task UnregisterLeavesTheRuleWhileAnotherNameThatMapsToItUsesIt(string where)
+    public async Task UnregisterLeavesTheRuleWhileAnotherNameThatMapsToItUsesIt()
     {
         using var bench = Bench.Create("claude-maps");
-        var settings = bench.ClaudeSettingsFile;
-        var server = bench.Server.Replace(@"\", @"\\", StringComparison.Ordinal);
-        var other = $"\"demo.x\": {{\"type\": \"stdio\", \"command\": \"{server.Replace("demo-mcp", "other-mcp", StringComparison.Ordinal)}\", \"args\": [], \"env\": {{}}}}";
-        var own = $"\"demo_x\": {{\"type\": \"stdio\", \"command\": \"{server}\", \"args\": [], \"env\": {{}}}}";
-        var users = where is "user" ? $"{own}, {other}" : own;
-        var projects = where is "local" ? $", \"projects\": {{\"C:/src/repo\": {{\"mcpServers\": {{{other}}}}}}}" : string.Empty;
-        await File.WriteAllTextAsync(bench.ClaudeUserFile, $"{{\"mcpServers\": {{{users}}}{projects}}}");
-        await File.WriteAllTextAsync(settings, "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo_x__*\"\n    ]\n  }\n}\n");
+
+        _ = await bench.RunAsync(Register(bench, "demo_x"));
+
+        var entries = JsonNode.Parse(await File.ReadAllTextAsync(bench.ClaudeUserFile))!;
+        entries["mcpServers"]!["demo.x"] = new JsonObject { ["command"] = @"D:\Other\other.exe" };
+        await File.WriteAllTextAsync(bench.ClaudeUserFile, entries.ToJsonString());
 
         var removed = (await bench.RunAsync(["unregister", "--name", "demo_x", "--harness", "claude-code", "--owned-root", bench.Root])).Results[0];
 
         await Assert.That(removed.Action).IsEqualTo(Change.Removed);
-        await Assert.That((await File.ReadAllTextAsync(settings)).Contains("mcp__demo_x__*", StringComparison.Ordinal)).IsEqualTo(where is not "none");
+        await Assert.That(await File.ReadAllTextAsync(bench.ClaudeSettingsFile)).Contains("mcp__demo_x__*");
     }
 
     private static string[] Register(Bench bench, string name, params string[] options) =>

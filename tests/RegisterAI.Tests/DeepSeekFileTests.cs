@@ -7,14 +7,14 @@ using RegisterAI.Harnesses.DeepSeek;
 
 namespace RegisterAI.Tests;
 
-/// <summary>RegisterAI's one line in DeepSeek Harness's <c>cordis.patch.yml</c>, put in, changed and taken out with every other byte as it was.</summary>
+/// <summary>RegisterAI's own line in cordis.patch.yml. Every other byte of that file stays as it was.</summary>
 internal sealed class DeepSeekFileTests
 {
     private const string Line = """- {"insert":[{"id":"mcp-server-demo","name":"@deepseek-ai/dsh-mcp-client","config":{"serverName":"demo","transport":"stdio","command":"C:\\Apps\\Demo\\demo-mcp.exe","args":["--stdio"],"env":{"DEMO_HOME":"C:\\Apps\\Demo"}}}]}""";
     private const string Long = """--a-long-argument with blanks in it x C:\\Apps\\Demo\\ and more --\\\\Apps\\\\ words after that blank C:\\Apps\\Demo\\a\\very\\long\\path\\without\\a\\blank\\in\\it""";
     private const string Key = """-----BEGIN-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeK \n\n  indented\n-----END-----\n""";
 
-    /// <summary>What the harness's own library makes of the line with that argument and that variable, a time limit and a switch, with <c>%</c> for the one blank at a line's end, seen 2026-12-26 at 0.3.0-rc.4.</summary>
+    /// <summary>How the harness's own library breaks Line, with Long, Key, a time limit and a switch in it, seen on 2026-12-26 at 0.3.0-rc.4. A % is the one blank at the end of a line.</summary>
     private const string Broken = """
         - {
             "insert":
@@ -57,10 +57,10 @@ internal sealed class DeepSeekFileTests
 
     private static readonly Request Demo = new() { Verb = Verb.Register, Name = "demo", Command = @"C:\Apps\Demo\demo-mcp.exe", Arguments = ["--stdio"], Environment = [KeyValuePair.Create("DEMO_HOME", @"C:\Apps\Demo")] };
 
-    /// <summary>The line goes at the end of the list, or in the place of an empty one, and once it is out the file is what it was, or an empty list where nothing else is left, because a file without a row stops the harness.</summary>
-    /// <param name="before">The file, null for none, with <c>~</c> for a carriage return.</param>
-    /// <param name="with">The file with the line, for which <c>@</c> stands.</param>
-    /// <param name="without">The file without it again.</param>
+    /// <summary>
+    /// A file that is empty stops the harness, so [] is written when no row is left. In these texts @ is RegisterAI's line and
+    /// ~ is a carriage return.
+    /// </summary>
     [Test]
     [Arguments(null, "@\n", "[]\n")]
     [Arguments("", "@\n", "[]\n")]
@@ -84,9 +84,6 @@ internal sealed class DeepSeekFileTests
         await Assert.That(Shown(removed)).IsEqualTo(without);
     }
 
-    /// <summary>A file of a kind that a line cannot be added to is refused, with the reason.</summary>
-    /// <param name="before">The file.</param>
-    /// <param name="problem">The reason.</param>
     [Test]
     [Arguments("a: 1\n", "it does not begin with a list")]
     [Arguments("[{id: a}]\n", "it does not begin with a list")]
@@ -101,7 +98,7 @@ internal sealed class DeepSeekFileTests
         await Assert.That(planned.Problem!).StartsWith(problem);
     }
 
-    /// <summary>A changed entry takes the place of the old line. What a person put in that line stays with it. Of two copies the harness takes the last, so that one stays and the other goes.</summary>
+    /// <summary>What a person added to the line stays in it. Of two copies the harness takes the last, so that one is kept.</summary>
     [Test]
     public async Task AChangedEntryTakesThePlaceOfTheOldLine()
     {
@@ -113,9 +110,7 @@ internal sealed class DeepSeekFileTests
             "# a\n# b\n- id: x\n- {\"insert\":[{\"id\":\"mcp-server-demo\",\"name\":\"@deepseek-ai/dsh-mcp-client\",\"config\":{\"serverName\":\"demo\",\"transport\":\"stdio\",\"command\":\"x\",\"args\":[],\"cwd\":\"work\",\"toolCallTimeoutMs\":600000,\"env\":{}},\"disabled\":true}]}\n- id: y\n");
     }
 
-    /// <summary>The settings editor of the harness writes the whole file again and breaks RegisterAI's line over more than one. That is found, taken out and written again like the line itself, with what is in it as it was, a line feed and a blank beside one as well.</summary>
-    /// <param name="list">What the list is indented by.</param>
-    /// <param name="end">What stands before each line feed, with <c>~</c> for a carriage return.</param>
+    /// <summary>The settings editor of the harness writes the whole file again and breaks RegisterAI's line over more than one. No value in it may change.</summary>
     [Test]
     [Arguments("", "")]
     [Arguments("  ", "~")]
@@ -129,8 +124,7 @@ internal sealed class DeepSeekFileTests
         await Assert.That(DeepSeekFile.Edit(broken, "other", _ => null).Bytes).IsNull();
     }
 
-    /// <summary>Only a whole line of RegisterAI's own for this server is taken out: not a row a person wrote, one of another server or kind, one with something beside it, or one inside a text.</summary>
-    /// <param name="line">What the file holds beside another row.</param>
+    /// <summary>A row is RegisterAI's own only when nothing stands beside it, it holds this one server, and it can be written back without a loss.</summary>
     [Test]
     [Arguments("- insert:\n    - id: mcp-server-demo\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: demo")]
     [Arguments("@ # why")]
@@ -146,7 +140,7 @@ internal sealed class DeepSeekFileTests
     [Arguments("\"env\" \"x\":{\"y\":\"\\ud800\"},\"env\"")]
     public async Task ALineThatIsNotRegisterAIsOwnIsLeft(string line)
     {
-        // Either the text itself, or RegisterAI's line with one part of it replaced.
+        // Two words mean RegisterAI's line with the second in the place of the first. Anything else is the text itself.
         var held = line.Split(' ') is [var part, var other] && Line.Contains(part, StringComparison.Ordinal) ? Line.Replace(part, other, StringComparison.Ordinal) : line.Replace("@", Line, StringComparison.Ordinal);
         var planned = DeepSeekFile.Edit(Bytes($"- id: a\n  config:\n    text: |\n{held}\n"), "demo", _ => null);
 
@@ -154,9 +148,7 @@ internal sealed class DeepSeekFileTests
         await Assert.That(planned.Problem!).Contains("by hand");
     }
 
-    /// <summary>The home folder is found as the harness finds it: <c>DSH_HOME</c> unless it is blank, with a tilde for the profile.</summary>
-    /// <param name="moved">What the variable holds.</param>
-    /// <param name="home">The folder.</param>
+    /// <summary>A blank DSH_HOME does not count, and a ~ at its start is the profile folder.</summary>
     [Test]
     [Arguments(null, @"X:\me\.dsh")]
     [Arguments("  ", @"X:\me\.dsh")]

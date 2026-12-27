@@ -10,23 +10,16 @@ using System.Text.RegularExpressions;
 namespace RegisterAI.FakeHarness;
 
 /// <summary>
-/// A model of DeepSeek Harness's <c>--profile web --patch &lt;file&gt; --dump-config</c>, played as
-/// <c>node.exe</c> with the npm package's script and as the desktop app's program with its script.
-/// It takes the patch files RegisterAI meets: rows written as JSON, on one line or broken over more
-/// as its settings editor does it, and rows a person wrote as <c>- insert:</c> with the list below
-/// it, which it prints as they stand. The rest of YAML it does not know, and it folds no long line.
+/// DeepSeek Harness's --dump-config, as node.exe with the script of the npm package and as the program of the desktop app.
+/// Of YAML it knows what RegisterAI meets in a patch file: rows written as JSON, on one line or more, and rows a person
+/// wrote below "- insert:", which it prints as they are. Unlike the real one it breaks no long line. Below the harness's
+/// own rows it printed the same bytes as 0.3.0-rc.4 did on 2026-12-25.
 /// </summary>
-/// <remarks>What it prints was held against 0.3.0-rc.4 on 2026-12-25, byte for byte below the harness's own rows.</remarks>
 internal static partial class DeepSeekModel
 {
-    /// <summary>The exit code of the app's program without <c>ELECTRON_RUN_AS_NODE=1</c>, with which the real one opens its window.</summary>
+    /// <summary>Stands for the window that the real app opens when ELECTRON_RUN_AS_NODE is not 1.</summary>
     public const int WindowOpened = 98;
 
-    /// <summary>Answers one call.</summary>
-    /// <param name="app">Whether it is played as the app's program.</param>
-    /// <param name="arguments">The argument vector, the script in it.</param>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(bool app, IReadOnlyList<string> arguments, Func<string, string?> variable)
     {
         if (app && variable("ELECTRON_RUN_AS_NODE") is not "1")
@@ -39,7 +32,7 @@ internal static partial class DeepSeekModel
             return new ModelOutcome(1, string.Empty, "error: the model knows one call, with DSH_HOME set\n");
         }
 
-        // The profile's files, which the real one makes on the first call.
+        // The real one makes the files of its profile on the first call.
         var profile = Directory.CreateDirectory(Path.Combine(home, "profiles", "web")).FullName;
         File.WriteAllText(Path.Combine(profile, "cordis.patch.yml"), "[]\n");
 
@@ -75,7 +68,7 @@ internal static partial class DeepSeekModel
         }
     }
 
-    /// <summary>Prints the rows of a patch file, or gives the refusal, with <c>{0}</c> for the file.</summary>
+    /// <summary>Prints the rows of a patch file, or gives the refusal, with {0} for the file.</summary>
     private static string? Compose(string[] lines, StringBuilder rows)
     {
         var content = Enumerable.Range(0, lines.Length).Where(index => lines[index].Trim() is { Length: > 0 } text && text[0] is not '#' && text is not "---").ToList();
@@ -119,7 +112,7 @@ internal static partial class DeepSeekModel
 
     private static string Escaped(string line) => line.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
 
-    /// <summary>The row that ends before the line <paramref name="next"/>, or, with that moved on, one that goes on over the lines below it.</summary>
+    /// <summary>The JSON of the row that starts on the line before next. When it goes on over more lines, next moves behind them.</summary>
     private static JsonNode? Json(string[] lines, int dash, ref int next)
     {
         for (var text = lines[next - 1][(dash + 2)..]; ; next++)
@@ -139,7 +132,7 @@ internal static partial class DeepSeekModel
         }
     }
 
-    /// <summary>Prints a list or a map as the real one's library does, each line indented by as much.</summary>
+    /// <summary>Prints a list or a map as the harness's YAML library does.</summary>
     private static void Print(JsonNode? node, int indent, StringBuilder to)
     {
         var blanks = new string(' ', indent);
@@ -183,7 +176,7 @@ internal static partial class DeepSeekModel
         : value.Contains('\'', StringComparison.Ordinal) && !value.Contains('"', StringComparison.Ordinal) ? "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal) + "\""
         : "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
 
-    /// <summary>What the library does not print bare: what begins with a mark, looks like a comment, a key, a number or a word with a meaning, or ends in a blank or a colon.</summary>
+    /// <summary>What the library puts in quotes: a mark at the start, what looks like a comment, a key, a number or a word with a meaning, and a blank or a colon at the end.</summary>
     [GeneratedRegex(@"^[\t ,\[\]{}#&*!|>'""%@`]|^[?-]$|^[?-][ \t]|:[ \t]|[\t ]#|[\t :]$|^(?:~|null|Null|NULL|true|True|TRUE|false|False|FALSE)$|^[-+]?(?:[0-9]+|\.[0-9]+|[0-9]+\.[0-9]*)(?:[eE][-+]?[0-9]+)?$|^0(?:o[0-7]+|x[0-9a-fA-F]+)$|^[-+]?\.(?:inf|nan)$", RegexOptions.CultureInvariant)]
     private static partial Regex NeedsQuotes();
 }

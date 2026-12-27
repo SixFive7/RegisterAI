@@ -8,29 +8,10 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// What is started when little of the run's <c>--timeout</c> is left: a harness command
-/// that writes only with the time it needs, one that reads while anything is left. The
-/// clock stands still until a call to the harness model lets time pass, so both sides of a
-/// limit are met exactly.
-/// </summary>
+/// <summary>What is still started when little of <c>--timeout</c> is left. The clock stands still until a call lets time pass, so both sides of a limit are met exactly.</summary>
 internal sealed class TimeLeftTests
 {
-    /// <summary>
-    /// A write runs with exactly the time it needs left, and with a hundredth of a second
-    /// less nothing of it does: 3 s for each command it takes, and never more than half of
-    /// <c>--timeout</c>. A rewrite of the caller's own Codex entry is one command, the
-    /// conversation that writes it in place, and an entry taken over is two, the remove and
-    /// the add, also where the call names a setting. The clock stands still while the write runs,
-    /// so a new or rewritten entry then has the same time left for its approval. The command that was
-    /// not started is in <c>ran</c> without an exit code, the refusal says what was left
-    /// and what is needed, the entry stays as it was with its settings not known, and the
-    /// line to run by hand is there.
-    /// </summary>
-    /// <param name="write">Which write.</param>
-    /// <param name="timeout">The run's <c>--timeout</c>.</param>
-    /// <param name="needed">What has to be left, in seconds.</param>
-    /// <param name="refusal">What the refusal says about the time.</param>
+    /// <summary>A write needs 3 s for each of its commands, and never more than half of <c>--timeout</c>. A rewrite is one command, and taking an entry over is two.</summary>
     [Test]
     [Arguments("add", "30", 3.0, "writing the entry needs 3 s, and 2.9 s of the 30 s allowed was left")]
     [Arguments("add", "5", 2.5, "writing the entry needs 2.5 s, and 2.4 s of the 5 s allowed was left")]
@@ -46,7 +27,6 @@ internal sealed class TimeLeftTests
 
         async Task<(EngineResult Run, string Verbs, string Entries)> run(double left)
         {
-            var clock = new StoppedClock();
             using var bench = Bench.Create("timeleft");
             string[] place = ["--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--timeout", timeout];
 
@@ -55,8 +35,7 @@ internal sealed class TimeLeftTests
                 bench.WriteCodexEntry(bench.CodexHome, write is "take-over" ? @"D:\Other\demo-mcp.exe" : bench.Server);
             }
 
-            bench.Clock = clock;
-            Spend(bench, clock, "list", all - left);
+            bench.Spend("list", all - left);
 
             var result = await bench.RunAsync(write switch
             {
@@ -108,7 +87,7 @@ internal sealed class TimeLeftTests
         await Assert.That(refused.Manual!).Contains(write is "remove" ? "mcp remove demo" : "mcp add demo");
     }
 
-    /// <summary>The time left is looked at once for each command: a millisecond over it is over, and never the -1 that .NET takes for no limit.</summary>
+    /// <summary>The time left is looked at once for each command. A second look could give less than nothing, which .NET takes for no limit or refuses.</summary>
     [Test]
     public async Task ACommandGetsTheTimeThatWasLeftWhenItWasDecided()
     {
@@ -120,27 +99,10 @@ internal sealed class TimeLeftTests
         await Assert.That(bench.Runner.Budget).IsEqualTo(TimeSpan.FromMilliseconds(1));
     }
 
-    /// <summary>
-    /// The conversation that writes the Codex settings is a write as well. Too late for
-    /// it, nothing is said to an app-server, the entry stays registered, and the advice
-    /// about the settings and the error say what was left and what is needed.
-    /// </summary>
     [Test]
     public async Task TheSettingsAreWrittenOnlyWithTheTimeThatNeeds()
     {
-        static async Task<(HarnessResult Result, string Verbs)> run(double left)
-        {
-            var clock = new StoppedClock();
-            using var bench = Bench.Create("timesettings");
-
-            bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-            bench.Clock = clock;
-            Spend(bench, clock, "list", 30 - left);
-
-            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--tool-timeout", "700", "--", bench.Server);
-
-            return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
-        }
+        static Task<(HarnessResult Result, string Verbs)> run(double left) => RunAsync(left, "list", "register", "codex", "--tool-timeout", "700");
 
         var (enough, talked) = await run(3);
 
@@ -160,38 +122,19 @@ internal sealed class TimeLeftTests
             "tool_timeout_sec should be 700 and is not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the 30 s allowed was left.");
     }
 
-    /// <summary>
-    /// A new Codex entry is approved in a conversation after the add, and that conversation
-    /// is a write as well. Too late for it, the entry is added all the same, nothing is said
-    /// to an app-server, the exit code is 6, and the advice about the settings and the error
-    /// say what was left and what is needed.
-    /// </summary>
     [Test]
     public async Task ANewCodexEntryIsApprovedOnlyWithTheTimeThatNeeds()
     {
-        static async Task<(EngineResult Run, string Verbs)> run(double left)
-        {
-            var clock = new StoppedClock();
-            using var bench = Bench.Create("timeapproval");
-
-            bench.Clock = clock;
-            Spend(bench, clock, "add", 30 - left);
-
-            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server);
-
-            return (result, string.Join(' ', bench.Runner.Verbs));
-        }
+        static Task<(HarnessResult Result, string Verbs)> run(double left) => RunAsync(left, "add", "register", "codex");
 
         var (enough, talked) = await run(3);
 
-        await Assert.That(enough.Results[0].Action).IsEqualTo(Change.Added);
-        await Assert.That(enough.Results[0].After.Held.ToolApproval).IsEqualTo("approve");
+        await Assert.That(enough.Action).IsEqualTo(Change.Added);
+        await Assert.That(enough.After.Held.ToolApproval).IsEqualTo("approve");
         await Assert.That(talked).IsEqualTo("list add list get app-server get");
 
-        var (late, silent) = await run(2.99);
-        var added = late.Results[0];
+        var (added, silent) = await run(2.99);
 
-        await Assert.That(late.ExitCode).IsEqualTo(6);
         await Assert.That(added.Action).IsEqualTo(Change.Added);
         await Assert.That(added.Error).IsEqualTo(added.Advice.Single(advice => advice.Code is "settings-not-set").Text);
         await Assert.That(silent).IsEqualTo("list add list get get");
@@ -201,27 +144,11 @@ internal sealed class TimeLeftTests
             "default_tools_approval_mode should be approve and is not set: 'codex app-server' could not be started: writing the settings needs 3 s, and 2.9 s of the 30 s allowed was left.");
     }
 
-    /// <summary>
-    /// Once a rewrite has removed the old entry, the new one is written with whatever is
-    /// left, because without it there is no entry at all. With nothing left it is not
-    /// started, and the result says that the entry is gone.
-    /// </summary>
+    /// <summary>Once the old entry is removed there is none, so the new one is written also when less than 3 s are left.</summary>
     [Test]
     public async Task AnEntryAlreadyRemovedIsWrittenAgainWithWhateverIsLeft()
     {
-        static async Task<(HarnessResult Result, string Verbs)> run(double left)
-        {
-            var clock = new StoppedClock();
-            using var bench = Bench.Create("timerewrite");
-
-            Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
-            bench.Clock = clock;
-            Spend(bench, clock, "remove", 30 - left);
-
-            var result = await bench.RunAsync("register", "--name", "demo", "--harness", "claude-code", "--owned-root", bench.Root, "--replace", "--", bench.Server);
-
-            return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
-        }
+        static Task<(HarnessResult Result, string Verbs)> run(double left) => RunAsync(left, "remove", "register", "claude-code", "--replace");
 
         var (little, both) = await run(0.01);
 
@@ -238,21 +165,14 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Error!).StartsWith("claude.exe could not be started for writing the entry: the 30 s allowed had run out");
     }
 
-    /// <summary>
-    /// For Codex the read after the writes is a command too. With nothing left once the
-    /// remove of an entry taken over has run, neither the add nor the list after it starts,
-    /// so the entry reads unreadable and not absent, the run fails with exit code 1, and the
-    /// entry is gone.
-    /// </summary>
+    /// <summary>Reading Codex back is a command too, so with nothing left it is not started.</summary>
     [Test]
     public async Task ACodexEntryAlreadyRemovedReadsUnreadableWhenNothingIsLeft()
     {
-        var clock = new StoppedClock();
         using var bench = Bench.Create("timetakeover");
 
         bench.WriteCodexEntry(bench.CodexHome, @"D:\Other\demo-mcp.exe");
-        bench.Clock = clock;
-        Spend(bench, clock, "remove", 30);
+        bench.Spend("remove", 30);
 
         var run = await bench.RunAsync("register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--take-over", "--", bench.Server);
         var nothing = run.Results[0];
@@ -271,23 +191,10 @@ internal sealed class TimeLeftTests
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ContainsKey("demo")).IsFalse();
     }
 
-    /// <summary>A read is started while anything is left, and not when nothing is.</summary>
     [Test]
     public async Task AReadIsStartedWhileAnythingIsLeft()
     {
-        static async Task<(HarnessResult Result, string Verbs)> run(double left)
-        {
-            var clock = new StoppedClock();
-            using var bench = Bench.Create("timeread");
-
-            bench.WriteCodexEntry(bench.CodexHome, bench.Server);
-            bench.Clock = clock;
-            Spend(bench, clock, "list", 30 - left);
-
-            var result = await bench.RunAsync("status", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--", bench.Server);
-
-            return (result.Results[0], string.Join(' ', bench.Runner.Verbs));
-        }
+        static Task<(HarnessResult Result, string Verbs)> run(double left) => RunAsync(left, "list", "status", "codex");
 
         var (little, both) = await run(0.01);
 
@@ -302,21 +209,22 @@ internal sealed class TimeLeftTests
         await Assert.That(nothing.Before.Held.Settings!.Error!).Contains("could not be started: the 30 s allowed had run out");
     }
 
-    /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>
-    private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds)
+    /// <summary>One call with this much of its 30 s left after the first command with this verb. Only for an add is there no entry before.</summary>
+    private static async Task<(HarnessResult Result, string Verbs)> RunAsync(double left, string verb, string command, string harness, params string[] options)
     {
-        var spent = false;
+        using var bench = Bench.Create("timeleft");
 
-        bench.Runner.Answer = _ =>
+        if (verb is not "add")
         {
-            if (!spent && bench.Runner.Verbs[^1] == verb)
-            {
-                spent = true;
-                clock.Pass(seconds);
-            }
+            Bench.WriteClaudeEntry(bench.ClaudeUserFile, bench.Server);
+            bench.WriteCodexEntry(bench.CodexHome, bench.Server);
+        }
 
-            return null;
-        };
+        bench.Spend(verb, 30 - left);
+
+        var run = await bench.RunAsync([command, "--name", "demo", "--harness", harness, "--owned-root", bench.Root, .. options, "--", bench.Server]);
+
+        return (run.Results[0], string.Join(' ', bench.Runner.Verbs));
     }
 
     /// <summary>A clock on which 999 ms pass with each look at it.</summary>

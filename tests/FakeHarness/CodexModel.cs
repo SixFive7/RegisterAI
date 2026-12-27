@@ -8,43 +8,23 @@ using System.Text.Json.Nodes;
 
 namespace RegisterAI.FakeHarness;
 
-/// <summary>
-/// A model of Codex's MCP commands: <c>mcp add</c>, <c>remove</c>, <c>list --json</c>,
-/// and <c>get</c> keep their state in a file of the model's own, which
-/// <see cref="AppServerModel"/> writes as <c>codex app-server</c>.
-/// </summary>
-/// <remarks>
-/// <c>FAKEHARNESS_CODEX_LACKS</c> names, comma-separated, the Codex keys the modelled
-/// version does not know: it stores them and never prints them, as Codex 0.103 and older do
-/// with <c>default_tools_approval_mode</c>. <c>FAKEHARNESS_CODEX_MANAGED</c> holds,
-/// comma-separated, <c>key=value</c> pairs that a layer above the user configuration sets for
-/// every server. <c>FAKEHARNESS_APPSERVER</c> is read by <see cref="AppServerModel"/>.
-/// </remarks>
+/// <summary>A model of <c>codex mcp add</c>, <c>remove</c>, <c>list --json</c> and <c>get</c>. <see cref="AppServerModel"/> writes the same file.</summary>
 internal static class CodexModel
 {
-    /// <summary>The variable naming the Codex keys the modelled version does not know.</summary>
+    /// <summary>The keys this Codex does not know, with commas between them. It stores them and never prints them, as Codex 0.103 does with <c>default_tools_approval_mode</c>.</summary>
     public const string LacksVariable = "FAKEHARNESS_CODEX_LACKS";
 
-    /// <summary>The variable holding the keys a layer above the user configuration sets.</summary>
+    /// <summary>The <c>key=value</c> pairs, with commas between them, that a layer above the user's configuration sets for every server.</summary>
     public const string ManagedVariable = "FAKEHARNESS_CODEX_MANAGED";
 
-    /// <summary>
-    /// The file the servers are kept in, inside the home: config.toml, where the real Codex
-    /// keeps them, so that a copy of it carries them to another home as the real file does.
-    /// The model writes JSON into it.
-    /// </summary>
+    /// <summary>Codex's own file, so that a copy of it takes the servers to another home. The model writes JSON into it.</summary>
     public const string StateFile = "config.toml";
 
-    /// <summary>The keys of a server's settings, in the order <c>codex mcp get</c> prints them.</summary>
+    /// <summary>In the order in which <c>codex mcp get</c> prints them.</summary>
     public static IReadOnlyList<string> SettingKeys { get; } = ["startup_timeout_sec", "tool_timeout_sec", "default_tools_approval_mode"];
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    /// <summary>Answers one call.</summary>
-    /// <param name="arguments">The argument vector.</param>
-    /// <param name="workingDirectory">Where it runs, which changes nothing.</param>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable)
     {
         if (OpenHome(variable) is not { } home)
@@ -55,8 +35,7 @@ internal static class CodexModel
         var servers = LoadServers(home);
         var (overrides, rest) = Overrides(arguments);
 
-        // An override of a key in a server table that does not exist leaves a table
-        // with no command, which Codex 0.178 refuses before it runs anything.
+        // An override for a server that does not exist leaves a table with no command, which Codex 0.178 refuses.
         foreach (var (key, _) in overrides)
         {
             if (key.Split('.') is ["mcp_servers", var named, _] && servers[named] is null)
@@ -89,12 +68,7 @@ internal static class CodexModel
         }
     }
 
-    /// <summary>
-    /// The Codex home a call runs against, made when it is the default one, or null when
-    /// <c>CODEX_HOME</c> names a folder that does not exist, which Codex refuses.
-    /// </summary>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>The home.</returns>
+    /// <summary>The home of a call, or null when <c>CODEX_HOME</c> names a folder that does not exist, which Codex refuses.</summary>
     public static string? OpenHome(Func<string, string?> variable)
     {
         var forced = variable("CODEX_HOME");
@@ -107,23 +81,16 @@ internal static class CodexModel
 
         _ = Directory.CreateDirectory(home);
 
-        // The residue a real run leaves in its home: tmp\arg0 at codex-cli 0.159, and
-        // tmp\arg0-windows at 0.178. The model leaves both.
+        // A real run leaves tmp\arg0 at codex-cli 0.159, and tmp\arg0-windows at 0.178.
         _ = Directory.CreateDirectory(Path.Combine(home, "tmp", "arg0"));
         _ = Directory.CreateDirectory(Path.Combine(home, "tmp", "arg0-windows"));
 
         return home;
     }
 
-    /// <summary>What Codex says when <c>CODEX_HOME</c> names a folder that does not exist.</summary>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>The refusal.</returns>
     public static ModelOutcome HomeRefused(Func<string, string?> variable) =>
         new ModelOutcome(1, string.Empty, $"CODEX_HOME points to \"{variable("CODEX_HOME")}\", but that path does not exist\nError: failed to resolve CODEX_HOME\n");
 
-    /// <summary>The servers the Codex model holds in a home.</summary>
-    /// <param name="home">The home.</param>
-    /// <returns>The servers by name.</returns>
     public static JsonObject LoadServers(string home)
     {
         var state = Path.Combine(home, StateFile);
@@ -131,17 +98,12 @@ internal static class CodexModel
         return File.Exists(state) ? JsonNode.Parse(File.ReadAllText(state))!.AsObject() : [];
     }
 
-    /// <summary>Saves the servers the Codex model holds in a home.</summary>
-    /// <param name="home">The home.</param>
-    /// <param name="servers">The servers by name.</param>
     public static void SaveServers(string home, JsonObject servers)
     {
         File.WriteAllText(Path.Combine(home, StateFile), servers.ToJsonString(Indented));
     }
 
-    /// <summary>The leading <c>-c key=value</c> pairs, and the arguments after them.</summary>
-    /// <param name="arguments">The argument vector.</param>
-    /// <returns>The overrides, and the command after them.</returns>
+    /// <summary>The <c>-c key=value</c> pairs at the start, and the arguments after them.</summary>
     public static (List<(string Key, string Value)> Overrides, List<string> Command) Overrides(IReadOnlyList<string> arguments)
     {
         var overrides = new List<(string Key, string Value)>();
@@ -156,15 +118,9 @@ internal static class CodexModel
         return (overrides, [.. arguments.Skip(index)]);
     }
 
-    /// <summary>The keys the modelled version does not know.</summary>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>The keys.</returns>
     public static HashSet<string> Lacks(Func<string, string?> variable) =>
         [.. (variable(LacksVariable) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
-    /// <summary>The keys a layer above the user configuration sets, with their values.</summary>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>The values by key, as JSON.</returns>
     public static Dictionary<string, JsonNode> Managed(Func<string, string?> variable)
     {
         var managed = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
@@ -180,7 +136,7 @@ internal static class CodexModel
         return managed;
     }
 
-    /// <summary>A server's settings as Codex reads them: a managed layer over the user's, without the keys the version does not know, and the startup timeout from its older key in milliseconds when it is not set in seconds.</summary>
+    /// <summary>The settings as Codex reads them. A startup timeout that is not set in seconds comes from its older key in milliseconds.</summary>
     private static Dictionary<string, JsonNode> Effective(JsonNode server, Func<string, string?> variable)
     {
         var lacks = Lacks(variable);
@@ -240,8 +196,7 @@ internal static class CodexModel
             return new ModelOutcome(2, string.Empty, "error: the following required arguments were not provided:\n  <COMMAND>...\n");
         }
 
-        // A new table, as Codex 0.178 writes it: every other key the old one had is gone.
-        // Codex 0.179 writes no args key for a command without arguments.
+        // Codex 0.178 writes a new table, so every other key of the old one is gone. Codex 0.179 writes no args key when there are none.
         servers[name] = new JsonObject
         {
             ["command"] = arguments[index + 1],
@@ -276,11 +231,7 @@ internal static class CodexModel
         };
     }
 
-    /// <summary>
-    /// What <c>codex mcp get &lt;name&gt;</c> prints as text at codex-cli 0.178.0-alpha.5:
-    /// the name, then a line per property two spaces in, a setting only when it is set,
-    /// and for a disabled entry only its name and the word.
-    /// </summary>
+    /// <summary>The text of <c>codex mcp get</c> at codex-cli 0.178.0-alpha.5: a setting only when it is set, and of a disabled entry only its name and that word.</summary>
     private static string Shown(string name, JsonNode server, List<(string Key, string Value)> overrides, Func<string, string?> variable)
     {
         var enabled = server["enabled"]?.GetValue<bool>() ?? true;
@@ -321,7 +272,7 @@ internal static class CodexModel
         return text.Append("  remove: codex mcp remove ").Append(name).Append('\n').ToString();
     }
 
-    /// <summary>A value as Codex prints it: a number of seconds without a fraction when it has none, a word as it is.</summary>
+    /// <summary>Codex prints a number of seconds without a fraction when it has none.</summary>
     private static string Printed(JsonNode value) =>
         value.GetValueKind() is JsonValueKind.Number
             ? value.GetValue<double>().ToString(CultureInfo.InvariantCulture)

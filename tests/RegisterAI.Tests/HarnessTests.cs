@@ -8,17 +8,10 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The engine with a harness that exists here alone and gives only what every harness has to
-/// give, so the default bodies answer for the rest.
-/// </summary>
+/// <summary>SampleHarness gives only what every harness has to give, so the defaults of Harness answer for the rest.</summary>
 internal sealed class HarnessTests
 {
-    /// <summary>
-    /// A harness with four members and a spelling of its own for a variable is registered,
-    /// kept, rewritten and unregistered. The variable's value is in what runs, and in nothing
-    /// that is shown, though its option is not --env.
-    /// </summary>
+    /// <summary>The value of a variable is in the command that runs and in nothing that is shown, although the option of this harness is -e and not --env.</summary>
     [Test]
     public async Task AHarnessThatGivesOnlyWhatItMustIsRegisteredAndUnregistered()
     {
@@ -49,12 +42,7 @@ internal sealed class HarnessTests
         await Assert.That(string.Join(' ', bench.Runner.Verbs)).IsEqualTo("add remove add remove");
     }
 
-    /// <summary>
-    /// A harness for which RegisterAI knows no approval says so when the call asks for one,
-    /// and the entry without it is no success; taking away what is not there is.
-    /// </summary>
-    /// <param name="option">The word asked for, or null.</param>
-    /// <param name="exitCode">The exit code.</param>
+    /// <summary>An approval that the harness has no way for is not as asked, and gives exit code 6. Taking one away succeeds, because there is none.</summary>
     [Test]
     [Arguments(null, 0)]
     [Arguments("unset", 0)]
@@ -73,11 +61,7 @@ internal sealed class HarnessTests
         await Assert.That(run.Results[0].Error).IsEqualTo(exitCode is 6 ? "RegisterAI knows no way to approve a server's tools in Sample, so it left that as it was." : null);
     }
 
-    /// <summary>
-    /// Where RegisterAI sets no time limit in a harness, the result says so in a call for all
-    /// that asks for one, and the entry without it is a success, because the caller cannot know
-    /// which harness that is.
-    /// </summary>
+    /// <summary>The call succeeds all the same, because a caller cannot know which harness has no time limits.</summary>
     [Test]
     public async Task ATimeLimitAHarnessDoesNotHaveIsSaidInACallForAll()
     {
@@ -95,10 +79,6 @@ internal sealed class HarnessTests
         }
     }
 
-    /// <summary>
-    /// Without a program the file is still read, and a write is refused with every place that
-    /// was looked in. A batch file of the harness's name is passed over there.
-    /// </summary>
     [Test]
     public async Task AHarnessThatIsNotFoundIsReadAndNotWritten()
     {
@@ -119,7 +99,7 @@ internal sealed class HarnessTests
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
-    /// <summary>A home folder that is not a full path is found from the folder the harness is started in, so that the file read is the file written.</summary>
+    /// <summary>RegisterAI starts a harness in the profile folder, so a relative home folder is found from there.</summary>
     [Test]
     public async Task ARelativeHomeFolderIsTheOneTheHarnessFinds()
     {
@@ -136,7 +116,7 @@ internal sealed class HarnessTests
     private static Task<EngineResult> RunAsync(Bench bench, Harness harness, string verb, params string[] rest) =>
         PersonText.CheckedAsync(Engine.RunAsync(Bench.Parse([verb, "--name", "demo", .. rest]) with { Harnesses = [harness] }, bench.Machine));
 
-    /// <summary>The sample harness, installed on the bench's PATH, with a stand-in for its two commands.</summary>
+    /// <summary>The sample harness on the bench's PATH, with a stand-in for its two commands.</summary>
     private static SampleHarness Sample(Bench bench)
     {
         var sample = new SampleHarness();

@@ -4,40 +4,26 @@
 namespace RegisterAI.FakeHarness;
 
 /// <summary>
-/// A process the fake harness starts and leaves behind, the way a real harness may start a
-/// helper that outlives it.
+/// A process that the fake harness leaves behind, as a real harness can leave a helper that outlives it. It writes its
+/// FirstLook to the file, from which a test learns its process id. FAKEHARNESS_STARTS asks for one: "word|file" starts it
+/// in the first call that has the word as an argument, and "word|file|holding" gives it the harness's standard handles,
+/// with which it keeps the harness's output open.
 /// </summary>
-/// <param name="File">Where the stand-in writes its own <see cref="FirstLook"/>, which is how a test learns its process id.</param>
-/// <param name="HoldsThePipes">Whether it inherits the harness's standard handles, and with them holds the harness's output open.</param>
-/// <remarks>
-/// <c>FAKEHARNESS_STARTS</c> asks for one: <c>&lt;word&gt;|&lt;file&gt;</c> starts it in the
-/// first call whose arguments hold the word, before the call does anything else, and
-/// <c>&lt;word&gt;|&lt;file&gt;|holding</c> lets it inherit the harness's standard handles.
-/// </remarks>
 internal sealed record StandIn(string File, bool HoldsThePipes)
 {
-    /// <summary>The variable that asks for one.</summary>
     public const string Variable = "FAKEHARNESS_STARTS";
 
-    /// <summary>The argument the fake harness's process starts it with, before the file.</summary>
     public const string Argument = "--fake-left-behind";
 
-    /// <summary>What follows the file's name in the file that asks it to look again.</summary>
+    /// <summary>The end of the name of a file that a test makes to ask for a second look.</summary>
     public const string Ask = ".ask";
 
-    /// <summary>What follows the file's name in the file that gets that second look.</summary>
+    /// <summary>The end of the name of the file that gets this second look.</summary>
     public const string Later = ".later";
 
-    /// <summary>
-    /// How long it runs when nothing ends it: longer than the suite gives any run of the
-    /// tool, so that a run it holds up fails on that budget. A test ends it by its handle.
-    /// </summary>
+    /// <summary>How long it runs when no test ends it. This is longer than any run of RegisterAI may take, so a run that waits for it fails.</summary>
     public static TimeSpan Hold { get; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>The stand-in a call has to start, or null.</summary>
-    /// <param name="arguments">The call's argument vector.</param>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>It, or null.</returns>
     public static StandIn? For(IReadOnlyList<string> arguments, Func<string, string?> variable) =>
         variable(Variable)?.Split('|') is [var word, var file, .. var rest] && arguments.Contains(word) && !System.IO.File.Exists(file)
             ? new StandIn(file, rest is ["holding"])

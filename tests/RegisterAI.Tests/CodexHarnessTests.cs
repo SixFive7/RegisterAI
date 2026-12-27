@@ -9,10 +9,8 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>What only Codex does: where it is found, how its commands are spelled and how its list is read.</summary>
 internal sealed class CodexHarnessTests
 {
-    /// <summary>Codex prints an array of named servers. Whatever else it prints is not taken for an empty one.</summary>
     [Test]
     public async Task TheListMustBeAnArrayOfNamedServers()
     {
@@ -34,7 +32,6 @@ internal sealed class CodexHarnessTests
         await Assert.That(CodexHarness.FromList("[{\"name\":\"\\ud800\"}]", "demo").Unreadable).IsNotNull();
     }
 
-    /// <summary>Codex's own commands: no scope, and the separator.</summary>
     [Test]
     public async Task TheCommandsNameNoScopeAndEndTheOptions()
     {
@@ -45,9 +42,8 @@ internal sealed class CodexHarnessTests
     }
 
     /// <summary>
-    /// The search takes a named executable first, then PATH, then the profile's
-    /// .local\bin, then the Codex desktop app's own package, its manifest and the npm
-    /// layout; the refusal names every place it looked.
+    /// PATH goes first, then the profile's .local\bin, the desktop app's package, its manifest and npm. A program that the
+    /// caller gives goes before all of them.
     /// </summary>
     [Test]
     public async Task TheSearchOrderHoldsAndTheRefusalNamesEveryPlace()
@@ -57,9 +53,7 @@ internal sealed class CodexHarnessTests
 
         await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(bench.Harnesses, "codex.exe"));
 
-        var named = Path.Combine(bench.Scratch.In("named"), "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(named)!);
-        await File.WriteAllTextAsync(named, "named");
+        var named = Scratch.Write(bench.Scratch.In("named", "codex.exe"));
 
         await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo", "--harness-exe", "codex=" + named), bench.Machine)).IsEqualTo(named);
 
@@ -67,35 +61,27 @@ internal sealed class CodexHarnessTests
 
         var localBin = Directory.CreateDirectory(Path.Combine(bench.Profile, ".local", "bin")).FullName;
 
-        // The desktop app names its CLI in a manifest, and puts it nowhere on PATH.
-        var desktop = Path.Combine(bench.Profile, "desktop", "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
-        await File.WriteAllTextAsync(desktop, "desktop");
-        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
-        await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = desktop } }) }.ToJsonString());
+        // The desktop app names its CLI in a manifest and puts it nowhere on PATH.
+        var desktop = Scratch.Write(Path.Combine(bench.Profile, "desktop", "codex.exe"));
+        var manifest = Scratch.Write(Manifest(bench), Naming(desktop));
 
         await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(desktop);
 
-        // The app's own package holds the command-line tool the app runs, and the manifest
-        // can name an older copy. A package folder without the file is passed by.
+        // The manifest can name an older copy than the app's package has. A package folder without the program is passed over.
         var newest = Directory.CreateDirectory(Path.Combine(bench.Profile, "package-2")).FullName;
-        var older = Path.Combine(bench.Profile, "package-1", "app", "resources", "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(older)!);
-        await File.WriteAllTextAsync(older, "the app's own");
+        var older = Scratch.Write(Path.Combine(bench.Profile, "package-1", "app", "resources", "codex.exe"));
         bench.PackageFolders["OpenAI.Codex_2p2nqsd0c76g0"] = [newest, Path.Combine(bench.Profile, "package-1")];
 
         await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(older);
 
-        await File.WriteAllTextAsync(Path.Combine(localBin, "codex.exe"), "the person's own");
-        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(Path.Combine(localBin, "codex.exe"));
-        File.Delete(Path.Combine(localBin, "codex.exe"));
+        var own = Scratch.Write(Path.Combine(localBin, "codex.exe"));
 
-        bench.PackageFolders.Clear();
+        await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(own);
+
+        File.Delete(own);
         File.Delete(manifest);
-        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
-        await File.WriteAllTextAsync(npm, "npm");
+        bench.PackageFolders.Clear();
+        var npm = Scratch.Write(Npm(bench));
 
         await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(npm);
 
@@ -111,27 +97,17 @@ internal sealed class CodexHarnessTests
         await Assert.That(refusal).EndsWith(", so what Codex has registered is not known.");
     }
 
-    /// <summary>
-    /// A batch file the Codex desktop manifest names is passed over, as the search passes
-    /// over every batch file, because cmd.exe would read the harness's arguments a second
-    /// time. The search goes on to npm, and the refusal names the file and why.
-    /// </summary>
+    /// <summary>RegisterAI starts no batch file, because cmd.exe would read the arguments a second time.</summary>
     [Test]
     public async Task ABatchFileTheDesktopManifestNamesIsPassedOver()
     {
         using var bench = Bench.Create("searchbatch");
         var plain = Bench.Parse("status", "--name", "demo");
-        var shim = Path.Combine(bench.Profile, "desktop", "codex.cmd");
-        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
-        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
+        var shim = Scratch.Write(Path.Combine(bench.Profile, "desktop", "codex.cmd"), "@\"%~dp0codex.exe\" %*\r\n");
+        var npm = Scratch.Write(Npm(bench));
 
         bench.Variables["PATH"] = string.Empty;
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(shim)!);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
-        await File.WriteAllTextAsync(shim, "@\"%~dp0codex.exe\" %*\r\n");
-        await File.WriteAllTextAsync(manifest, new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = shim } }) }.ToJsonString());
-        await File.WriteAllTextAsync(npm, "npm");
+        _ = Scratch.Write(Manifest(bench), Naming(shim));
 
         await Assert.That(Finder.Locate(Bench.Codex, plain, bench.Machine)).IsEqualTo(npm);
 
@@ -141,8 +117,6 @@ internal sealed class CodexHarnessTests
         await Assert.That(Finder.NotFound(Bench.Codex, plain, bench.Machine)).Contains($" Passed over: '{shim}', a batch file, which RegisterAI does not start.");
     }
 
-    /// <summary>A desktop manifest of another shape than the app writes holds nothing, and the search goes on to npm.</summary>
-    /// <param name="text">The manifest.</param>
     [Test]
     [Arguments("{}")]
     [Arguments("[]")]
@@ -152,22 +126,15 @@ internal sealed class CodexHarnessTests
     public async Task ADesktopManifestOfAnotherShapeIsPassedOver(string text)
     {
         using var bench = Bench.Create("searchshape");
-        var manifest = Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
-        var npm = Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
+        var npm = Scratch.Write(Npm(bench));
 
         bench.Variables["PATH"] = string.Empty;
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(npm)!);
-        await File.WriteAllTextAsync(manifest, text);
-        await File.WriteAllTextAsync(npm, "npm");
+        _ = Scratch.Write(Manifest(bench), text);
 
         await Assert.That(Finder.Locate(Bench.Codex, Bench.Parse("status", "--name", "demo"), bench.Machine)).IsEqualTo(npm);
     }
 
-    /// <summary>
-    /// A package's version is compared as numbers, so 26.1218 is above 26.99, and a name
-    /// without one comes last.
-    /// </summary>
+    /// <summary>Versions are compared as numbers, so 26.1218 is above 26.99. A name without a version comes last.</summary>
     [Test]
     public async Task TheNewestStorePackageComesFirst()
     {
@@ -175,4 +142,11 @@ internal sealed class CodexHarnessTests
 
         await Assert.That(string.Join(' ', StorePackages.NewestFirst(names))).IsEqualTo($"{names[2]} {names[0]} {names[1]}");
     }
+
+    /// <summary>Where the desktop app says which program is its CLI.</summary>
+    private static string Manifest(Bench bench) => Path.Combine(bench.Machine.LocalAppData, "OpenAI", "Codex", "chrome-native-hosts-v2.json");
+
+    private static string Naming(string program) => new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["paths"] = new JsonObject { ["codexCliPath"] = program } }) }.ToJsonString();
+
+    private static string Npm(Bench bench) => Path.Combine(bench.Machine.AppData, "npm", "node_modules", "@openai", "codex", "bin", "codex.exe");
 }

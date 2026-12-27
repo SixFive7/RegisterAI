@@ -7,12 +7,11 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>DeepSeek Harness's command line, found through the app or the npm package and started without its batch file, and never as the app with its window.</summary>
+/// <summary>How DeepSeek Harness's command line is started without its batch file. The app's program opens a window unless ELECTRON_RUN_AS_NODE is set.</summary>
 internal sealed class DeepSeekStartTests
 {
     private const string AppBatch = "@echo off\r\nset \"ELECTRON_RUN_AS_NODE=1\"\r\n\"%~dp0..\\..\\..\\..\\DeepSeek Harness.exe\" --expose-internals \"%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\" %*\r\n";
 
-    /// <summary>The app's program and its own <c>dsh.cmd</c> give the same start: that program with its two fixed arguments, and the variable that keeps its window closed.</summary>
     [Test]
     public async Task TheAppIsStartedAsNodeWithItsScript()
     {
@@ -30,8 +29,7 @@ internal sealed class DeepSeekStartTests
         }
     }
 
-    /// <summary>An app whose own batch file is gone, does not set the variable or runs another script is not started: nothing would say then that no window opens.</summary>
-    /// <param name="batch">What the batch file holds, null for none.</param>
+    /// <summary>The app's own batch file is gone, does not set the variable or runs another script. Nothing then says that no window opens.</summary>
     [Test]
     [Arguments(null)]
     [Arguments("\"%~dp0..\\..\\..\\..\\DeepSeek Harness.exe\" \"%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\"")]
@@ -43,7 +41,6 @@ internal sealed class DeepSeekStartTests
         await Assert.That(Bench.DeepSeek.Launch(App(bench.Scratch, batch), bench.Machine).Problem!).Contains("in a way RegisterAI does not know");
     }
 
-    /// <summary>An app whose own batch file cannot be read is not started and says why, and the harness beside it gets its entry.</summary>
     [Test]
     public async Task AnAppWhoseBatchFileCannotBeReadIsNotStarted()
     {
@@ -59,7 +56,7 @@ internal sealed class DeepSeekStartTests
         await Assert.That(run.Results[1].Error!).EndsWith(", so nothing was run for DeepSeek Harness.");
     }
 
-    /// <summary>The batch file is read when the app is looked for and again when it is started. When it cannot be read any more by then, the app is not started, because nothing would keep its window shut.</summary>
+    /// <summary>The batch file is read when the app is looked for, and again when it is started.</summary>
     [Test]
     public async Task AnAppWhoseBatchFileIsHeldOnceItIsFoundIsNotStarted()
     {
@@ -75,13 +72,13 @@ internal sealed class DeepSeekStartTests
         await Assert.That(bench.Runner.Calls).IsEmpty();
     }
 
-    /// <summary>npm's <c>dsh.cmd</c> gives Node.js with the package's script: the node.exe beside it before the one on the PATH, as the batch file has it.</summary>
+    /// <summary>A node.exe beside npm's dsh.cmd goes before the one on the PATH, as that batch file has it.</summary>
     [Test]
     public async Task TheNpmPackageIsStartedInNode()
     {
         using var bench = Bench.Create("ds-npm");
         var folder = bench.Scratch.In("npm");
-        var onPath = Made(bench.Scratch, "node", "node.exe");
+        var onPath = Scratch.Write(bench.Scratch.In("node", "node.exe"));
         FakeHarnesses.LayOutDeepSeek(folder);
 
         var shim = Path.Combine(folder, "dsh.cmd");
@@ -98,13 +95,11 @@ internal sealed class DeepSeekStartTests
             await Assert.That((start.Problem, start.Executable, string.Join('|', start.Leading))).IsEqualTo((null, onPath, script));
         }
 
-        var beside = Made(bench.Scratch, "npm", "node.exe");
+        var beside = Scratch.Write(bench.Scratch.In("npm", "node.exe"));
 
         await Assert.That(Bench.DeepSeek.Launch(shim, bench.Machine).Executable).IsEqualTo(beside);
     }
 
-    /// <summary>Another file is not taken for it, and the answer says what is.</summary>
-    /// <param name="name">The file.</param>
     [Test]
     [Arguments("dsh.cmd")]
     [Arguments("dsh.exe")]
@@ -113,21 +108,17 @@ internal sealed class DeepSeekStartTests
     {
         using var bench = Bench.Create("ds-not");
 
-        await Assert.That(Bench.DeepSeek.Launch(Made(bench.Scratch, "a", "b", "c", "d", "e", name), bench.Machine).Problem!).StartsWith("which is not DeepSeek Harness: ");
+        await Assert.That(Bench.DeepSeek.Launch(Scratch.Write(bench.Scratch.In("a", "b", "c", "d", "e", name)), bench.Machine).Problem!).StartsWith("which is not DeepSeek Harness: ");
     }
 
-    /// <summary>
-    /// The search takes a <c>dsh.cmd</c> on the PATH first, then the app in the folder its
-    /// uninstall record names and in its usual one, and then npm's global folder. What is no
-    /// DeepSeek Harness is passed over, and all of it is said when there is none.
-    /// </summary>
+    /// <summary>The app is looked for in the folder that its uninstall record names, and then in its usual one.</summary>
     [Test]
     public async Task ItIsLookedForOnThePathThenAsTheAppThenInNpmsFolder()
     {
         using var bench = Bench.Create("ds-find");
         const string Record = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\1bf39983-50d0-5fe0-9ef4-cece76f67c5e\InstallLocation";
         var plain = Bench.Parse("status", "--name", "demo", "--harness", "deepseek-harness");
-        var other = Made(bench.Scratch, "harnesses", "dsh.cmd");
+        var other = Scratch.Write(bench.Scratch.In("harnesses", "dsh.cmd"));
         var app = App(bench.Scratch, AppBatch);
         var npm = Path.Combine(bench.Machine.AppData, "npm");
         var usual = Path.Combine(bench.Machine.LocalAppData, "Programs", "DeepSeek Harness");
@@ -146,7 +137,7 @@ internal sealed class DeepSeekStartTests
         await Assert.That(Finder.NotFound(Bench.DeepSeek, named, bench.Machine)).StartsWith($"The program given for DeepSeek Harness is '{other}', which is not DeepSeek Harness: ");
 
         FakeHarnesses.LayOutDeepSeek(npm);
-        _ = Made(bench.Scratch, Path.Combine(npm, "node.exe"));
+        _ = Scratch.Write(bench.Scratch.In(npm, "node.exe"));
 
         await Assert.That(found()).IsEqualTo(Path.Combine(npm, "dsh.cmd"));
 
@@ -159,35 +150,23 @@ internal sealed class DeepSeekStartTests
         await Assert.That(found()).IsEqualTo(other);
     }
 
-    /// <summary>The fake opens its window without the variable, as the app does, so every test that starts it proves the variable was there.</summary>
+    /// <summary>The fake does here what the app does, so a test that starts it fails when the variable was not set.</summary>
     [Test]
     public async Task TheFakeAppOpensItsWindowWithoutTheVariable()
     {
         await Assert.That(DeepSeekModel.Run(app: true, ["--expose-internals", "cli.js", "--version"], _ => null).ExitCode).IsEqualTo(DeepSeekModel.WindowOpened);
     }
 
-    /// <summary>Puts the app's program, an empty file, and its batch file in a scratch folder.</summary>
-    /// <param name="scratch">The folder.</param>
-    /// <param name="batch">What the batch file holds, null for none.</param>
-    /// <returns>The program.</returns>
+    /// <summary>Makes the app's program, an empty file, and its batch file unless that is null.</summary>
     internal static string App(Scratch scratch, string? batch = AppBatch)
     {
-        var app = Made(scratch, "app", "DeepSeek Harness.exe");
+        var app = Scratch.Write(scratch.In("app", "DeepSeek Harness.exe"));
 
         if (batch is not null)
         {
-            File.WriteAllText(Made(scratch, "app", "resources", "runtime", "cli", "bin", "dsh.cmd"), batch);
+            _ = Scratch.Write(scratch.In("app", "resources", "runtime", "cli", "bin", "dsh.cmd"), batch);
         }
 
         return app;
-    }
-
-    private static string Made(Scratch scratch, params string[] parts)
-    {
-        var file = scratch.In(parts);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, string.Empty);
-
-        return file;
     }
 }

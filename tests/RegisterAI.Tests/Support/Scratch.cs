@@ -6,22 +6,15 @@ using System.Globalization;
 namespace RegisterAI.Tests.Support;
 
 /// <summary>
-/// A folder under the repository's <c>.work\tests</c>, removed when the test is done.
+/// A folder under the repository's .work\tests, removed when the test is done. A test writes nowhere else: not in the
+/// profile, not in the folder for temporary files, and never in the real configuration of a harness.
 /// </summary>
-/// <remarks>
-/// Nothing a test writes lands anywhere else: not the profile, not the temp
-/// folder, and never a harness's real configuration.
-/// </remarks>
 internal sealed class Scratch : IDisposable
 {
     private Scratch(string folder) => Folder = folder;
 
-    /// <summary>The folder, which exists and is empty when it is handed out.</summary>
     public string Folder { get; }
 
-    /// <summary>Creates a fresh folder.</summary>
-    /// <param name="label">A word that says which test made it.</param>
-    /// <returns>The scratch folder.</returns>
     public static Scratch Create(string label)
     {
         var name = string.Create(CultureInfo.InvariantCulture, $"{label}-{Guid.NewGuid():N}")[..(label.Length + 9)];
@@ -32,18 +25,20 @@ internal sealed class Scratch : IDisposable
         return new Scratch(folder);
     }
 
-    /// <summary>A path inside the folder.</summary>
-    /// <param name="parts">The path's parts below the folder.</param>
-    /// <returns>The absolute path.</returns>
     public string In(params string[] parts) => Path.Combine([Folder, .. parts]);
 
-    /// <inheritdoc/>
+    /// <summary>Writes a file, with the folders it needs, and returns its path.</summary>
+    public static string Write(string file, string text = "")
+    {
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, text);
+
+        return file;
+    }
+
     public void Dispose() => Remove(new DirectoryInfo(Folder));
 
-    /// <summary>
-    /// Removes a tree one entry at a time, deepest first, and unlinks a junction or
-    /// a directory link without entering it.
-    /// </summary>
+    /// <summary>Removes the folder and what is in it. A junction or a link to a folder goes without what it leads to.</summary>
     private static void Remove(DirectoryInfo directory)
     {
         if (!directory.Exists)
@@ -67,10 +62,7 @@ internal sealed class Scratch : IDisposable
         Delete(directory);
     }
 
-    /// <summary>
-    /// Deletes one entry, and tries again for ten seconds: Windows keeps the file of a program
-    /// that has just ended for a moment, longer on a busy machine. One that still runs fails.
-    /// </summary>
+    /// <summary>Tries for ten seconds, because Windows keeps the file of a program that has just ended for a moment, longer on a busy machine.</summary>
     private static void Delete(FileSystemInfo entry)
     {
         for (var left = 100; ; left--)

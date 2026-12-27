@@ -6,20 +6,11 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// Claude Code's approval of a server's tools: the rule <c>mcp__demo__*</c> in the user's
-/// settings.json, written by register, read by status, kept beside a word a
-/// person wrote, changed by <c>--tool-approval</c>, and taken out by unregister unless
-/// another entry of the name still uses it, against the harness model in process.
-/// </summary>
+/// <summary>Claude Code's approval of a server's tools: the rule mcp__demo__* in the user's settings.json.</summary>
 internal sealed class ClaudeApprovalTests
 {
     private const string NotSet = "settings-not-set";
 
-    /// <summary>
-    /// A register approves the server's tools with one rule in the user's settings.json,
-    /// which status then reads.
-    /// </summary>
     [Test]
     public async Task ARegisterApprovesTheServersToolsInTheUsersSettings()
     {
@@ -41,11 +32,6 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(status.Before.Held.ToolApproval).IsEqualTo("approve");
     }
 
-    /// <summary>
-    /// A register that does not end in the caller's own entry writes no rule: an entry of
-    /// the name that names another program, a harness that refuses the add, one that says it
-    /// added the entry and did not, and a machine without the harness.
-    /// </summary>
     [Test]
     public async Task ARegisterThatDoesNotEndInTheCallersOwnEntryWritesNoRule()
     {
@@ -70,11 +56,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(File.Exists(bench.ClaudeSettingsFile)).IsFalse();
     }
 
-    /// <summary>
-    /// A kept entry without the rule gets it and becomes updated, with no advice to restart
-    /// a session, because a running Claude Code session picks a rule up on its next turn;
-    /// once it is there, a register writes nothing.
-    /// </summary>
+    /// <summary>An open Claude Code session reads a changed rule before its next answer.</summary>
     [Test]
     public async Task AKeptEntryGetsTheRuleAndIsUpdatedWithoutARestart()
     {
@@ -96,10 +78,8 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
-    /// A word a person wrote for the server stays when the option is left out;
-    /// <c>approve</c> takes out the server's own ask rule and writes the rule, and
-    /// <c>unset</c> takes out both forms of an approval, while a rule for one tool and the
-    /// rest of the file stay through all three.
+    /// An approve takes out the server's own ask rule, and an unset both forms of an approval. The rule for one
+    /// tool and the rest of the file stay.
     /// </summary>
     [Test]
     public async Task AWordOfItsOwnStaysAndApproveOrUnsetChangesIt()
@@ -129,17 +109,14 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(unset.After.Held.ToolApproval).IsEqualTo("none");
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\"\n    ],\n    \"ask\": []\n  }\n}\n");
 
-        // unset writes no default in its own run, and a register after it approves again.
+        // The unset counts for its own run alone, so a register after it approves again.
         var back = (await bench.RunAsync(Register(bench))).Results[0];
 
         await Assert.That(back.After.Held.ToolApproval).IsEqualTo("approve");
         await Assert.That(await File.ReadAllTextAsync(settings)).Contains("\"mcp__demo__ping\",\n      \"mcp__demo__*\"");
     }
 
-    /// <summary>A deny rule for the server, or an ask rule for every server, stays under <c>--tool-approval approve</c> and is reported, with the entry registered.</summary>
-    /// <param name="list">The list the rule is in.</param>
-    /// <param name="rule">The rule.</param>
-    /// <param name="word">What the approval then reads.</param>
+    /// <summary>RegisterAI takes out only the server's own ask rules. A deny rule is a person's, and a wider ask rule covers other servers as well.</summary>
     [Test]
     [Arguments("deny", "mcp__demo__*", "deny")]
     [Arguments("ask", "mcp__*", "ask")]
@@ -162,14 +139,9 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
-    /// <c>--tool-approval approve</c> writes the rule for a kept entry beside a rule that
-    /// wins over it, and the result says what was written: the entry is updated, its word is
-    /// still the rule that wins, and the advice says that rule wins over the one written. A
-    /// second run writes nothing and says only that the rule wins.
+    /// The first run says that it wrote a rule and that the other one wins over it. The second finds the rule
+    /// there, and says only that the other one wins.
     /// </summary>
-    /// <param name="list">The list the rule is in.</param>
-    /// <param name="rule">The rule.</param>
-    /// <param name="word">What the approval then reads.</param>
     [Test]
     [Arguments("deny", "mcp__demo__*", "deny")]
     [Arguments("ask", "mcp__*", "ask")]
@@ -195,10 +167,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(again.Advice.Single(item => item.Code == NotSet).Text).StartsWith(word is "ask" ? "An ask rule" : "A deny rule");
     }
 
-    /// <summary>
-    /// A settings file Claude Code would not read is left byte for byte, its approval is
-    /// not known, and register says so beside an entry that is registered, with exit code 6.
-    /// </summary>
+    /// <summary>Claude Code does not read a settings.json with a comment in it.</summary>
     [Test]
     public async Task AFileClaudeCodeCannotReadIsLeftAndReported()
     {
@@ -224,7 +193,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(status.Results[0].Error!).StartsWith($"RegisterAI cannot tell how Claude Code approves this server's tools: '{settings}' cannot be read the way Claude Code reads it: ");
     }
 
-    /// <summary>A settings file with a word mistyped is reported by the place where reading stops, and nothing of what stands there is repeated: it may be a secret.</summary>
+    /// <summary>What stands in the file can be a secret, so the error names only the place where reading stops.</summary>
     [Test]
     public async Task AnErrorAboutADamagedSettingsFileRepeatsNothingOfIt()
     {
@@ -242,11 +211,6 @@ internal sealed class ClaudeApprovalTests
         }
     }
 
-    /// <summary>
-    /// A settings file that is not UTF-8 is left byte for byte; its approval is not known,
-    /// register says so beside an entry that is registered, and nothing is thrown out of the
-    /// run.
-    /// </summary>
     [Test]
     public async Task AFileThatIsNotUtf8IsLeftAndReported()
     {
@@ -267,11 +231,8 @@ internal sealed class ClaudeApprovalTests
     }
 
     /// <summary>
-    /// The check unregister makes for another entry of the name reads Claude Code's user
-    /// file and finds an entry at user scope and in a project, also behind a byte order mark; a file that is not UTF-8 and
-    /// one that is not JSON are not known. An escaped half of a surrogate pair is JSON: in a
-    /// project's path, which the check does not read, it changes nothing, and in a server's
-    /// name, which it compares, the answer is not known. Nothing is thrown.
+    /// Null says that nobody knows. Half of a surrogate pair is valid JSON: it changes nothing in a project's path,
+    /// which is not compared, and in a server's name it makes the answer not known.
     /// </summary>
     [Test]
     public async Task TheCheckForAnotherEntryOfTheNameKnowsNothingOfAFileItCannotReadAndThrowsNothing()
@@ -309,13 +270,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(ClaudeElsewhere.HoldsAnywhere(file, "demo")).IsNull();
     }
 
-    /// <summary>
-    /// Two entries share a rule when Claude Code makes the same tool names of their names: a
-    /// character it does not allow in a name reads as '_', '-' stays itself, and case counts.
-    /// </summary>
-    /// <param name="entry">The name in Claude Code's file.</param>
-    /// <param name="name">The server's name.</param>
-    /// <param name="same">Whether one rule covers both.</param>
+    /// <summary>Claude Code puts a '_' in the names of the tools for each character of the server's name that it does not allow there.</summary>
     [Test]
     [Arguments("demo", "demo", true)]
     [Arguments("demo.x", "demo_x", true)]
@@ -325,12 +280,7 @@ internal sealed class ClaudeApprovalTests
     public async Task ANameIsComparedAsClaudeCodeMakesToolNamesOfIt(string entry, string name, bool same) =>
         await Assert.That(ClaudeSettings.Names(entry, name)).IsEqualTo(same);
 
-    /// <summary>
-    /// Unregister takes the rule out once no entry of the name is left that uses it: while
-    /// Claude Code's user file still holds an entry of the name at local scope in a project,
-    /// which a person added, the rule stays, and it goes with the next unregister once that
-    /// entry is gone. A rule a person wrote in another form stays.
-    /// </summary>
+    /// <summary>An entry of the name in a project still uses the rule. The next unregister takes the rule out once that entry is gone.</summary>
     [Test]
     public async Task UnregisterTakesTheRuleOutUnlessAnotherEntryOfTheNameUsesIt()
     {
@@ -355,14 +305,13 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(unused.Action).IsEqualTo(Change.None);
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__ping\"\n    ]\n  }\n}\n");
 
-        // Nothing left to remove: the rule is gone already and the file stays.
         var again = (await bench.RunAsync(Unregister(bench))).Results[0];
 
         await Assert.That(again.Action).IsEqualTo(Change.None);
         await Assert.That(await File.ReadAllTextAsync(settings)).Contains("mcp__demo__ping");
     }
 
-    /// <summary>An unregister that finds no entry still takes out a rule nobody uses, so a later server of that name is not approved in advance.</summary>
+    /// <summary>Otherwise a later server of that name would be approved in advance.</summary>
     [Test]
     public async Task ARuleLeftWithoutAnEntryGoesWithTheNextUnregister()
     {
@@ -376,7 +325,6 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo("{\n  \"permissions\": {\n    \"allow\": []\n  }\n}\n");
     }
 
-    /// <summary>An unregister that cannot read settings.json does not say that a rule is there: nobody knows.</summary>
     [Test]
     public async Task ARuleThatCannotBeLookedForIsNotSaidToBeThere()
     {
@@ -391,7 +339,6 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(run.Results[0].Error!).EndsWith(". While it is there, Claude Code runs the tools of a server named 'demo' without asking.");
     }
 
-    /// <summary>A dry run predicts the approval and writes no file.</summary>
     [Test]
     public async Task ADryRunPredictsTheApprovalAndWritesNothing()
     {
@@ -406,12 +353,7 @@ internal sealed class ClaudeApprovalTests
         await Assert.That(Directory.GetFileSystemEntries(Path.GetDirectoryName(settings)!).Select(Path.GetFileName)).DoesNotContain("settings.json.lock");
     }
 
-    /// <summary>The word for a server from rules of each kind, as Claude Code weighs them: deny, then ask, then allow.</summary>
-    /// <param name="allow">The allow rules, comma-separated.</param>
-    /// <param name="ask">The ask rules.</param>
-    /// <param name="deny">The deny rules.</param>
-    /// <param name="name">The server's name.</param>
-    /// <param name="word">The word.</param>
+    /// <summary>Claude Code weighs the deny rules first, then the ask rules, and the allow rules last.</summary>
     [Test]
     [Arguments("mcp__demo__*", "", "", "demo", "approve")]
     [Arguments("mcp__demo", "", "", "demo", "approve")]
@@ -448,19 +390,14 @@ internal sealed class ClaudeApprovalTests
     private static string[] List(string rules) => rules.Split(',', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>
-    /// Claude Code's settings files are written only with the time a write needs, as a
-    /// harness command is: 3 s, or half of --timeout when that is less. Too late, the entry
-    /// is registered all the same with exit code 6, neither file is written, and the advice
-    /// and the error say what was left and what is needed. Once unregister has removed the entry,
-    /// the rule is taken out with whatever is left, also with nothing: a later status reads
-    /// the entry absent, so no later call would.
+    /// A write needs 3 s, or half of --timeout when that is less. Once the entry is removed the rule goes with
+    /// whatever time is left, because nobody has a reason to call again.
     /// </summary>
     [Test]
     public async Task TheSettingsFilesAreWrittenOnlyWithTheTimeAWriteNeeds()
     {
         static async Task<(EngineResult Run, bool Rule)> run(double left, string verb)
         {
-            var clock = new StoppedClock();
             using var bench = Bench.Create("claude-time");
             var settings = bench.ClaudeSettingsFile;
 
@@ -469,8 +406,7 @@ internal sealed class ClaudeApprovalTests
                 _ = await bench.RunAsync(Register(bench));
             }
 
-            bench.Clock = clock;
-            Spend(bench, clock, verb, 30 - left);
+            bench.Spend(verb, 30 - left);
 
             var result = await bench.RunAsync(verb is "remove" ? Unregister(bench) : Register(bench));
 
@@ -499,23 +435,6 @@ internal sealed class ClaudeApprovalTests
             await Assert.That(kept).IsFalse();
             await Assert.That(gone.Results[0].Advice.Any(item => item.Code == NotSet)).IsFalse();
         }
-    }
-
-    /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>
-    private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds)
-    {
-        var spent = false;
-
-        bench.Runner.Answer = _ =>
-        {
-            if (!spent && bench.Runner.Verbs[^1] == verb)
-            {
-                spent = true;
-                clock.Pass(seconds);
-            }
-
-            return null;
-        };
     }
 
     private static string[] Register(Bench bench, params string[] options) =>

@@ -7,14 +7,10 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The command-line contract, held against the published executable: what each verb
-/// writes, the exit codes, the help text and <c>describe</c>, and that the two agree.
-/// </summary>
+/// <summary>The command line as the published executable answers it.</summary>
 internal sealed partial class ContractTests
 {
-    /// <summary>Command lines that are not understood, and the verb each error names.</summary>
-    /// <returns>The rows.</returns>
+    /// <summary>Command lines that are not understood, and the verb that the error names.</summary>
     public static IEnumerable<Func<(string[] Arguments, string? Verb)>> UsageErrors()
     {
         yield return () => (["frobnicate"], null);
@@ -64,7 +60,6 @@ internal sealed partial class ContractTests
         yield return () => (["license", "--", "x"], "license");
     }
 
-    /// <summary>--version prints the version and a line feed, and nothing else.</summary>
     [Test]
     public async Task VersionPrintsTheVersionAndNothingElse()
     {
@@ -78,17 +73,12 @@ internal sealed partial class ContractTests
         await Assert.That(run.Error).IsEmpty();
     }
 
-    /// <summary>
-    /// A command line that is not understood writes one JSON document with exit code 2
-    /// and the reason, and runs nothing.
-    /// </summary>
-    /// <param name="row">The command line and the verb the error names.</param>
     [Test]
     [MethodDataSource(nameof(UsageErrors))]
     public async Task EveryUsageErrorIsOneJsonDocumentWithExitCode2((string[] Arguments, string? Verb) row)
     {
         using var scratch = Scratch.Create("usage");
-        // A parser regression must never turn a negative test into a call to an installed harness.
+        // A fault in the parser must not start a harness that is installed on this machine.
         var arguments = row.Arguments;
         if (row.Verb is "status" or "register" or "unregister")
         {
@@ -104,14 +94,10 @@ internal sealed partial class ContractTests
 
         await Assert.That(root.GetProperty("exitCode").GetInt32()).IsEqualTo(2);
         await Assert.That(root.GetProperty("error").GetString()).IsNotNull().And.IsNotEmpty();
-        await Assert.That(root.GetProperty("verb").ValueKind is JsonValueKind.Null ? null : root.GetProperty("verb").GetString()).IsEqualTo(row.Verb);
+        await Assert.That(root.GetProperty("verb").GetString()).IsEqualTo(row.Verb);
         await Assert.That(root.GetProperty("results").GetArrayLength()).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// The help text and describe list the same verbs, options, placeholders, states,
-    /// actions, advice codes and exit codes, both ways round.
-    /// </summary>
     [Test]
     public async Task HelpAndDescribeAgree()
     {
@@ -128,7 +114,6 @@ internal sealed partial class ContractTests
         var text = help.Output;
         var sections = Sections(text);
 
-        // Every verb, with its usage line and summary.
         foreach (var verb in root.GetProperty("verbs").EnumerateArray())
         {
             var name = verb.GetProperty("name").GetString()!;
@@ -137,7 +122,6 @@ internal sealed partial class ContractTests
             await Assert.That(Collapse(sections["VERBS"])).Contains(name + " " + verb.GetProperty("summary").GetString());
             await Assert.That(Collapse(sections["USAGE"])).Contains(Collapse(verb.GetProperty("usage").GetString()!));
 
-            // Every option the verb takes is in the OPTIONS section, with the same value.
             foreach (var option in verb.GetProperty("options").EnumerateArray())
             {
                 var line = OptionLine(option);
@@ -147,12 +131,11 @@ internal sealed partial class ContractTests
                 await Assert.That(option.GetProperty("repeatable").GetBoolean()).IsEqualTo(repeatable).Because(line);
 
                 // An option too long for the column ends its own line.
-                await Assert.That(sections["OPTIONS"].Contains("  " + line + " ", StringComparison.Ordinal) || sections["OPTIONS"].Contains("  " + line + "\n", StringComparison.Ordinal)).IsTrue()
-                    .Because($"help lists '{line}'");
+                await Assert.That(sections["OPTIONS"].Replace("\n", " \n", StringComparison.Ordinal)).Contains("  " + line + " ");
             }
         }
 
-        // The other way: every option help lists is one describe knows.
+        // The other way round: describe has every option of the help.
         var describedOptions = root.GetProperty("verbs").EnumerateArray()
             .SelectMany(verb => verb.GetProperty("options").EnumerateArray())
             .Select(option => option.GetProperty("name").GetString()!)
@@ -165,7 +148,6 @@ internal sealed partial class ContractTests
 
         await Assert.That(OptionInHelp().Count(sections["OPTIONS"])).IsEqualTo(describedOptions.Count);
 
-        // The published words, every one of them in its section.
         foreach (var (section, property) in new[] { ("STATES", "states"), ("ACTIONS", "actions"), ("ADVICE", "advice") })
         {
             var words = root.GetProperty(property).EnumerateArray().Select(word => word.GetProperty("name").GetString()!).ToList();
@@ -185,15 +167,10 @@ internal sealed partial class ContractTests
             await Assert.That(sections["EXIT CODES"]).Contains("  " + code.GetProperty("code").GetInt32() + "  " + code.GetProperty("meaning").GetString());
         }
 
-        // And describe names the schema every other document carries.
         await Assert.That(root.GetProperty("schema").GetInt32()).IsEqualTo(1);
         await Assert.That(root.GetProperty("output").GetProperty("$schema").GetString()).IsEqualTo("https://json-schema.org/draft/2020-12/schema");
     }
 
-    /// <summary>
-    /// help, a verb's --help, help verb, and no arguments at all: text, with the exit
-    /// codes 0, 0, 0 and 2.
-    /// </summary>
     [Test]
     public async Task HelpIsTextAndNoArgumentsIsAUsageExit()
     {
@@ -217,7 +194,6 @@ internal sealed partial class ContractTests
         await Assert.That(full.OutputBytes.Contains((byte)'\r')).IsFalse();
     }
 
-    /// <summary>license prints the repository's LICENSE file, byte for byte.</summary>
     [Test]
     public async Task LicensePrintsTheLicenseFile()
     {
@@ -228,10 +204,7 @@ internal sealed partial class ContractTests
         await Assert.That(run.Output).IsEqualTo(await File.ReadAllTextAsync(Path.Combine(RepositoryTree.Root, "LICENSE")));
     }
 
-    /// <summary>
-    /// The tool never reads stdin: with stdin held open it still finishes, where a
-    /// read would wait until the budget ran out.
-    /// </summary>
+    /// <summary>Stdin is held open, so a call that reads it would wait until its time is over.</summary>
     [Test]
     public async Task StdinIsNeverRead()
     {
@@ -246,7 +219,7 @@ internal sealed partial class ContractTests
         }
     }
 
-    /// <summary>The document has the command and every argument as they were given, an empty one included, and of the environment the names alone.</summary>
+    /// <summary>The arguments are shown as they were given, an empty one included, and of a variable only the name.</summary>
     [Test]
     public async Task ADryRunReportsTheServersArgumentsInOrder()
     {
@@ -278,7 +251,6 @@ internal sealed partial class ContractTests
         await Assert.That(server.GetProperty("env").EnumerateArray().Select(name => name.GetString()!).ToList()).IsEquivalentTo(["DEMO_HOME"]);
         await Assert.That(document.RootElement.GetProperty("dryRun").GetBoolean()).IsTrue();
 
-        // The value went nowhere: not into the document, not into stderr.
         await Assert.That(run.Output).DoesNotContain("secret-value");
         await Assert.That(run.Error).DoesNotContain("secret-value");
     }
@@ -286,7 +258,7 @@ internal sealed partial class ContractTests
     private static Dictionary<string, string> Sections(string help)
     {
         var sections = new Dictionary<string, string>(StringComparer.Ordinal);
-        // The captured heading and its body alternate after the introduction.
+        // After the introduction each heading is followed by its text.
         var parts = SectionTitle().Split(help);
 
         for (var index = 1; index < parts.Length; index += 2)

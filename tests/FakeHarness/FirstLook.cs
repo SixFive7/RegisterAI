@@ -10,24 +10,17 @@ using System.Text.Json.Nodes;
 namespace RegisterAI.FakeHarness;
 
 /// <summary>
-/// What a process finds around itself before it does anything: the job it is in, its
-/// arguments, its environment and its console. Written as one JSON line.
+/// What a process finds around itself before it does anything, as one line of JSON. The value of a variable is written as a
+/// digest, because it is this machine's own and must not end up in a scratch file or a failed test.
 /// </summary>
-/// <remarks>
-/// A variable's value is written as a digest, never as itself: the environment is the
-/// machine's own, and a scratch file or a failed test must not carry what is in it.
-/// </remarks>
 internal static partial class FirstLook
 {
-    /// <summary>The variable naming the file that gets one line per process started as a harness.</summary>
+    /// <summary>Names the file that gets a line from each process that is started as a harness.</summary>
     public const string Variable = "FAKEHARNESS_LOOK";
 
     private const int ExtendedLimitInformation = 9;
     private const uint InheritFlag = 1;
 
-    /// <summary>Takes the look.</summary>
-    /// <param name="arguments">The argument vector.</param>
-    /// <returns>What it found, as one line of JSON.</returns>
     public static unsafe string Take(string[] arguments)
     {
         _ = IsProcessInJob(GetCurrentProcess(), 0, out var inJob);
@@ -48,7 +41,7 @@ internal static partial class FirstLook
         }.ToJsonString() + "\n";
     }
 
-    /// <summary>Makes this process's three standard handles stay behind when it starts another.</summary>
+    /// <summary>Keeps the three standard handles from the next process this one starts.</summary>
     public static void KeepStandardHandles()
     {
         foreach (var which in new[] { -10, -11, -12 })
@@ -96,7 +89,7 @@ internal static partial class FirstLook
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool QueryInformationJobObject(nint job, int informationClass, ExtendedLimits* information, uint size, nint returned);
 
-    /// <summary><c>JOBOBJECT_EXTENDED_LIMIT_INFORMATION</c>, of which only the flags are read here.</summary>
+    /// <summary>JOBOBJECT_EXTENDED_LIMIT_INFORMATION, of which only the flags are read.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 144)]
     private struct ExtendedLimits
     {

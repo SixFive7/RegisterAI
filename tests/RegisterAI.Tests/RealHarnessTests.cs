@@ -6,59 +6,21 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The published executable against this machine's real harnesses, each pointed at scratch
-/// configuration, and Claude Code and Codex copied into scratch. What these tests hold is
-/// what the fake cannot: that the real harnesses still store what they are handed, still
-/// answer the way the fake answers, and still read and write where this tool looks.
-/// </summary>
+/// <summary>The published executable with this PC's real harnesses, in scratch folders. It shows that they still store, answer and read as the fake does.</summary>
 internal sealed class RealHarnessTests
 {
-    /// <summary>
-    /// The real harnesses answer the commands the fake models with the same exit codes and
-    /// the same key words.
-    /// </summary>
     [Test]
-    public async Task TheRealHarnessesSpeakTheDialectTheFakeModels()
+    public async Task TheRealHarnessesAnswerAsTheFakesDo()
     {
         var real = await RealHarnesses.RequireAsync();
 
-        using var scratch = Scratch.Create("dialect");
-        var fake = FakeHarnesses.Install(scratch);
+        using var entries = Scratch.Create("dialect");
+        using var settings = Scratch.Create("settings-real");
 
-        var spokenByReal = await HeardAsync("real", real);
-        var spokenByFake = await HeardAsync("fake", fake);
-
-        await Assert.That(spokenByReal).IsEqualTo("0 | 1 already-exists | 0 | 1 none-user | 0 | 0 | 0 demo stdio C:\\Apps\\Demo\\demo-mcp.exe --stdio DEMO_HOME | 0 | 0");
-        await Assert.That(spokenByFake).IsEqualTo(spokenByReal);
+        await Assert.That(await EntryDialect.HeardAsync(real, entries)).IsEqualTo(EntryDialect.Expected);
+        await Assert.That(await CodexDialect.SettingsHeardAsync(real.Codex, settings)).IsEqualTo(CodexDialect.Expected);
     }
 
-    /// <summary>
-    /// The real Codex takes the three settings through app-server and prints them in get
-    /// the way the fake models it, and an add of the same name drops them.
-    /// </summary>
-    [Test]
-    public async Task TheRealCodexTakesItsSettingsTheWayTheFakeModelsThem()
-    {
-        var real = await RealHarnesses.RequireAsync();
-
-        using var scratch = Scratch.Create("settings-real");
-        using var fakeScratch = Scratch.Create("settings-fake");
-        var fake = FakeHarnesses.Install(fakeScratch);
-
-        var spokenByReal = await CodexDialect.SettingsHeardAsync(real.Codex, scratch);
-        var spokenByFake = await CodexDialect.SettingsHeardAsync(fake.Codex, fakeScratch);
-
-        await Assert.That(spokenByReal).IsEqualTo(CodexDialect.Expected);
-        await Assert.That(spokenByFake).IsEqualTo(spokenByReal);
-    }
-
-    /// <summary>
-    /// The published executable sets, changes, keeps across a rewrite and clears the three
-    /// settings on the real Codex in scratch homes, and starts no app-server when they
-    /// already read as asked. No app-server it starts begins the plugin sync, whose git would run on
-    /// after the app-server with the app-server's output in hand.
-    /// </summary>
     [Test]
     public async Task ThePublishedRegisterSetsTheCodexSettingsOnTheRealCodex()
     {
@@ -66,9 +28,8 @@ internal sealed class RealHarnessTests
 
         using var scratch = Scratch.Create("settings-e2e");
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
+        var root = scratch.In("apps", "Demo");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
 
         string[] register(params string[] options) =>
             ["register", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options, "--", server];
@@ -102,16 +63,10 @@ internal sealed class RealHarnessTests
             .IsEqualTo(("updated", "prompt - -", "list get app-server get"));
         await Assert.That(await run(["status", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, "--", server]))
             .IsEqualTo(("status", "prompt - -", "-"));
+        // Codex's plugin sync makes this folder, and RegisterAI starts the app-server without it.
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
     }
 
-    /// <summary>
-    /// A rewrite of the caller's own entry on the real Codex, through the published
-    /// executable in a scratch home: the app-server writes the command, the
-    /// arguments and the variables in place, so a person's comment, <c>enabled = false</c>,
-    /// the disabled tools and a rule for one tool stay in the file, the arguments and the
-    /// variables are as asked, and a variable of the old entry is gone.
-    /// </summary>
     [Test]
     public async Task ThePublishedRegisterRewritesTheRealCodexEntryInPlace()
     {
@@ -119,9 +74,8 @@ internal sealed class RealHarnessTests
 
         using var scratch = Scratch.Create("inplace-e2e");
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
+        var root = scratch.In("apps", "Demo");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
 
         string[] register(params string[] options) =>
             ["register", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options];
@@ -159,14 +113,7 @@ internal sealed class RealHarnessTests
         await Assert.That(after.Contains("OLD", StringComparison.Ordinal)).IsFalse();
     }
 
-    /// <summary>
-    /// The approval on the real Codex, through the published executable in scratch homes:
-    /// written by default where the entry has none, left where it has a word, written over
-    /// one when asked, taken away by the general unset only where it is approve and kept
-    /// across a rewrite where it is not, the option for Codex alone deciding when both are
-    /// given, and a call for Claude Code writing the rule into the user's settings.json,
-    /// which the real Claude Code keeps when it next writes that file itself.
-    /// </summary>
+    /// <summary>For Claude Code the approval is a rule in settings.json, which is still there after Claude Code writes that file itself.</summary>
     [Test]
     public async Task ThePublishedRegisterApprovesByDefaultOnTheRealCodex()
     {
@@ -174,14 +121,13 @@ internal sealed class RealHarnessTests
 
         using var scratch = Scratch.Create("approve-e2e");
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
+        var root = scratch.In("apps", "Demo");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
 
         string[] codex(params string[] options) =>
             ["register", "--name", "demo", "--harness", "codex", "--owned-root", root, "--harness-exe", "codex=" + real.Codex, .. options, "--", server];
 
-        // The action, the settings, the one word and what ran.
+        // The action, the settings, the approval and what ran.
         async Task<string> run(params string[] arguments)
         {
             var done = await Tool.RunAsync(sandbox, arguments);
@@ -224,8 +170,7 @@ internal sealed class RealHarnessTests
             await Assert.That(string.Join(' ', result.GetProperty("advice").EnumerateArray().Select(advice => advice.GetProperty("code").GetString()))).IsEqualTo("restart-session");
         }
 
-        // The real Claude Code writes the file as well while it adds the entry, moving its own
-        // settings into it, so what is held is the rule beside whatever that put there.
+        // Claude Code writes the file as well while it adds the entry, so only the rule is compared.
         var settings = Path.Combine(sandbox["CLAUDE_CONFIG_DIR"]!, "settings.json");
         var written = await File.ReadAllTextAsync(settings);
 
@@ -234,8 +179,7 @@ internal sealed class RealHarnessTests
             await Assert.That(string.Join(' ', document.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(rule => rule.GetString()))).IsEqualTo("mcp__" + name + "__*").Because(written);
         }
 
-        // Claude Code writes the file itself next, with a local plugin marketplace, which
-        // asks nothing of the network, and keeps the rule.
+        // Adding a local plugin marketplace makes Claude Code write the file itself, without the network.
         var market = Directory.CreateDirectory(scratch.In("market", ".claude-plugin")).Parent!.FullName;
         await File.WriteAllTextAsync(Path.Combine(market, ".claude-plugin", "marketplace.json"), "{\"name\":\"localmarket\",\"owner\":{\"name\":\"Demo\"},\"plugins\":[]}");
         var marketplace = await Child.RunAsync(real.Claude, ["plugin", "marketplace", "add", market], TimeSpan.FromSeconds(60), scratch.Folder, sandbox);
@@ -255,49 +199,6 @@ internal sealed class RealHarnessTests
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// What one pair of harnesses answers to the commands the fake models, as one line: the
-    /// exit code of each, and the words that mark the outcome where the outcome has words.
-    /// </summary>
-    private static async Task<string> HeardAsync(string who, FakeHarnesses harnesses)
-    {
-        using var scratch = Scratch.Create("dialect-" + who);
-        var sandbox = Tool.Sandbox(scratch);
-
-        RealHarnesses.SeedClaude(sandbox);
-
-        Task<ChildResult> say(string harness, params string[] arguments) => Child.RunAsync(harness, arguments, TimeSpan.FromSeconds(60), scratch.Folder, sandbox);
-
-        ChildResult[] spoken =
-        [
-            await say(harnesses.Claude, "mcp", "add", "demo", "--scope", "user", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
-            await say(harnesses.Claude, "mcp", "add", "demo", "--scope", "user", "--", @"C:\Apps\Demo\demo-mcp.exe"),
-            await say(harnesses.Claude, "mcp", "remove", "demo", "--scope", "user"),
-            await say(harnesses.Claude, "mcp", "remove", "demo", "--scope", "user"),
-            await say(harnesses.Codex, "mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe"),
-            await say(harnesses.Codex, "mcp", "add", "demo", "--env", "DEMO_HOME=x", "--", @"C:\Apps\Demo\demo-mcp.exe", "--stdio"),
-            await say(harnesses.Codex, "mcp", "list", "--json"),
-            await say(harnesses.Codex, "mcp", "remove", "demo"),
-            await say(harnesses.Codex, "mcp", "remove", "demo"),
-        ];
-
-        return string.Join(
-            " | ",
-            spoken[0].ExitCode,
-            spoken[1].ExitCode + (spoken[1].Said.Contains("already exists in user config", StringComparison.Ordinal) ? " already-exists" : " ?"),
-            spoken[2].ExitCode,
-            spoken[3].ExitCode + (spoken[3].Said.Contains("No MCP server named \"demo\" in user scope", StringComparison.Ordinal) ? " none-user" : " ?"),
-            spoken[4].ExitCode,
-            spoken[5].ExitCode,
-            spoken[6].ExitCode + " " + ListShape(spoken[6].Output),
-            spoken[7].ExitCode,
-            spoken[8].ExitCode);
-    }
-
-    /// <summary>
-    /// Register, status, a repeat and unregister through the real harnesses, with an
-    /// argument and an environment variable that must arrive and read back.
-    /// </summary>
     [Test]
     public async Task TheRealHarnessesRegisterReadBackAndRemove()
     {
@@ -305,48 +206,42 @@ internal sealed class RealHarnessTests
 
         using var scratch = Scratch.Create("real-user");
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
+        var root = scratch.In("apps", "Demo");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
 
         RealHarnesses.SeedClaude(sandbox);
-        await File.WriteAllTextAsync(server, "a server");
 
         var name = RealHarnesses.ServerName(scratch);
         string[] register = ["register", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, "--env", "DEMO_HOME=secret-value", .. real.Arguments, "--", server, "--stdio"];
 
-        var added = await RunAsync(sandbox, register);
+        var added = await Tool.RunAsync(sandbox, register);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "state")).IsEqualTo("ours ours");
         await Assert.That(added.Output).DoesNotContain("secret-value");
 
-        var status = await RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
+        var status = await Tool.RunAsync(sandbox, ["status", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments, "--", server, "--stdio"]);
 
         await Assert.That(Words(status, "state")).IsEqualTo("ours ours");
 
-        var again = await RunAsync(sandbox, register);
+        var again = await Tool.RunAsync(sandbox, register);
 
         await Assert.That(Words(again, "action")).IsEqualTo("none none");
         await Assert.That(again.Output).DoesNotContain("entry-differs");
 
-        var other = await RunAsync(sandbox, [.. register.Select(argument => argument is "DEMO_HOME=secret-value" ? "DEMO_HOME=another-secret" : argument)]);
+        var other = await Tool.RunAsync(sandbox, [.. register.Select(argument => argument is "DEMO_HOME=secret-value" ? "DEMO_HOME=another-secret" : argument)]);
 
-        // Both harnesses show a variable's value, so another one is told apart, by name.
+        // Both harnesses show a variable's value, so each of the two results names the variable that differs.
         await Assert.That(other.Output.Split("variables with another value: DEMO_HOME.").Length).IsEqualTo(3);
         await Assert.That(other.Output).DoesNotContain("another-secret").And.DoesNotContain("secret-value");
 
-        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments]);
+        var removed = await Tool.RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments]);
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
         await Assert.That(Words(removed, "after", "state")).IsEqualTo("absent absent");
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// The call every program should make, which names no harness: one register, one repeat, one
-    /// status and one unregister, each through the three real harnesses, with the time limits
-    /// set where the harness has them.
-    /// </summary>
     [Test]
     public async Task OneCallThatNamesNoHarnessDoesTheThreeRealOnes()
     {
@@ -355,16 +250,15 @@ internal sealed class RealHarnessTests
 
         using var scratch = Scratch.Create("real-all");
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
+        var root = scratch.In("apps", "Demo");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
         var name = RealHarnesses.ServerName(scratch);
 
         RealHarnesses.SeedClaude(sandbox);
-        await File.WriteAllTextAsync(server, "a server");
 
         async Task<string> run(string verb, params string[] options)
         {
-            var done = await RunAsync(sandbox, [verb, "--name", name, "--owned-root", root, .. real.Arguments, "--harness-exe", "deepseek-harness=" + deepSeek, .. options, "--", server]);
+            var done = await Tool.RunAsync(sandbox, [verb, "--name", name, "--owned-root", root, .. real.Arguments, "--harness-exe", "deepseek-harness=" + deepSeek, .. options, "--", server]);
 
             await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Output);
 
@@ -383,10 +277,6 @@ internal sealed class RealHarnessTests
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// A variable in a command is stored as written by both harnesses: the read-back
-    /// compares the stored command with the one given, character for character.
-    /// </summary>
     [Test]
     public async Task AVariableIsStoredVerbatim()
     {
@@ -399,22 +289,19 @@ internal sealed class RealHarnessTests
 
         RealHarnesses.SeedClaude(sandbox);
 
-        var added = await RunAsync(sandbox, ["register", "--name", name, "--harness", "claude-code", "--harness", "codex", .. real.Arguments, "--", Spelled]);
+        var added = await Tool.RunAsync(sandbox, ["register", "--name", name, "--harness", "claude-code", "--harness", "codex", .. real.Arguments, "--", Spelled]);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(Spelled + " " + Spelled);
 
-        var removed = await RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", .. real.Arguments, "--", Spelled]);
+        var removed = await Tool.RunAsync(sandbox, ["unregister", "--name", name, "--harness", "claude-code", "--harness", "codex", .. real.Arguments, "--", Spelled]);
 
         await Assert.That(Words(removed, "action")).IsEqualTo("removed removed");
 
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// The check that ends the tests above finds the test's folder as each harness spells a
-    /// path in its file, and names the file without showing what else is in it.
-    /// </summary>
+    /// <summary>JSON doubles the backslashes of a path and config.toml does not, so the check looks for the name of the test's folder.</summary>
     [Test]
     public async Task TheCheckOnTheRealFilesFindsTheFolderInBothSpellingsAndNamesOnlyTheFile()
     {
@@ -432,13 +319,7 @@ internal sealed class RealHarnessTests
         await Assert.That(await RealHarnesses.FilesHoldingAsync(scratch, other)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// The check reads every file of the person's that a test could leave a mark in: Claude
-    /// Code's user file and its settings.json, in the profile and in the folder
-    /// CLAUDE_CONFIG_DIR names, and Codex's configuration, in the profile and in the folder
-    /// CODEX_HOME names. Here they are copies in scratch, each holding a planted mark: the
-    /// rule register writes for a server named after the test's folder, or a path into it.
-    /// </summary>
+    /// <summary>The files are copies in scratch: those of the profile, and those in the folders that the harnesses' own variables name. One that is both counts once.</summary>
     [Test]
     public async Task TheCheckReadsClaudeCodesSettingsBesideTheConfigurationOfEveryHarness()
     {
@@ -463,7 +344,6 @@ internal sealed class RealHarnessTests
         await Assert.That(RealHarnesses.RealFiles(profile, Path.Combine(profile, ".claude"), Path.Combine(profile, ".codex"), Path.Combine(profile, ".dsh")).Length).IsEqualTo(6);
     }
 
-    /// <summary>A server path with a non-ASCII letter is stored and read back unchanged by both real harnesses.</summary>
     [Test]
     public async Task ANonAsciiPathSurvivesTheRealHarnesses()
     {
@@ -471,23 +351,18 @@ internal sealed class RealHarnessTests
 
         using var scratch = Scratch.Create("real-utf8");
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "D" + "\u00EB" + "mo")).FullName;
-        var server = Path.Combine(root, "d" + "\u00EB" + "mo-mcp.exe");
+        var root = scratch.In("apps", "D" + "\u00EB" + "mo");
+        var server = Scratch.Write(Path.Combine(root, "d" + "\u00EB" + "mo-mcp.exe"));
 
         RealHarnesses.SeedClaude(sandbox);
-        await File.WriteAllTextAsync(server, "a server");
 
-        var added = await RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments, "--", server]);
+        var added = await Tool.RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. real.Arguments, "--", server]);
 
         await Assert.That(Words(added, "action")).IsEqualTo("added added");
         await Assert.That(Words(added, "after", "command")).IsEqualTo(server + " " + server);
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// Claude Code keeps its user configuration in .config.json when that file exists in
-    /// its configuration folder, and the tool reads it there.
-    /// </summary>
     [Test]
     public async Task ClaudeCodeKeepsItsUserEntriesInConfigJsonWhenThatFileExists()
     {
@@ -500,7 +375,7 @@ internal sealed class RealHarnessTests
         RealHarnesses.SeedClaude(sandbox);
         await File.WriteAllTextAsync(preferred, "{\"hasCompletedOnboarding\":true,\"autoUpdates\":false}");
 
-        var added = await RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", .. real.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var added = await Tool.RunAsync(sandbox, ["register", "--name", RealHarnesses.ServerName(scratch), "--harness", "claude-code", .. real.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
         using var document = Tool.Document(added);
 
@@ -511,11 +386,6 @@ internal sealed class RealHarnessTests
         await Assert.That(await RealHarnesses.RealFilesHoldingAsync(scratch)).IsEqualTo(string.Empty);
     }
 
-    /// <summary>
-    /// Register, status, a repeat, another time limit and unregister through the real DeepSeek
-    /// Harness, in scratch homes: a server a person registered by hand is read as somebody
-    /// else's, its rows and comment stay, and no folder of a call is left behind.
-    /// </summary>
     [Test]
     public async Task TheRealDeepSeekHarnessTakesOneLineBesideAPersonsOwn()
     {
@@ -525,11 +395,10 @@ internal sealed class RealHarnessTests
         using var scratch = Scratch.Create("deepseek-real");
         var sandbox = Tool.Sandbox(scratch);
         var file = Path.Combine(sandbox["DSH_HOME"]!, "cordis.patch.yml");
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo caf\u00e9")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
+        var root = scratch.In("apps", "Demo caf\u00e9");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
         string[] awkward = ["--stdio", "a b", "100% \"x\"", "it's: \\\\srv\\", "", "- x", "true", new('l', 200)];
 
-        await File.WriteAllTextAsync(server, "a server");
         await File.WriteAllTextAsync(file, Theirs);
 
         async Task<string> run(string verb, string name, params string[] options)
@@ -561,7 +430,7 @@ internal sealed class RealHarnessTests
         await Assert.That(Directory.EnumerateFileSystemEntries(sandbox["TEMP"]!, "registerai-*")).IsEmpty();
     }
 
-    /// <summary>The real DeepSeek Harness prints the rows of a person's files as the fake does, and refuses a file with a line of the same form.</summary>
+    /// <summary>Neither takes the last of the texts, and both name the same place in it.</summary>
     [Test]
     public async Task TheRealDeepSeekHarnessPrintsWhatTheFakePrints()
     {
@@ -603,10 +472,7 @@ internal sealed class RealHarnessTests
         }
     }
 
-    private static Task<ChildResult> RunAsync(IReadOnlyDictionary<string, string?> sandbox, string[] arguments) =>
-        Tool.RunAsync(sandbox, arguments);
-
-    /// <summary>One property of every result, joined: "added added".</summary>
+    /// <summary>One property of every result, as in "added added".</summary>
     private static string Words(ChildResult run, params string[] path)
     {
         using var document = Tool.Document(run);
@@ -617,23 +483,5 @@ internal sealed class RealHarnessTests
 
             return value.GetString();
         }));
-    }
-
-    /// <summary>The parts of a Codex list answer the tool reads: name, transport type, command, args, env names.</summary>
-    private static string ListShape(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        var server = document.RootElement.EnumerateArray().Single();
-        var transport = server.GetProperty("transport");
-
-        return string.Join(
-            ' ',
-            [
-                server.GetProperty("name").GetString()!,
-                transport.GetProperty("type").GetString()!,
-                transport.GetProperty("command").GetString()!,
-                .. transport.GetProperty("args").EnumerateArray().Select(argument => argument.GetString()!),
-                .. transport.GetProperty("env").EnumerateObject().Select(variable => variable.Name),
-            ]);
     }
 }

@@ -6,16 +6,13 @@ using System.Text.Json;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>Parts of a published result document as short text, for assertions that hold their order.</summary>
+/// <summary>Parts of a result document as short text, so that one assertion holds their order.</summary>
 internal static class ResultText
 {
     /// <summary>
-    /// How the tools of an entry or a status result are approved and its two time limits, in
-    /// that order, '-' for one that is not set, <c>null</c> where it has no settings, or why
-    /// they could not be read.
+    /// The approval and the two time limits of an entry or a status result, with - for one that is not set. Or "null" where it
+    /// has no settings, or why they could not be read.
     /// </summary>
-    /// <param name="holder">The entry or the result.</param>
-    /// <returns>The text.</returns>
     public static string Settings(JsonElement holder)
     {
         var settings = holder.GetProperty("settings");
@@ -25,9 +22,9 @@ internal static class ResultText
             return "null";
         }
 
-        if (settings.GetProperty("error").ValueKind is JsonValueKind.String)
+        if (settings.GetProperty("error").GetString() is { } error)
         {
-            return "unread: " + settings.GetProperty("error").GetString();
+            return "unread: " + error;
         }
 
         var approval = holder.GetProperty("toolApproval").GetString();
@@ -37,12 +34,7 @@ internal static class ResultText
         string of(string name) => settings.GetProperty(name) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble().ToString(CultureInfo.InvariantCulture) : "-";
     }
 
-    /// <summary>
-    /// Every result as a line: the harness's name, what was done, the state, the approval with
-    /// the time limits where the harness has them, and the advice that something was not set.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The lines.</returns>
+    /// <summary>A line for each harness: what was done, the state, the approval with the time limits, and whether something was not set.</summary>
     public static string PerHarness(JsonDocument document)
     {
         return string.Join('\n', document.RootElement.GetProperty("results").EnumerateArray().Select(result =>
@@ -56,9 +48,11 @@ internal static class ResultText
         }));
     }
 
-    /// <summary>Each harness command a result ran, as its verb, or <c>app-server</c>.</summary>
-    /// <param name="result">The result.</param>
-    /// <returns>The verbs in order.</returns>
+    /// <summary>Every text of a result, its commands included, for a test that looks for a value that must not be there.</summary>
+    public static string All(HarnessResult result) =>
+        string.Join('\n', [result.Said, result.Error, result.Manual, result.Before.Held.Settings?.Error, result.After.Held.Settings?.Error, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)]);
+
+    /// <summary>The verb of each harness command that ran, or its last argument, such as app-server.</summary>
     public static string Ran(JsonElement result) =>
         string.Join(' ', result.GetProperty("ran").EnumerateArray().Select(ran =>
         {
@@ -68,10 +62,6 @@ internal static class ResultText
             return mcp >= 0 && mcp + 1 < argv.Count ? argv[mcp + 1] : argv[^1];
         }));
 
-    /// <summary>The text of a result's advice with a code, or null when it has none.</summary>
-    /// <param name="result">The result.</param>
-    /// <param name="code">The code.</param>
-    /// <returns>The text.</returns>
     public static string? Advice(JsonElement result, string code) =>
         result.GetProperty("advice").EnumerateArray()
             .Where(advice => advice.GetProperty("code").GetString() == code)

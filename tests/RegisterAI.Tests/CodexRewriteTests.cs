@@ -8,24 +8,14 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// A rewrite of the caller's own Codex entry, against the harness model in process. It is
-/// written in place, through one <c>config/batchWrite</c> of its command, arguments and
-/// variables, so every other key of its table stays. When the app-server does not take
-/// that write the run fails, and the entry is as it was: it is never removed and added
-/// again, which would drop those keys.
+/// RegisterAI writes the caller's own Codex entry again in place, through one config/batchWrite of its command,
+/// arguments and variables. To remove the entry and add it again would drop every other key of its table.
 /// </summary>
 internal sealed class CodexRewriteTests
 {
     private const string NotSet = "settings-not-set";
 
-    /// <summary>
-    /// A rewrite with <c>--replace</c> or for a new command writes the entry in place: one
-    /// conversation with the app-server and no remove or add. The command,
-    /// the arguments and the variables are as asked, a variable of the old entry is gone,
-    /// and everything else a person set in the table stays: <c>enabled = false</c>, the
-    /// disabled tools, a rule for one tool, the approval and the variables passed through.
-    /// </summary>
-    /// <param name="replace">Whether <c>--replace</c> asks for it; otherwise the command moved.</param>
+    /// <summary>Without --replace it is the new path of the command that asks for the rewrite.</summary>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -51,11 +41,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();
     }
 
-    /// <summary>
-    /// A foreign entry taken over is removed and added afresh: it passes nothing
-    /// on, because what its table holds was chosen for somebody else's server, and it gets
-    /// the approval a new entry gets. No advice names what it had.
-    /// </summary>
+    /// <summary>What the table holds was chosen for another server.</summary>
     [Test]
     public async Task AForeignEntryTakenOverIsWrittenAfreshAndPassesNothingOn()
     {
@@ -66,23 +52,15 @@ internal sealed class CodexRewriteTests
 
         var result = (await bench.RunAsync(Register(bench, ["--take-over"]))).Results[0];
 
+        await Assert.That(result.Before.State).IsEqualTo(State.Foreign);
+        await Assert.That(result.Before.Held.Settings).IsNull();
         await Assert.That(result.Action).IsEqualTo(Change.Replaced);
         await Assert.That(Sequence(bench.Runner.Verbs)).IsEqualTo("list remove add list get app-server get");
         await Assert.That(Kept(CodexModel.LoadServers(bench.CodexHome)["demo"]!.AsObject())).IsEqualTo("default_tools_approval_mode=\"approve\"");
         await Assert.That(result.Advice.Any(item => item.Code == NotSet)).IsFalse();
     }
 
-    /// <summary>
-    /// When the app-server does not take the write in place, or cannot be talked to at all,
-    /// the run fails with exit code 1 and every key of the entry is as it was. The error
-    /// says why in Codex's own words, that the entry is as it was, and what a person can do;
-    /// where nothing is left to read the entry back with, it says that nothing was written.
-    /// </summary>
-    /// <param name="mode">How the app-server misbehaves.</param>
-    /// <param name="timeout">The run's <c>--timeout</c>.</param>
-    /// <param name="why">What the error says of it.</param>
-    /// <param name="rest">What the error says after that.</param>
-    /// <param name="verbs">The calls of the run.</param>
+    /// <summary>The silent app-server uses up the time. The entry is then not read back, and the error says that nothing was written.</summary>
     [Test]
     [Arguments("no-batch-write", "30", "Codex refused the write: Invalid request: unknown variant `config/batchWrite`", "The entry is as it was. Try again. If it keeps failing, update Codex.", "list get app-server list")]
     [Arguments("refuse-batch", "30", "Codex refused the write: Invalid configuration: the fake app-server was told to refuse", "The entry is as it was. Try again. If it keeps failing, update Codex.", "list get app-server list")]
@@ -112,14 +90,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Advice).IsEmpty();
     }
 
-    /// <summary>
-    /// Where only a variable's value is new, that value says whether the write was taken: one
-    /// Codex says it took and did not write fails, and so does one it was stopped before,
-    /// while one it wrote and never answered counts. No value is shown.
-    /// </summary>
-    /// <param name="mode">How the app-server misbehaves.</param>
-    /// <param name="had">The value before.</param>
-    /// <param name="error">What the error says after its first words, null for none.</param>
+    /// <summary>Only the value of a variable is new, so that value shows whether Codex took the write. Where it was the same before, it shows nothing.</summary>
     [Test]
     [Arguments("ignore-batch", "hush-old", "took the entry's command, arguments and variables in place, but the entry is not as it was written: variables with another value: TOKEN.")]
     [Arguments("crash", "hush-old", "stopped before it said whether it took the entry's command, arguments and variables in place: 'codex app-server' exited 101, and it ended its output without answering the write, saying: thread 'main' panicked at app-server/src/config.rs:1:1: the fake app-server was told to crash. The entry is as it was.")]
@@ -141,11 +112,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(CodexModel.LoadServers(bench.CodexHome)["demo"]!["env"]!.ToJsonString()).IsEqualTo($"{{\"TOKEN\":\"{(error is null ? "hush-new" : had)}\"}}");
     }
 
-    /// <summary>
-    /// An app-server that stopped after the write in place was sent, where the entry then
-    /// cannot be read back, leaves it unknown whether the write was taken: the run fails,
-    /// and the error says that, with the reason the read gave.
-    /// </summary>
+    /// <summary>The app-server stopped after the write was sent, so without the read nobody knows whether Codex took it.</summary>
     [Test]
     public async Task AWriteInPlaceThatCannotBeReadBackFails()
     {
@@ -167,10 +134,6 @@ internal sealed class CodexRewriteTests
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
-    /// <summary>
-    /// An app-server that wrote the entry in place and stopped before it answered is read
-    /// back: the entry reads as asked and no longer as before, so the write was taken.
-    /// </summary>
     [Test]
     public async Task AWriteInPlaceTakenButNotAnsweredIsKnownByHowTheEntryReadsBack()
     {
@@ -190,10 +153,6 @@ internal sealed class CodexRewriteTests
         await Assert.That(Kept(entry)).IsEqualTo(Kept(Table(PersonsKeys())));
     }
 
-    /// <summary>
-    /// When Codex answers that it took the write in place and the entry does not read back
-    /// as asked, the run fails, and the error says how the entry reads.
-    /// </summary>
     [Test]
     public async Task AWriteInPlaceThatDoesNotReadBackFails()
     {
@@ -209,15 +168,9 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Error).IsEqualTo($"Codex's app-server took the entry's command, arguments and variables in place, but the entry is now '{bench.Server}' with 0 argument(s) and 0 variable(s), which is not what was written. Try again. If it keeps failing, update Codex.");
     }
 
-    /// <summary>
-    /// Too late for the write in place, nothing is started and nothing changes: the
-    /// app-server stands in <c>ran</c> without an exit code, and the error says what was
-    /// left and what is needed.
-    /// </summary>
     [Test]
     public async Task TooLateForTheWriteInPlaceNothingIsStartedAndNothingChanges()
     {
-        var clock = new StoppedClock();
         using var bench = Bench.Create("codexinplacelate");
 
         bench.WriteCodexEntry(bench.CodexHome, bench.Server);
@@ -225,8 +178,7 @@ internal sealed class CodexRewriteTests
 
         var before = CodexModel.LoadServers(bench.CodexHome).ToJsonString();
 
-        bench.Clock = clock;
-        Spend(bench, clock, "get", 30 - 2.99);
+        bench.Spend("get", 30 - 2.99);
 
         var result = (await bench.RunAsync(Register(bench, ["--replace"]))).Results[0];
 
@@ -239,11 +191,6 @@ internal sealed class CodexRewriteTests
         await Assert.That(CodexModel.LoadServers(bench.CodexHome).ToJsonString()).IsEqualTo(before);
     }
 
-    /// <summary>
-    /// Time that runs out after the entry was written in place loses nothing of it: the
-    /// setting asked for is then not written, which the advice says, and every key the
-    /// person set stays.
-    /// </summary>
     [Test]
     public async Task TimeThatRunsOutAfterTheWriteInPlaceLosesNothingOfTheEntry()
     {
@@ -277,15 +224,9 @@ internal sealed class CodexRewriteTests
     }
 
     /// <summary>
-    /// The value of a variable reaches no part of the result, whether the write in place is
-    /// taken or refused with a message that repeats what it was sent: with a quote, a
-    /// backslash, a tab or a line's end in the value, which such a message writes escaped,
-    /// when another variable's value is the first part of it, when it has three characters,
-    /// and when it is so long that the message is cut in the middle of it.
+    /// A refusal can repeat what Codex was sent, with characters escaped, and RegisterAI cuts it at 200 characters.
+    /// One value here starts with the value of DEMO_USER, and one has only three characters.
     /// </summary>
-    /// <param name="mode">How the app-server answers.</param>
-    /// <param name="value">The value, before the letters that make it longer.</param>
-    /// <param name="longer">How many letters.</param>
     [Test]
     [Arguments("", "Wq7\"Zx\\Yk", 0)]
     [Arguments("refuse-batch", "Wq7\"Zx\\Yk", 0)]
@@ -302,14 +243,13 @@ internal sealed class CodexRewriteTests
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
         var result = (await bench.RunAsync(Register(bench, ["--replace", "--env", "DEMO_USER=demo-user", "--env", "DEMO_TOKEN=" + value + new string('k', longer)]))).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
         await Assert.That(result.Action).IsEqualTo(mode is "" ? Change.Replaced : Change.Failed);
         await Assert.That(result.Said).IsNotNull();
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7");
     }
 
-    /// <summary>A variable's value that is an everyday word is taken out of what Codex said, and not out of RegisterAI's own sentence.</summary>
+    /// <summary>The value is taken out of what Codex said, and not out of RegisterAI's own words.</summary>
     [Test]
     public async Task AValueThatIsAnEverydayWordLeavesTheSentenceAlone()
     {
@@ -324,7 +264,7 @@ internal sealed class CodexRewriteTests
         await Assert.That(result.Error!).EndsWith("The entry is as it was. Try again. If it keeps failing, update Codex.");
     }
 
-    /// <summary>The keys a person set in the entry's table beside its command, arguments and variables.</summary>
+    /// <summary>What a person can have set in the entry's table.</summary>
     private static (string Key, JsonNode? Value)[] PersonsKeys() =>
     [
         ("enabled", JsonValue.Create(false)),
@@ -334,11 +274,10 @@ internal sealed class CodexRewriteTests
         ("env_vars", new JsonArray("DEMO_TOKEN")),
     ];
 
-    /// <summary>A table of keys.</summary>
     private static JsonObject Table((string Key, JsonNode? Value)[] keys) =>
         new([.. keys.Select(pair => KeyValuePair.Create(pair.Key, pair.Value))]);
 
-    /// <summary>The keys of a table beside its command, arguments and variables, in order, as key=JSON.</summary>
+    /// <summary>The keys beside the command, arguments and variables, as key=JSON.</summary>
     private static string Kept(JsonObject table) =>
         string.Join(' ', table.Where(pair => pair.Key is not ("command" or "args" or "env") && pair.Value is not null).Select(pair => pair.Key + "=" + pair.Value!.ToJsonString()).Order(StringComparer.Ordinal));
 
@@ -346,21 +285,4 @@ internal sealed class CodexRewriteTests
         ["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, .. options, "--", bench.Server, .. arguments];
 
     private static string Sequence(IEnumerable<string> items) => string.Join(' ', items);
-
-    /// <summary>Lets the first call of one verb take this long, and has the model answer every call as before.</summary>
-    private static void Spend(Bench bench, StoppedClock clock, string verb, double seconds)
-    {
-        var spent = false;
-
-        bench.Runner.Answer = _ =>
-        {
-            if (!spent && bench.Runner.Verbs[^1] == verb)
-            {
-                spent = true;
-                clock.Pass(seconds);
-            }
-
-            return null;
-        };
-    }
 }

@@ -5,15 +5,11 @@ using RegisterAI.Harnesses.DeepSeek;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// What DeepSeek Harness prints for its configuration, read. The texts are what 0.3.0-rc.4
-/// printed on 2026-12-25 for rows of these values, with other paths.
-/// </summary>
+/// <summary>The texts are what DeepSeek Harness 0.3.0-rc.4 printed on 2026-12-25 for rows with these values, with other paths.</summary>
 internal sealed class DeepSeekDumpTests
 {
     private const string Head = "# == @deepseek-ai/dsh-base\n- id: hmr\n  name: '@deepseek-ai/dsh-hmr'\n  disabled: !!js \"!ctx.get('profileContext')\"\n  config:\n    root: []\n";
 
-    /// <summary>Long lines that go on below, quotes of both kinds, marks and letters beyond ASCII come back as they were, and of a variable only its name.</summary>
     [Test]
     public async Task EveryValueComesBackAsItWasAndAVariableByItsNameAlone()
     {
@@ -62,13 +58,14 @@ internal sealed class DeepSeekDumpTests
         await Assert.That((server.Row, server.File, server.Entry.Held)).IsEqualTo(("mcp-server-demo", @"X:\home\cordis.patch.yml", new Held("approve", new EntrySettings(null, 1.5))));
         await Assert.That(server.ToString()).DoesNotContain("hidden");
 
-        // The last is of a form that is not read, so nobody can say that it is another value.
+        // MULTI has a form that is not read, so nobody can say that its value is another one.
         await Assert.That(string.Join(' ', new[] { ("A B", "1"), ("a b", "1"), ("A B", "2"), ("a b", "2"), ("x: y", string.Empty), ("MULTI", "2") }.Select(asked => server.Entry.HasValue!(asked.Item1, asked.Item2)))).IsEqualTo("True True False False True True");
     }
 
-    /// <summary>The server under a name is the one the harness starts: in a row of either kind, in a group, or in the MCP manager's own row; the later of two rows with one id, and the first that is on of two with one name.</summary>
-    /// <param name="rows">The rows, as id, name, command and whether it is on.</param>
-    /// <param name="command">The command of the one that starts.</param>
+    /// <summary>
+    /// Of two rows with one id the later counts, and of two servers with one name the first that is on. A row here is its id,
+    /// the server's name, the command and whether it is on.
+    /// </summary>
     [Test]
     [Arguments("a demo first true;b demo second true", "first")]
     [Arguments("a demo first false;b demo second true", "second")]
@@ -83,7 +80,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(new DeepSeekDump(Head + text.TrimEnd()).Server("demo")?.Entry!.Command).IsEqualTo(command);
     }
 
-    /// <summary>A server in a group and one in the MCP manager's list are found, with the file their row is from, and one that is no local command says so. A time limit that only the harness can work out makes both not known.</summary>
+    /// <summary>A time limit that only the harness can work out leaves both limits of that server not known.</summary>
     [Test]
     public async Task AServerInAGroupAndOneOfTheMcpManagerAreFound()
     {
@@ -130,9 +127,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(dump.HoldsOther("inner", "grouped")).IsFalse();
     }
 
-    /// <summary>A blank at the end of a value counts where it is printed. One that is printed bare, at the end of a group of rows, has lost it, and is not said to be another value.</summary>
-    /// <param name="printed">The value as it is printed.</param>
-    /// <param name="same">Whether it can be <c>abc</c> with a no-break space, and whether it can be <c>abc</c>.</param>
+    /// <summary>The harness cuts the blanks off the end of a group of rows, so a last value without quotes is not called another one for a blank at its end.</summary>
     [Test]
     [Arguments("abc", "True True")]
     [Arguments("\"abc\\r\\n\"", "False False")]
@@ -144,8 +139,6 @@ internal sealed class DeepSeekDumpTests
         await Assert.That($"{entry.HasValue!("TOKEN", "abc\u00a0")} {entry.HasValue("TOKEN", "abc")}").IsEqualTo(same);
     }
 
-    /// <summary>A value of a form that is not read makes its own entry not known, and no other.</summary>
-    /// <param name="value">The value, as it is printed for the command.</param>
     [Test]
     [Arguments("|-\n      one\n      two")]
     [Arguments("\"a\\x01b\"")]
@@ -161,9 +154,7 @@ internal sealed class DeepSeekDumpTests
         await Assert.That(dump.Server("other")!.Entry!.Command).IsEqualTo("x");
     }
 
-    /// <summary>A line of another form makes all of it not known, and what is said of it names the line and none of its text.</summary>
-    /// <param name="text">What is printed.</param>
-    /// <param name="line">The line it stops at.</param>
+    /// <summary>The message names the line and none of its text, which can be a secret.</summary>
     [Test]
     [Arguments("", 1)]
     [Arguments("{\"rows\":[{\"secret\":1}]}", 1)]

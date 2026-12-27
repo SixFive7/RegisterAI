@@ -11,39 +11,29 @@ using RegisterAI.Harnesses.DeepSeek;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>
-/// The in-process fake: the harness model answers every call the engine makes, against
-/// files in the test's scratch folder, and every call is recorded. It also stands in for
-/// <c>codex app-server</c>, through <see cref="AppServerModel"/>.
-/// </summary>
-/// <param name="variables">The environment the harnesses see, before a call's own variables.</param>
+/// <summary>Answers for the harnesses in the tests' own process, codex app-server included, with files in the scratch folder. It records every call.</summary>
 internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables) : IRunner, IConverser
 {
-    /// <summary>Every call, a conversation included, in order.</summary>
+    /// <summary>Every call in order, a conversation included.</summary>
     public List<(string Executable, List<string> Arguments, string Directory, Dictionary<string, string> Environment)> Calls { get; } = [];
 
-    /// <summary>The lines sent in each conversation with the app-server, in order.</summary>
+    /// <summary>The lines that were sent in each conversation.</summary>
     public List<List<string>> Conversations { get; } = [];
 
-    /// <summary>An answer that replaces the model's for the calls it returns one for.</summary>
+    /// <summary>Gives an outcome in place of the model's, or null to let the model answer.</summary>
     public Func<IReadOnlyList<string>, RunOutcome?>? Answer { get; set; }
 
-    /// <summary>The time the last command was given.</summary>
+    /// <summary>The time that the last command was given.</summary>
     public TimeSpan Budget { get; private set; }
 
-    /// <summary>What every conversation comes to in place of the model's.</summary>
+    /// <summary>The outcome of every conversation, in place of the model's.</summary>
     public RunOutcome? Talked { get; set; }
 
-    /// <summary>Whether every call throws, the way a runner fails when a harness cannot be started.</summary>
     public bool Throws { get; set; }
 
-    /// <summary>
-    /// What a test does after a conversation's talk and before its app-server exits, with
-    /// the home it runs in: what another program could do meanwhile.
-    /// </summary>
+    /// <summary>Runs after the talk and before the app-server exits, with the Codex home: what another program can do meanwhile.</summary>
     public Action<string>? DuringTalk { get; set; }
 
-    /// <summary>The verb of each call: add, remove, list, get or app-server.</summary>
     public List<string> Verbs => [.. Calls.Select(call => CodexModel.Overrides(call.Arguments).Command switch
     {
         ["app-server", ..] => "app-server",
@@ -51,7 +41,6 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         _ => "?",
     })];
 
-    /// <inheritdoc/>
     public Task<RunOutcome> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment, TimeSpan budget)
     {
         Budget = budget;
@@ -76,7 +65,6 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
         return Task.FromResult(new RunOutcome(outcome.ExitCode, (outcome.Output + outcome.Error).Trim(), false, null) { Printed = outcome.Output.Trim() });
     }
 
-    /// <inheritdoc/>
     public async Task<RunOutcome> ConverseAsync(
         string executable,
         IReadOnlyList<string> arguments,
@@ -129,16 +117,13 @@ internal sealed class ModelRunner(IReadOnlyDictionary<string, string?> variables
     }
 }
 
-/// <summary>A conversation with the app-server model, in process: each line sent is answered at once, and a read with nothing to read waits the way a pipe does.</summary>
-/// <param name="server">The model.</param>
+/// <summary>Each line is answered at once. A read with nothing to read waits, as on a pipe.</summary>
 internal sealed class ModelConversation(AppServerModel server) : IConversation
 {
     private readonly Queue<string> _pending = new();
 
-    /// <summary>Every line sent, in order.</summary>
     public List<string> Sent { get; } = [];
 
-    /// <inheritdoc/>
     public Task<bool> SendAsync(string line, CancellationToken cancellationToken)
     {
         if (server.Ended)
@@ -156,12 +141,11 @@ internal sealed class ModelConversation(AppServerModel server) : IConversation
         return Task.FromResult(true);
     }
 
-    /// <inheritdoc/>
     public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
     {
         if (_pending.TryDequeue(out var line))
         {
-            // A line in Latin-1 with a letter beyond ASCII is not UTF-8, and ends the talk.
+            // Such a line is not UTF-8, which ends the talk.
             return server.Latin1 && !Ascii.IsValid(line) ? null : line;
         }
 
@@ -170,8 +154,7 @@ internal sealed class ModelConversation(AppServerModel server) : IConversation
             return null;
         }
 
-        // A real app-server with nothing to say keeps its output open, so the read
-        // waits until the budget ends it.
+        // A real app-server keeps its output open, so the read waits until the budget ends it.
         await Task.Delay(Timeout.Infinite, cancellationToken);
 
         return null;
@@ -183,20 +166,16 @@ internal sealed class StoppedClock : TimeProvider
 {
     private long _ticks;
 
-    /// <inheritdoc/>
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-    /// <inheritdoc/>
     public override long GetTimestamp() => _ticks;
 
-    /// <summary>Lets time pass.</summary>
-    /// <param name="seconds">How much.</param>
     public void Pass(double seconds) => _ticks += TimeSpan.FromSeconds(seconds).Ticks;
 }
 
 /// <summary>
-/// A scratch machine for the decision tests: a profile, both fake harnesses on its PATH,
-/// an owned root holding a server, and the model answering for the harnesses.
+/// A machine in the scratch folder: a profile, Claude Code and Codex on its PATH, a folder that the caller owns
+/// with a server in it, and the model that answers for the harnesses.
 /// </summary>
 internal sealed class Bench : IDisposable
 {
@@ -225,52 +204,41 @@ internal sealed class Bench : IDisposable
         Runner = new ModelRunner(Variables);
     }
 
-    /// <summary>Claude Code, as the list holds it.</summary>
     public static ClaudeCodeHarness Claude { get; } = HarnessList.All.OfType<ClaudeCodeHarness>().Single();
 
-    /// <summary>Codex, as the list holds it.</summary>
     public static CodexHarness Codex { get; } = HarnessList.All.OfType<CodexHarness>().Single();
 
-    /// <summary>DeepSeek Harness, as the list holds it.</summary>
     public static DeepSeekHarness DeepSeek { get; } = HarnessList.All.OfType<DeepSeekHarness>().Single();
 
-    /// <summary>The scratch folder.</summary>
     public Scratch Scratch { get; }
 
-    /// <summary>The profile folder.</summary>
     public string Profile { get; }
 
-    /// <summary>The folder both fake harnesses sit in, which is on PATH.</summary>
+    /// <summary>The folder on PATH that the fake harnesses are in.</summary>
     public string Harnesses { get; }
 
-    /// <summary>The caller's owned root.</summary>
+    /// <summary>The folder that the caller owns, for --owned-root.</summary>
     public string Root { get; }
 
-    /// <summary>A server file under the owned root.</summary>
     public string Server { get; }
 
-    /// <summary>The environment the engine and the harnesses see.</summary>
     public Dictionary<string, string?> Variables { get; }
 
-    /// <summary>The PATH a new program would get.</summary>
     public List<string> NewProgramPath { get; } = [];
 
-    /// <summary>The texts in the registry, by <c>HKLM</c> or <c>HKCU</c>, key and name: none unless a test adds them.</summary>
+    /// <summary>The texts in the registry, by HKLM or HKCU, key and name.</summary>
     public Dictionary<string, string> Registry { get; } = [];
 
-    /// <summary>The Store app's install folders by package family name: none unless a test adds them.</summary>
+    /// <summary>The install folders of Store apps, by package family name.</summary>
     public Dictionary<string, List<string>> PackageFolders { get; } = [];
 
-    /// <summary>The fake harness runner.</summary>
     public ModelRunner Runner { get; }
 
     /// <summary>What a test holds open until the bench goes.</summary>
     public List<IDisposable> Held { get; } = [];
 
-    /// <summary>What the engine reads the time from: the machine's own clock unless a test gives another.</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
 
-    /// <summary>The machine handed to the engine.</summary>
     public Machine Machine => new()
     {
         Variable = name => Variables.GetValueOrDefault(name),
@@ -287,39 +255,41 @@ internal sealed class Bench : IDisposable
         Clock = Clock,
     };
 
-    /// <summary>Claude Code's user configuration file.</summary>
     public string ClaudeUserFile => Path.Combine(Variables["CLAUDE_CONFIG_DIR"]!, ".claude.json");
 
-    /// <summary>Claude Code's user settings file, which holds the approval of a server's tools.</summary>
     public string ClaudeSettingsFile => Path.Combine(Variables["CLAUDE_CONFIG_DIR"]!, "settings.json");
 
-    /// <summary>Writes the approval register writes for <c>demo</c> into Claude Code's user settings, as a register before would have.</summary>
+    /// <summary>Approves demo in Claude Code's settings, as an earlier register would have.</summary>
     public void ApproveInClaude() =>
         File.WriteAllText(ClaudeSettingsFile, "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__demo__*\"\n    ]\n  }\n}\n");
 
-    /// <summary>Creates a bench.</summary>
-    /// <param name="label">A word that says which test made it.</param>
-    /// <returns>The bench.</returns>
     public static Bench Create(string label) => new(label);
 
-    /// <summary>Parses a command line the way the executable does.</summary>
-    /// <param name="arguments">The command line.</param>
-    /// <returns>The request.</returns>
     public static Request Parse(params string[] arguments) =>
         CommandLine.Parse(arguments) is { Outcome: Outcome.Run, Request: { } request }
             ? request
             : throw new InvalidOperationException($"Not a runnable command line: {string.Join(' ', arguments)}");
 
-    /// <summary>Runs a command line through the engine, and checks what the results say to a person.</summary>
-    /// <param name="arguments">The command line.</param>
-    /// <returns>The results.</returns>
+    /// <summary>Runs a command line through the engine, and checks the texts for a person in the results.</summary>
     public Task<EngineResult> RunAsync(params string[] arguments) => PersonText.CheckedAsync(Engine.RunAsync(Parse(arguments), Machine));
 
-    /// <summary>Writes an entry into a Claude Code configuration file, the way the harness writes one.</summary>
-    /// <param name="file">The file.</param>
-    /// <param name="command">The command.</param>
-    /// <param name="arguments">The arguments.</param>
-    /// <param name="extra">Further properties for the entry.</param>
+    /// <summary>Stops the clock, and lets this many seconds pass in the first call of the verb. The model still answers every call.</summary>
+    public void Spend(string verb, double seconds)
+    {
+        var clock = new StoppedClock();
+
+        Clock = clock;
+        Runner.Answer = _ =>
+        {
+            if (Runner.Verbs[^1] == verb && Runner.Verbs.Count(each => each == verb) is 1)
+            {
+                clock.Pass(seconds);
+            }
+
+            return null;
+        };
+    }
+
     public static void WriteClaudeEntry(string file, string command, string[]? arguments = null, JsonObject? extra = null)
     {
         var entry = new JsonObject
@@ -339,9 +309,7 @@ internal sealed class Bench : IDisposable
         File.WriteAllText(file, new JsonObject { ["mcpServers"] = new JsonObject { ["demo"] = entry } }.ToJsonString());
     }
 
-    /// <summary>Registers an entry with the Codex model directly, as somebody else would have.</summary>
-    /// <param name="home">The Codex home.</param>
-    /// <param name="command">The command.</param>
+    /// <summary>Adds an entry through the model itself, as somebody else would have, so that it is not among the runner's calls.</summary>
     public void WriteCodexEntry(string home, string command)
     {
         var outcome = CodexModel.Run(["mcp", "add", "demo", "--", command], Profile, name => name is "CODEX_HOME" ? home : Variables.GetValueOrDefault(name));
@@ -352,22 +320,18 @@ internal sealed class Bench : IDisposable
         }
     }
 
-    /// <summary>DeepSeek Harness's file in the person's home folder.</summary>
     public string DeepSeekFile => Path.Combine(Variables["DSH_HOME"]!, "cordis.patch.yml");
 
-    /// <summary>Puts DeepSeek Harness on the PATH, which a bench has only when a test asks for it.</summary>
+    /// <summary>A bench has DeepSeek Harness only when a test asks for it.</summary>
     public void InstallDeepSeek()
     {
         FakeHarnesses.LayOutDeepSeek(Harnesses);
         File.WriteAllText(Path.Combine(Harnesses, "node.exe"), "the model answers for it");
     }
 
-    /// <summary>The Codex user home.</summary>
     public string CodexHome => Variables["CODEX_HOME"]!;
 
-    /// <summary>Sets keys of the Codex model's entry directly, as a person editing config.toml would, null to remove one.</summary>
-    /// <param name="home">The Codex home.</param>
-    /// <param name="settings">The keys and their values.</param>
+    /// <summary>Changes the entry as a person who edits config.toml would. A null takes the key out.</summary>
     public static void SetCodexKeys(string home, params (string Key, JsonNode? Value)[] settings)
     {
         var servers = CodexModel.LoadServers(home);
@@ -388,14 +352,12 @@ internal sealed class Bench : IDisposable
         CodexModel.SaveServers(home, servers);
     }
 
-    /// <summary>The keys the Codex model's entry holds, beside its command, arguments and environment.</summary>
-    /// <returns>The keys and their values as JSON.</returns>
+    /// <summary>The keys of the entry beside its command, arguments and variables, with their values as JSON.</summary>
     public Dictionary<string, string> CodexKeys() =>
         CodexModel.LoadServers(CodexHome)["demo"] is JsonObject server
             ? server.Where(pair => pair.Key is not ("command" or "args" or "env")).ToDictionary(pair => pair.Key, pair => pair.Value?.ToJsonString() ?? "null", StringComparer.Ordinal)
             : [];
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         Held.ForEach(held => held.Dispose());

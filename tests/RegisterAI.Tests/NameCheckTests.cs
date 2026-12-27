@@ -3,48 +3,21 @@
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// A server's name and a variable's name are checked to their last character: a line feed
-/// at the end is not let through, as a pattern that ends in <c>$</c> lets it through in .NET.
-/// </summary>
+/// <summary>In .NET a pattern that ends in $ lets a line feed at the end through. These names are checked to their last character.</summary>
 internal sealed class NameCheckTests
 {
-    /// <summary>A name that ends in a line feed is a usage error, and the same name without it is taken.</summary>
-    /// <param name="name">The name.</param>
-    /// <param name="taken">Whether it is taken.</param>
     [Test]
-    [Arguments("demo", true)]
-    [Arguments("demo\n", false)]
-    [Arguments("demo\r\n", false)]
-    [Arguments("\ndemo", false)]
-    public async Task AServerNameIsCheckedToItsLastCharacter(string name, bool taken)
+    [Arguments("demo", "DEMO_TOKEN=value", null)]
+    [Arguments("demo\n", "DEMO_TOKEN=value", "is not a server name")]
+    [Arguments("demo\r\n", "DEMO_TOKEN=value", "is not a server name")]
+    [Arguments("\ndemo", "DEMO_TOKEN=value", "is not a server name")]
+    [Arguments("demo", "DEMO_TOKEN\n=value", "--env needs KEY=VALUE")]
+    [Arguments("demo", "DEMO_TOKEN\r\n=value", "--env needs KEY=VALUE")]
+    public async Task ANameIsCheckedToItsLastCharacter(string name, string pair, string? error)
     {
-        var parsed = CommandLine.Parse(["register", "--name", name, "--harness", "codex", "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        var parsed = CommandLine.Parse(["register", "--name", name, "--env", pair, "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
 
-        await Assert.That(parsed.Outcome is not Outcome.Usage).IsEqualTo(taken);
-
-        if (!taken)
-        {
-            await Assert.That(parsed.Error!).Contains("is not a server name");
-        }
-    }
-
-    /// <summary>A variable's name that ends in a line feed is a usage error, and the same name without it is taken.</summary>
-    /// <param name="pair">The variable as given to <c>--env</c>.</param>
-    /// <param name="taken">Whether it is taken.</param>
-    [Test]
-    [Arguments("DEMO_TOKEN=value", true)]
-    [Arguments("DEMO_TOKEN\n=value", false)]
-    [Arguments("DEMO_TOKEN\r\n=value", false)]
-    public async Task AVariableNameIsCheckedToItsLastCharacter(string pair, bool taken)
-    {
-        var parsed = CommandLine.Parse(["register", "--name", "demo", "--harness", "codex", "--env", pair, "--dry-run", "--", @"C:\Apps\Demo\demo-mcp.exe"]);
-
-        await Assert.That(parsed.Outcome is not Outcome.Usage).IsEqualTo(taken);
-
-        if (!taken)
-        {
-            await Assert.That(parsed.Error!).Contains("--env needs KEY=VALUE");
-        }
+        await Assert.That(parsed.Outcome is Outcome.Usage).IsEqualTo(error is not null);
+        await Assert.That(parsed.Error ?? string.Empty).Contains(error ?? string.Empty);
     }
 }

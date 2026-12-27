@@ -8,26 +8,18 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The two places Claude Code is looked for after PATH and the profile's .local\bin: an npm
-/// global install, then the VS Code extension. Each takes a file only when its version
-/// resource names the product Claude Code, and the refusal names every file passed over.
-/// </summary>
+/// <summary>Claude Code is looked for on PATH, in .local\bin, in an npm global install and in the VS Code extension. Only a file with the product name Claude Code is taken.</summary>
 internal sealed class ClaudeCodeSearchTests
 {
     private const string ClaudeCode = "Claude Code";
     private const string ActiveFolder = "anthropic.claude-code-2.1.347-win32-x64";
 
-    /// <summary>A shim the way npm's cmd-shim writes one, which the search only looks for and never runs.</summary>
+    /// <summary>The claude.cmd that npm writes. The search looks for it and never runs it.</summary>
     private const string Shim = "@ECHO off\r\n\"%~dp0\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe\"   %*\r\n";
 
     private static readonly Request Plain = Bench.Parse("status", "--name", "demo");
 
-    /// <summary>
-    /// The npm package is looked for beside each claude.cmd on PATH, in PATH order, and then
-    /// in npm's default prefix, %APPDATA%\npm. A claude.cmd with no package beside it yields
-    /// nothing, and the search goes on.
-    /// </summary>
+    /// <summary>npm's default prefix is %APPDATA%\npm.</summary>
     [Test]
     public async Task AnNpmInstallIsFoundBesideEachClaudeCmdOnPathAndThenInTheDefaultPrefix()
     {
@@ -42,26 +34,19 @@ internal sealed class ClaudeCodeSearchTests
 
         await Assert.That(Locate(bench)).IsEqualTo(inFirst);
 
-        // No claude.cmd on PATH at all: npm's default prefix.
         bench.Variables["PATH"] = string.Empty;
         var inDefault = Fake(Package(DefaultPrefix(bench), "bin", "claude.exe"));
 
         await Assert.That(Locate(bench)).IsEqualTo(inDefault);
 
-        // PATH order, past a claude.cmd with nothing beside it, and before the default prefix.
+        // The first claude.cmd on PATH has no package beside it.
         var inSecond = Fake(Package(second, "bin", "claude.exe"));
         bench.Variables["PATH"] = string.Join(';', Prefix(bench, "shim-only"), second, first);
 
         await Assert.That(Locate(bench)).IsEqualTo(inSecond);
     }
 
-    /// <summary>
-    /// Before npm runs the package's install script, bin\claude.exe is a shell script with no
-    /// version resource. The search then takes the platform package's claude.exe, beside the
-    /// package in the enclosing node_modules first and inside the package's own node_modules
-    /// second, the two places install.cjs reads; the x64 build before the Arm one. With the
-    /// stub alone nothing is found, and the stub is named.
-    /// </summary>
+    /// <summary>Until npm has run the package's install script, bin\claude.exe is a script. The program is then in the platform package, in one of the two places where install.cjs looks.</summary>
     [Test]
     public async Task TheStubFallsBackToThePlatformPackageBesideTheWrapperOrInsideIt()
     {
@@ -71,7 +56,7 @@ internal sealed class ClaudeCodeSearchTests
 
         bench.Variables["PATH"] = prefix;
 
-        // Where npm 11.20.0 put it for a global install: inside the wrapper.
+        // npm 11.20.0 puts it here in a global install.
         var inside = Fake(Package(prefix, "node_modules", "@anthropic-ai", "claude-code-win32-x64", "claude.exe"));
 
         await Assert.That(Locate(bench)).IsEqualTo(inside);
@@ -97,7 +82,6 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(NotFound(bench)).Contains($"'{stub}', whose product name could not be read");
     }
 
-    /// <summary>A claude.cmd on PATH with no npm package beside it finds nothing, and the refusal names where it looked.</summary>
     [Test]
     public async Task AClaudeCmdOnPathWithoutThePackageFindsNothing()
     {
@@ -115,11 +99,7 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(refusal).DoesNotContain("Passed over");
     }
 
-    /// <summary>
-    /// The extension is the folder extensions.json names, and not a newer-looking one the
-    /// .obsolete file lists or one no file names. The identifier is compared without case,
-    /// and of two entries the higher version is taken, whichever comes first.
-    /// </summary>
+    /// <summary>The identifier is compared without case, and of two entries the one with the higher version is taken.</summary>
     [Test]
     public async Task TheExtensionIsTheFolderExtensionsJsonNames()
     {
@@ -144,11 +124,7 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(Locate(bench)).IsEqualTo(active);
     }
 
-    /// <summary>
-    /// Without an extensions.json that names a folder, the folder taken is the one with the
-    /// highest version by number among those the .obsolete file does not list. String order
-    /// would take 2.1.9 here; the highest number, 2.1.400, is obsolete.
-    /// </summary>
+    /// <summary>The versions are compared as numbers. As text, 2.1.9 would be the highest here.</summary>
     [Test]
     public async Task WithoutAUsableExtensionsJsonTheHighestVersionNotObsoleteIsTaken()
     {
@@ -193,11 +169,6 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(Locate(bench)).IsNotNull();
     }
 
-    /// <summary>
-    /// An extensions.json entry that names a folder that is not there, or a path that leaves
-    /// the extensions folder, is not taken: the search falls back, and finds nothing when
-    /// there is nothing to fall back on.
-    /// </summary>
     [Test]
     public async Task AnExtensionsJsonEntryNamingAMissingFolderOrOneOutsideIsNotTaken()
     {
@@ -236,12 +207,7 @@ internal sealed class ClaudeCodeSearchTests
         }
     }
 
-    /// <summary>
-    /// A file whose product name is not exactly Claude Code is passed over and named with
-    /// what it is: the Claude desktop app's claude.exe names the product Claude, a PE can
-    /// carry no version resource, and case counts. Where extensions.json names a folder whose
-    /// file is passed over, the highest folder not obsolete is tried next.
-    /// </summary>
+    /// <summary>The Claude desktop app's claude.exe has the product name Claude. The name in another case does not count either.</summary>
     [Test]
     public async Task ALookAlikeOrAFileWithoutAVersionResourceIsPassedOverAndNamed()
     {
@@ -272,13 +238,7 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(Locate(bench)).IsEqualTo(next);
     }
 
-    /// <summary>
-    /// PATH comes first and the profile's .local\bin next, before both other routes, and
-    /// each takes a claude.exe only when it is Claude Code: a file of another product, or one
-    /// with no product name, as an app execution alias has none that can be read, is passed
-    /// over, the search goes on, and the refusal names the file. A file --harness-exe names is
-    /// taken as it is.
-    /// </summary>
+    /// <summary>A file without a readable product name is passed over too, as an app execution alias is. One that --harness-exe names is taken as it is.</summary>
     [Test]
     public async Task PathAndLocalBinTakeOnlyClaudeCode()
     {
@@ -313,11 +273,7 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(Finder.Locate(Bench.Claude, Bench.Parse("status", "--name", "demo", "--harness-exe", "claude-code=" + script), bench.Machine)).IsEqualTo(script);
     }
 
-    /// <summary>
-    /// The npm install comes before the extension, and a refusal names every place looked:
-    /// PATH, .local\bin, the package beside each claude.cmd on PATH and in the default prefix,
-    /// each once, and the extensions folder.
-    /// </summary>
+    /// <summary>A folder that is on PATH twice, or is the default prefix as well, is named once.</summary>
     [Test]
     public async Task TheNpmInstallComesBeforeTheExtensionAndTheRefusalNamesEveryPlace()
     {
@@ -352,11 +308,6 @@ internal sealed class ClaudeCodeSearchTests
         await Assert.That(Locate(bench)).IsEqualTo(npm);
     }
 
-    /// <summary>
-    /// describe lists Claude Code's places in the order they are searched: PATH, the
-    /// profile's .local\bin, the npm global install, then the VS Code extension, and last what
-    /// holds for all four: a file there counts only with the product name Claude Code.
-    /// </summary>
     [Test]
     public async Task DescribeListsThePlacesInTheOrderTheyAreSearched()
     {
@@ -380,10 +331,10 @@ internal sealed class ClaudeCodeSearchTests
 
     private static string NotFound(Bench bench) => Finder.NotFound(Bench.Claude, Plain, bench.Machine);
 
-    /// <summary>A copy of the fake harness's executable whose version resource names the product, or that has none.</summary>
+    /// <summary>A copy of the fake harness's executable with this product name, or without one.</summary>
     private static string Fake(string file, string? productName = ClaudeCode) => VersionResources.Write(file, productName);
 
-    /// <summary>The text file npm installs as bin\claude.exe, until the package's install script replaces it.</summary>
+    /// <summary>What npm installs as bin\claude.exe, until the package's install script replaces it.</summary>
     private static string Stub(string file)
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -392,7 +343,7 @@ internal sealed class ClaudeCodeSearchTests
         return file;
     }
 
-    /// <summary>A folder holding claude.cmd, the way an npm prefix does.</summary>
+    /// <summary>A folder with claude.cmd in it, as an npm prefix has.</summary>
     private static string Prefix(Bench bench, string name)
     {
         var folder = Directory.CreateDirectory(bench.Scratch.In(name)).FullName;
@@ -403,20 +354,18 @@ internal sealed class ClaudeCodeSearchTests
 
     private static string DefaultPrefix(Bench bench) => Path.Combine(bench.Machine.AppData, "npm");
 
-    /// <summary>A path inside the Claude Code npm package of a prefix.</summary>
     private static string Package(string prefix, params string[] parts) =>
         Path.Combine([prefix, "node_modules", "@anthropic-ai", "claude-code", .. parts]);
 
     private static string Extensions(Bench bench) => Directory.CreateDirectory(Path.Combine(bench.Profile, ".vscode", "extensions")).FullName;
 
-    /// <summary>The bundled claude.exe of an extension folder.</summary>
     private static string Extension(Bench bench, string folder) =>
         Path.Combine(Extensions(bench), folder, "resources", "native-binary", "claude.exe");
 
-    /// <summary>The extension folder a bundled claude.exe is in.</summary>
+    /// <summary>The extension folder that a claude.exe is in.</summary>
     private static string Folder(string binary) => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(binary)))!;
 
-    /// <summary>The extensions folder's index, the way VS Code writes it, with what the search reads of each entry.</summary>
+    /// <summary>The list VS Code keeps of its extensions, with what the search reads of each.</summary>
     private static void ExtensionsJson(Bench bench, params (string Id, string Version, string Relative)[] entries) =>
         File.WriteAllText(
             Path.Combine(Extensions(bench), "extensions.json"),
@@ -427,7 +376,7 @@ internal sealed class ClaudeCodeSearchTests
                 ["relativeLocation"] = entry.Relative,
             })]).ToJsonString());
 
-    /// <summary>The folders VS Code has replaced and will delete, the way it lists them.</summary>
+    /// <summary>The folders that VS Code has replaced and will delete.</summary>
     private static void Obsolete(Bench bench, params string[] folders) =>
         File.WriteAllText(
             Path.Combine(Extensions(bench), ".obsolete"),

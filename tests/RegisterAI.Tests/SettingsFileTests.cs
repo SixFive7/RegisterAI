@@ -8,17 +8,11 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// A settings file written in one step beside the harness that writes it too: the harness's
-/// lock waited for, taken over when it is old and written past when the wait is over, the
-/// file planned again when it moved, and nothing left behind, as Claude Code 2.1.353 was
-/// measured to do on 2026-12-21.
-/// </summary>
+/// <summary>A settings file that its harness writes too. Claude Code 2.1.353 was measured on 2026-12-21 to handle its lock the same way.</summary>
 internal sealed class SettingsFileTests
 {
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
-    /// <summary>A lock somebody holds is waited for, and the write follows its release and leaves no lock of its own.</summary>
     [Test]
     public async Task ALockSomebodyHoldsIsWaitedForAndTheWriteFollowsItsRelease()
     {
@@ -40,8 +34,7 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
     }
 
-    /// <summary>A lock still held after the wait is written past, as Claude Code itself does, and left in place.</summary>
-    /// <param name="kind">A folder, as the harness's lock is, or a file in its place.</param>
+    /// <summary>Claude Code itself writes past such a lock too. Its own lock is a folder, and a file in that place counts the same.</summary>
     [Test]
     [Arguments("folder")]
     [Arguments("file")]
@@ -66,11 +59,7 @@ internal sealed class SettingsFileTests
         await Assert.That(Path.Exists(file + ".lock")).IsTrue();
     }
 
-    /// <summary>
-    /// A lock beside a file whose path is longer than Windows' old limit of 260 characters is
-    /// taken and waited for as any other: the lock is made in the long form of the path, and
-    /// one that is held is waited for, written past and left.
-    /// </summary>
+    /// <summary>The path is longer than Windows' old limit of 260 characters, so the lock is made through the long form of it.</summary>
     [Test]
     public async Task ALockOnALongPathIsTakenAndWaitedForAsAnyOther()
     {
@@ -97,7 +86,6 @@ internal sealed class SettingsFileTests
         await Assert.That(Path.Exists(file + ".lock")).IsTrue();
     }
 
-    /// <summary>A lock older than the harness's stale time is taken over at once, and the write removes the lock it took.</summary>
     [Test]
     public async Task AnOldLockIsTakenOver()
     {
@@ -116,7 +104,6 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
     }
 
-    /// <summary>A file that another program changes between the plan and the rename is planned again from what it then holds, so neither change is lost.</summary>
     [Test]
     public async Task AFileThatMovesWhileItIsWrittenIsPlannedAgain()
     {
@@ -145,11 +132,8 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>
-    /// A program that holds the file without letting it be deleted, and saves into it in
-    /// place while the rename waits for it, keeps its save: the file is read again before
-    /// each try of the rename, and planned again from what it then holds. A save that lands
-    /// and is let go between one read and the rename after it is not seen, so the holder here
-    /// lets go once the plan was made from its save.
+    /// The file is read again before each try of the rename. A save between that read and the rename is not seen, so the holder
+    /// here keeps the file open until a plan was made from its save.
     /// </summary>
     [Test]
     public async Task ASaveThatLandsWhileTheRenameWaitsIsPlannedAgain()
@@ -194,11 +178,7 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
     }
 
-    /// <summary>
-    /// A file that cannot be replaced, such as a read-only one, is left as it was, and the
-    /// reason is a clause without a full stop of its own, which the sentence it goes into
-    /// ends: Windows' own message ends in one.
-    /// </summary>
+    /// <summary>The reason goes into a sentence with a full stop of its own, and Windows' message ends in one too.</summary>
     [Test]
     public async Task AFileThatCannotBeReplacedGivesAReasonWithoutAFullStopOfItsOwn()
     {
@@ -222,7 +202,6 @@ internal sealed class SettingsFileTests
         }
     }
 
-    /// <summary>A file that keeps moving is given up after a bounded number of plans, and nothing is written over it.</summary>
     [Test]
     public async Task AFileThatKeepsMovingIsGivenUp()
     {
@@ -246,7 +225,6 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo("settings.json");
     }
 
-    /// <summary>A file that does not exist is written with its folder, and a plan that changes nothing writes nothing.</summary>
     [Test]
     public async Task ANewFileIsWrittenWithItsFolderAndNothingIsWrittenWhenNothingChanges()
     {
@@ -264,7 +242,6 @@ internal sealed class SettingsFileTests
         await Assert.That(string.Join(' ', Directory.GetFileSystemEntries(scratch.In("config")).Select(Path.GetFileName))).IsEqualTo("settings.json");
     }
 
-    /// <summary>A plan's refusal is passed on, and the file is not touched.</summary>
     [Test]
     public async Task APlansRefusalIsPassedOn()
     {
@@ -278,11 +255,8 @@ internal sealed class SettingsFileTests
     }
 
     /// <summary>
-    /// A temporary file a run left beside the file when it was ended before its rename is
-    /// removed by the next write: one named for a process that was ended, whether or not a
-    /// handle to it is still open, and one named for a process that started after the file
-    /// was made, which therefore did not make it. One named for a process that runs and is
-    /// older than the file stays, and so does one of another file, or of another form.
+    /// The name of a temporary file has the id of the process that made it. The file goes when that process has ended, and also
+    /// when the process with that id started after the file was made, because it is then another one.
     /// </summary>
     [Test]
     public async Task ATemporaryFileARunLeftIsRemovedByTheNextWriteOnceItsRunHasEnded()
@@ -290,8 +264,8 @@ internal sealed class SettingsFileTests
         using var scratch = Scratch.Create("leftover");
         var file = Seeded(scratch);
 
-        // Each is made while its process runs, as a run's own is. The first process stays open
-        // until the write is over, so that nothing else gets its number.
+        // Each file is made while its process runs, as in a real run. The first process is held until the write is over, so that no
+        // other one gets its id.
         using var held = Running();
         var mine = Environment.ProcessId;
 
@@ -317,7 +291,7 @@ internal sealed class SettingsFileTests
         await Assert.That(Listed(scratch)).IsEqualTo(string.Join(' ', kept.Order(StringComparer.Ordinal)));
     }
 
-    /// <summary>A process that runs until it is ended.</summary>
+    /// <summary>A process that runs longer than the test.</summary>
     private static RunningChild Running() => Child.Start(FakeHarnesses.Executable, [AppServerModel.StandInArgument]);
 
     private static string Seeded(Scratch scratch)

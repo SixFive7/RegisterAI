@@ -5,12 +5,9 @@ using System.Runtime.InteropServices;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>The 8.3 spelling Windows gives a file.</summary>
 internal static partial class FileNames
 {
-    /// <summary>The 8.3 spelling of a path that exists; the path itself where the volume makes no short names.</summary>
-    /// <param name="path">A full path that exists.</param>
-    /// <returns>The short spelling.</returns>
+    /// <summary>The 8.3 spelling of a path that exists, or the path itself on a volume that makes no short names.</summary>
     public static string Short(string path)
     {
         var buffer = new char[1024];

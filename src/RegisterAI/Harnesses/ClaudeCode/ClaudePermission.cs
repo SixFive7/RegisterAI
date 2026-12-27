@@ -119,8 +119,8 @@ internal sealed class ClaudePermission(HarnessRun run, string settings)
     private IReadOnlyList<AdviceItem> Overridden(ClaudeApproval user) =>
         Elsewhere.Advice(user) is { } text ? [new("approval-overridden", text)] : [];
 
-    // Once the entry is gone the rule is taken out with whatever time is left: a later call
-    // finds no entry, and leaves the rule.
+    // Once the entry is gone the rule is taken out with whatever time is left, because nobody
+    // has a reason to call again.
     private async Task<Wrote> WriteAsync(Func<byte[]?, Planned> plan, bool afterRemove = false) =>
         !afterRemove && run.TooLate($"writing '{settings}'") is { } late
             ? new Wrote(false, late)

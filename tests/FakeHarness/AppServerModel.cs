@@ -10,71 +10,35 @@ using System.Text.Json.Nodes;
 namespace RegisterAI.FakeHarness;
 
 /// <summary>
-/// A model of <c>codex app-server</c> as far as RegisterAI talks to it: one JSON message
-/// per line without a <c>jsonrpc</c> member, <c>initialize</c> first, then
-/// <c>config/value/write</c> and <c>config/batchWrite</c> on the
-/// servers <see cref="CodexModel"/> keeps. It answers the way
-/// codex-cli 0.178.0-alpha.5 does, measured 2026-12-15: a request before
-/// <c>initialize</c> is refused with <c>Not initialized</c>, a write into a server that
-/// does not exist or of a value the key does not take is refused with code -32600 and
-/// leaves the servers as they were, a value of null removes the key, and a method it
-/// does not have is answered with code -32600 and the words <c>unknown variant</c>. A
-/// batch is checked whole before any of it is written, so one edit it refuses leaves the
-/// file as it was, as codex-cli 0.179.0-alpha.5.1 does, measured 2026-12-21.
+/// A model of <c>codex app-server</c> as far as RegisterAI talks to it. It answers as codex-cli 0.178.0-alpha.5 did on
+/// 2026-12-15. A batch is checked whole before any of it is written, as 0.179.0-alpha.5.1 did on 2026-12-21.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <c>FAKEHARNESS_APPSERVER</c> makes it misbehave: <c>absent</c> exits at once the way a
-/// Codex without the subcommand does, taking the word for a prompt and finding no
-/// terminal; <c>no-value-write</c> does not have <c>config/value/write</c>, and
-/// <c>no-batch-write</c> does not have <c>config/batchWrite</c>; <c>refuse-batch</c>
-/// refuses every batch with a message that repeats the variables it was sent, with their
-/// values, the most a refusal could echo of what it was sent; <c>ignore-batch</c> answers a batch as taken and writes
-/// none of it; <c>crash-after-batch</c> writes a batch and exits 101 before it answers; <c>silent</c> never answers; <c>stuck</c> does not even
-/// read its input, so the end of it does not end the process; <c>crash</c> answers
-/// <c>initialize</c> and exits 101 at the first write; <c>crash-quote-config</c> does
-/// the same with the error a TOML parse error prints, quoting the line of its config.toml that
-/// holds the last variable of an entry; <c>refuse-quote-config</c> refuses every
-/// write with that same error; <c>refuse-repeat</c> refuses every write with a message that
-/// repeats that variable's value as it is, 180 characters in, so that a cut can fall inside it; <c>refuse-initialize</c>
-/// refuses <c>initialize</c>, and says so on stderr too, both with a full stop; <c>noisy</c> prints a line that is not JSON before each answer, the
-/// way a warning written to its output would arrive; <c>latin1</c> does what <c>noisy</c>
-/// does with a letter beyond ASCII in the warning, and writes its output in Latin-1, so
-/// that the warning is not UTF-8; <c>warn-stuck</c> writes such a warning to stderr, in
-/// Latin-1, and then does what <c>stuck</c> does.
-/// </para>
-/// <para>
-/// At its start it leaves what the real one leaves in its home, measured 2026-12-21 at
-/// codex-cli 0.179.0-alpha.5.1 in fresh scratch homes: its state databases with their
-/// <c>-shm</c> and <c>-wal</c> files, an installation id, a sandbox log and the system
-/// skills, 73 or 74 files in a tree four folders deep, which stay after it exits.
-/// </para>
-/// <para>
-/// Unless it is started with <c>-c features.plugins=false</c>, it syncs Codex's curated
-/// plugins at its start, the way the real one does: it takes the sync's lock under
-/// <c>.tmp</c> in the home, and the fake harness's process starts a stand-in for the git
-/// the real sync starts, which inherits the app-server's handles and holds them for
-/// <see cref="PluginSyncHold"/> after the app-server is gone. Measured at codex-cli
-/// 0.178.0-alpha.5 on 2026-12-15: in each of 4 starts without the override that git was
-/// still running 45 s after the app-server exited.
-/// </para>
-/// </remarks>
 internal sealed class AppServerModel
 {
-    /// <summary>The variable that makes it misbehave.</summary>
+    /// <summary>The variable that names one of <see cref="Modes"/>.</summary>
     public const string ModeVariable = "FAKEHARNESS_APPSERVER";
 
     /// <summary>Every way it misbehaves.</summary>
+    /// <remarks>
+    /// <c>absent</c> is a Codex without the subcommand, which takes the word for a prompt and finds no terminal.
+    /// <c>refuse-batch</c> repeats the values of the variables it was sent, which is the most a refusal could give away.
+    /// <c>ignore-batch</c> says that it took the batch, and writes nothing.
+    /// <c>stuck</c> does not read its input either, so the end of its input does not end the process.
+    /// <c>crash-quote-config</c> and <c>refuse-quote-config</c> give a TOML error that quotes the line of a variable in config.toml.
+    /// <c>refuse-repeat</c> repeats a variable's value 180 characters into the message, so that a cut can fall inside it.
+    /// <c>noisy</c> prints a warning that is not JSON before each answer. In <c>latin1</c> that warning is not UTF-8 either.
+    /// <c>warn-stuck</c> writes such a warning to stderr, and then does what <c>stuck</c> does.
+    /// </remarks>
     public static IReadOnlyList<string> Modes { get; } =
     [
         "absent", "no-value-write", "no-batch-write", "refuse-batch", "ignore-batch", "crash-after-batch", "silent", "stuck",
         "crash", "crash-quote-config", "refuse-quote-config", "refuse-repeat", "refuse-initialize", "noisy", "latin1", "warn-stuck",
     ];
 
-    /// <summary>The argument the fake harness's process starts its stand-in for the plugin sync's git with.</summary>
+    /// <summary>The argument that makes the fake harness play the git of the plugin sync.</summary>
     public const string StandInArgument = "--fake-plugin-sync-git";
 
-    /// <summary>JSON written the way a Rust program writes it, with nothing escaped beyond what JSON needs.</summary>
+    /// <summary>JSON as a Rust program writes it, with nothing escaped beyond what JSON needs.</summary>
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly string _mode;
@@ -90,17 +54,13 @@ internal sealed class AppServerModel
         PluginSync = pluginSync;
     }
 
-    /// <summary>
-    /// How long the stand-in for the plugin sync's git holds the handles it inherited:
-    /// longer than the suite gives one run of the tool, so a run it holds open fails on
-    /// that budget, and it ends by itself after that.
-    /// </summary>
+    /// <summary>How long the git of the plugin sync holds the handles it inherited. It is longer than <c>Tool.Budget</c>, so a run that waits for it fails.</summary>
     public static TimeSpan PluginSyncHold { get; } = TimeSpan.FromMinutes(2);
 
-    /// <summary>Whether it started the plugin sync, which it does unless plugins are switched off for it.</summary>
+    /// <summary>Whether it started the plugin sync. The git of the real one still ran 45 s after the app-server, in 4 of 4 starts of codex-cli 0.178.0-alpha.5 on 2026-12-15.</summary>
     public bool PluginSync { get; }
 
-    /// <summary>The files a start leaves in the home, as paths inside it: a few of each kind the real one leaves.</summary>
+    /// <summary>A few of each kind of file that a start leaves in the home. The real one left 73 or 74 at codex-cli 0.179.0-alpha.5.1 on 2026-12-21.</summary>
     public static IReadOnlyList<string> Residue { get; } =
     [
         "installation_id",
@@ -114,38 +74,25 @@ internal sealed class AppServerModel
         Path.Combine("skills", ".system", "imagegen", "scripts", "image_gen.py"),
     ];
 
-    /// <summary>Whether it has closed its output and exited.</summary>
     public bool Ended { get; private set; }
 
-    /// <summary>The Codex home it runs in.</summary>
     public string Home { get; }
 
-    /// <summary>Its exit code once its input ends or it ends by itself.</summary>
     public int ExitCode { get; private set; }
 
     /// <summary>What it wrote to stderr.</summary>
     public string Error => _error.ToString();
 
-    /// <summary>Whether it never answers.</summary>
     public bool Silent => _mode is "silent" or "stuck" or "warn-stuck";
 
-    /// <summary>Whether it does not read its input either, so only something that ends the process ends it.</summary>
     public bool Stuck => _mode is "stuck" or "warn-stuck";
 
-    /// <summary>The warning it writes to stderr first, in Latin-1, or null.</summary>
+    /// <summary>What it writes to stderr first, in Latin-1.</summary>
     public string? Warning => _mode is "warn-stuck" ? "WARN codex_core::config: unknown feature key in config: caf\u00E9\n" : null;
 
-    /// <summary>Whether it writes its output in Latin-1.</summary>
     public bool Latin1 => _mode is "latin1";
 
-    /// <summary>
-    /// Starts it for one invocation, or returns what the invocation printed and exited
-    /// with when it does not start.
-    /// </summary>
-    /// <param name="arguments">The argument vector.</param>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <param name="refused">What it printed and exited with, when it did not start.</param>
-    /// <returns>The app-server, or null.</returns>
+    /// <summary>Starts it, or returns null and gives what it printed in <paramref name="refused"/>.</summary>
     public static AppServerModel? Start(IReadOnlyList<string> arguments, Func<string, string?> variable, out ModelOutcome? refused)
     {
         var mode = variable(ModeVariable) ?? string.Empty;
@@ -192,22 +139,15 @@ internal sealed class AppServerModel
         return new AppServerModel(home, mode, variable, pluginSync);
     }
 
-    /// <summary>Whether an invocation of the Codex dialect starts the app-server.</summary>
-    /// <param name="executable">The executable's file name.</param>
-    /// <param name="arguments">The argument vector.</param>
-    /// <returns>Whether it does.</returns>
     public static bool IsAppServer(string executable, IReadOnlyList<string> arguments) =>
         Path.GetFileNameWithoutExtension(executable).Equals("codex", StringComparison.OrdinalIgnoreCase)
         && CodexModel.Overrides(arguments).Command is ["app-server", ..];
 
-    /// <summary>The lines it writes in answer to one line of input.</summary>
-    /// <param name="line">The line, without its line feed.</param>
-    /// <returns>The lines, each without its line feed.</returns>
     public IReadOnlyList<string> Answer(string line)
     {
         var answer = Answered(line);
 
-        return answer.Count is 0 ? answer : _mode switch
+        return answer.Length is 0 ? answer : _mode switch
         {
             "noisy" => ["WARN codex_core::config: unknown feature key in config: plugins", .. answer],
             "latin1" => ["WARN codex_core::config: unknown feature key in config: caf\u00E9", .. answer],
@@ -215,8 +155,8 @@ internal sealed class AppServerModel
         };
     }
 
-    /// <summary>Its answer to one line of input, before <c>noisy</c> or <c>latin1</c> adds to it.</summary>
-    private IReadOnlyList<string> Answered(string line)
+    /// <summary>The answer before <c>noisy</c> or <c>latin1</c> puts a line in front of it.</summary>
+    private string[] Answered(string line)
     {
         if (Ended || Silent)
         {
@@ -286,20 +226,12 @@ internal sealed class AppServerModel
 
         if (_mode is "crash")
         {
-            Ended = true;
-            ExitCode = 101;
-            _ = _error.Append("thread 'main' panicked at app-server/src/config.rs:1:1:\nthe fake app-server was told to crash\n");
-
-            return [];
+            return Crash("thread 'main' panicked at app-server/src/config.rs:1:1:\nthe fake app-server was told to crash\n");
         }
 
         if (_mode is "crash-quote-config")
         {
-            Ended = true;
-            ExitCode = 101;
-            _ = _error.Append(VariableQuoted());
-
-            return [];
+            return Crash(VariableQuoted());
         }
 
         if (_mode is "refuse-quote-config")
@@ -315,14 +247,10 @@ internal sealed class AppServerModel
         var parameters = message["params"] as JsonObject ?? [];
         var answered = method is "config/batchWrite" ? Batch(id, parameters) : Write(id, parameters);
 
-        // A batch it wrote and then crashed on has no answer.
         return answered is null ? [] : [answered];
     }
 
-    /// <summary>
-    /// A TOML parse error that quotes the line of the last server's last variable, written
-    /// as Codex writes it: a literal string when it holds a backslash, else a basic one.
-    /// </summary>
+    /// <summary>A TOML error as Codex writes it, which quotes the line of the last server's last variable. A text with a backslash stands in single quotes there.</summary>
     private string VariableQuoted()
     {
         var (key, value) = CodexModel.LoadServers(Home).Last().Value!["env"]!.AsObject().Last();
@@ -331,8 +259,17 @@ internal sealed class AppServerModel
         return $"TOML parse error at line 4, column 1\n  |\n4 | {key} = {quote}{value}{quote}\n  | ^\n";
     }
 
-    /// <summary>Its input has ended: it exits.</summary>
     public void EndOfInput() => Ended = true;
+
+    /// <summary>Ends as a Rust program that panics, without an answer.</summary>
+    private string[] Crash(string said)
+    {
+        Ended = true;
+        ExitCode = 101;
+        _ = _error.Append(said);
+
+        return [];
+    }
 
     private string Write(JsonNode id, JsonObject parameters)
     {
@@ -350,15 +287,13 @@ internal sealed class AppServerModel
         return Result(id, Written(servers, CodexModel.Managed(_variable).ContainsKey(key)));
     }
 
-    /// <summary>Writes every edit of a batch, or none of them when one is refused; null when it crashed before it answered.</summary>
+    /// <summary>Writes all edits, or none when one is refused. Null means that it crashed before it answered.</summary>
     private string? Batch(JsonNode id, JsonObject parameters)
     {
         var servers = CodexModel.LoadServers(Home);
         var edits = (parameters["edits"] as JsonArray ?? []).Select(edit => edit as JsonObject ?? []).ToList();
 
-        // The values it was sent first, so that a cut does not take them away, escaped the
-        // way Codex's own messages quote a string: a backslash before each double quote and
-        // each backslash, and nothing else.
+        // The values come first, so that a cut leaves them in, and are escaped as in Codex's own messages.
         if (_mode is "refuse-batch")
         {
             var values = edits.Select(edit => edit["value"]).Where(value => value is JsonObject).Select(value => value!.ToJsonString(Relaxed));
@@ -390,9 +325,7 @@ internal sealed class AppServerModel
 
         if (_mode is "crash-after-batch")
         {
-            Ended = true;
-            ExitCode = 101;
-            _ = _error.Append("thread 'main' panicked at app-server/src/config.rs:1:1:\nthe fake app-server was told to crash after the batch\n");
+            _ = Crash("thread 'main' panicked at app-server/src/config.rs:1:1:\nthe fake app-server was told to crash after the batch\n");
 
             return null;
         }
@@ -421,7 +354,7 @@ internal sealed class AppServerModel
             : null;
     }
 
-    /// <summary>Writes one edit that was checked, and returns its key.</summary>
+    /// <summary>Writes one edit, and returns its key.</summary>
     private static string Apply(JsonObject servers, JsonObject edit)
     {
         var path = edit["keyPath"]!.GetValue<string>().Split('.');

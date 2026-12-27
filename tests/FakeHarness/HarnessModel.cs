@@ -5,42 +5,28 @@ using System.Text.Json.Nodes;
 
 namespace RegisterAI.FakeHarness;
 
-/// <summary>What one invocation of a harness printed and exited with.</summary>
-/// <param name="ExitCode">The exit code.</param>
-/// <param name="Output">What it wrote to stdout.</param>
-/// <param name="Error">What it wrote to stderr.</param>
-/// <param name="SleepMilliseconds">How long the process waits before exiting, to provoke a timeout.</param>
-/// <param name="ReadsInput">Whether the process reads its input to the end before it answers, and exits <see cref="HarnessModel.InputHeldSomething"/> when that held anything.</param>
-/// <param name="Latin1">Whether it writes both streams in Latin-1, the way a program that writes in a code page of its own would, so that a letter beyond ASCII is not UTF-8.</param>
-/// <param name="OutputBytes">Bytes it writes to stdout as they are, in hex, in place of <paramref name="Output"/>; each <c>|</c> sends what came before it and waits <see cref="HarnessModel.BytesPause"/>.</param>
-/// <param name="ErrorBytes">The same for stderr, in place of <paramref name="Error"/>.</param>
+/// <summary>
+/// What one call printed and exited with. It sleeps after it has printed. With ReadsInput it first reads its input to the
+/// end, and exits with InputHeldSomething when there was any. Latin1 is for both streams. OutputBytes and ErrorBytes are
+/// hex, sent in place of the text, with a pause at each '|'.
+/// </summary>
 internal sealed record ModelOutcome(int ExitCode, string Output, string Error, int SleepMilliseconds = 0, bool ReadsInput = false, bool Latin1 = false, string? OutputBytes = null, string? ErrorBytes = null);
 
-/// <summary>How one harness answers an invocation: its arguments, where it runs, and what reads the environment it runs with.</summary>
+/// <summary>How one harness answers a call. The last argument reads the environment of that call.</summary>
 internal delegate ModelOutcome Model(IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable);
 
 /// <summary>
-/// The harnesses the fake plays, each by a model of its own, close enough to the real one
-/// that the tool cannot tell them apart by what it asks. The file name it is started under
-/// picks the model, so one build serves them all.
+/// Picks the model by the file name the fake is started under, so that one build plays every harness. FAKEHARNESS_SCRIPT
+/// names a JSON file with rules, and the first rule whose args begin the command line answers in place of the model:
+/// {"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false,"latin1":false,"stdoutBytes":null,"stderrBytes":null}]}
 /// </summary>
-/// <remarks>
-/// Variables steer it. <c>FAKEHARNESS_SCRIPT</c> names a JSON file of rules,
-/// <c>{"rules":[{"args":["mcp","list"],"exitCode":1,"stdout":"","stderr":"","sleepMs":0,"readsInput":false,"latin1":false,"stdoutBytes":null,"stderrBytes":null}]}</c>;
-/// the first rule whose <c>args</c> begin the argument vector answers in place of the
-/// model. <c>FAKEHARNESS_LOOK</c> names a file that gets each process's <see cref="FirstLook"/>,
-/// and <c>FAKEHARNESS_STARTS</c> asks for a <see cref="StandIn"/>. A variable that steers one
-/// model alone is on that model.
-/// </remarks>
 internal static class HarnessModel
 {
-    /// <summary>The variable naming the rules file.</summary>
     public const string ScriptVariable = "FAKEHARNESS_SCRIPT";
 
-    /// <summary>The exit code of a call that was told to read its input and found anything in it.</summary>
     public const int InputHeldSomething = 97;
 
-    /// <summary>The model behind each program's name. The tests install the fake under every one of these names.</summary>
+    /// <summary>The tests install the fake under each of these names.</summary>
     public static IReadOnlyDictionary<string, Model> Models { get; } = new Dictionary<string, Model>(StringComparer.OrdinalIgnoreCase)
     {
         ["claude.exe"] = ClaudeCodeModel.Run,
@@ -49,15 +35,9 @@ internal static class HarnessModel
         ["DeepSeek Harness.exe"] = (arguments, _, variable) => DeepSeekModel.Run(app: true, arguments, variable),
     };
 
-    /// <summary>How long a <c>|</c> in a rule's bytes waits after sending what came before it, so that a reader gets the bytes in more than one read.</summary>
+    /// <summary>How long a '|' in a rule's bytes waits, so that a reader gets the bytes in more than one read.</summary>
     public static TimeSpan BytesPause { get; } = TimeSpan.FromMilliseconds(400);
 
-    /// <summary>Answers one invocation.</summary>
-    /// <param name="executable">The executable, whose file name picks the model.</param>
-    /// <param name="arguments">The argument vector.</param>
-    /// <param name="workingDirectory">Where it runs.</param>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(string executable, IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable) =>
         Scripted(arguments, variable)
             ?? (Models.TryGetValue(Path.GetFileName(executable), out var model)

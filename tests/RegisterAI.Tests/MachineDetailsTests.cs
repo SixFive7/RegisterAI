@@ -8,10 +8,8 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// Nothing in the repository or the published executable names the machine or the account
-/// it was made with: <c>build\Find-MachineDetails.ps1</c> finds nothing there, and finds
-/// what a test plants. What is planted is put together here from this machine, so that this
-/// file does not hold it.
+/// What build\Find-MachineDetails.ps1 finds in the repository, the published executable and files that a test plants. What
+/// is planted is put together from this machine, so that this file does not hold it.
 /// </summary>
 internal sealed class MachineDetailsTests
 {

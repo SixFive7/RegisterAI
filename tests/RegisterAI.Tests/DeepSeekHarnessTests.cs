@@ -7,28 +7,22 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// DeepSeek Harness through the engine: an entry is read as the harness composes it, and written
-/// only once the harness has composed a copy of the new file as asked. The model answers for
-/// the harness, and once as a program of its own in each of its two forms.
-/// </summary>
+/// <summary>An entry is read as DeepSeek Harness composes it, and written only once the harness has composed a copy of the new file as asked.</summary>
 internal sealed class DeepSeekHarnessTests
 {
     private const string Theirs = @"D:\Other\demo.exe";
     private const string Hand = "- insert:\n    - id: by-hand\n      name: '@deepseek-ai/dsh-mcp-manager/server'\n      config:\n        serverName: demo\n        transport: stdio\n        command: D:\\Other\\demo.exe\n        env:\n          TOKEN: hush-hush\n";
 
-    // What a command line can hold that YAML, JSON or a shell gives a meaning.
+    // Arguments with what YAML, JSON or a shell gives a meaning.
     private static readonly string[] Awkward = ["--stdio", "a b", "100% \"x\"", "%PATH%", "it's: \\\\srv\\", "", "- x", "true", "caf\u00e9 \ud83d\ude00"];
 
-    /// <summary>An entry is written, kept, changed and taken out, each time read back as asked, with a person's comments and rows as they were, no value of a variable shown, and nothing left behind.</summary>
+    /// <summary>A person's comments and rows stay as they were, and no value of a variable is shown.</summary>
     [Test]
     public async Task AnEntryIsWrittenKeptChangedAndTakenOut()
     {
         using var bench = Installed("ds-all");
         const string Mine = "# mine\n- id: x # why\n  disabled: true\n";
-        var server = Path.Combine(bench.Root, "De mo", "O'Brien #1.exe");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(server)!);
-        await File.WriteAllTextAsync(server, "a server");
+        var server = Scratch.Write(Path.Combine(bench.Root, "De mo", "O'Brien #1.exe"));
         await File.WriteAllTextAsync(bench.DeepSeekFile, Mine);
 
         var added = await RunAsync(bench, "register", ["--tool-timeout", "600", "--env", "TOKEN=hush-hush", "--env", "DEMO_HOME=x", "--", server, .. Awkward]);
@@ -60,7 +54,6 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(Left(bench)).IsEqualTo("cordis.patch.yml");
     }
 
-    /// <summary>Without a file the harness is not asked, and the first entry makes the home folder and the file.</summary>
     [Test]
     public async Task WithoutAFileNothingIsRegisteredAndTheFirstEntryMakesOne()
     {
@@ -73,7 +66,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((await RunAsync(bench, "register", "--", bench.Server)).After.State).IsEqualTo(State.Ours);
     }
 
-    /// <summary>The harness is asked with a home folder of its own and the person's files as patches, the app's profile first, and never with the person's home folder.</summary>
+    /// <summary>The harness gets a home folder of its own and the person's files as patches, that of the app's profile first.</summary>
     [Test]
     public async Task TheHarnessIsNeverAskedInThePersonsHome()
     {
@@ -91,8 +84,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(Directory.Exists(call.Environment["DSH_HOME"])).IsFalse();
     }
 
-    /// <summary>An entry somebody else wrote by hand is read, in the home file and in the app's profile, and refused; with --take-over it stays too, because RegisterAI changes no line but its own, and the answer names its row and its file.</summary>
-    /// <param name="inApp">Whether it is in the file of the app's profile.</param>
+    /// <summary>RegisterAI changes no line but its own, so the entry stays with --take-over too.</summary>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -119,7 +111,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(File.Exists(bench.DeepSeekFile)).IsEqualTo(!inApp);
     }
 
-    /// <summary>The caller's own server in a line a person wrote is kept, and neither taken out nor given a time limit: both are said, and the file stays.</summary>
+    /// <summary>RegisterAI does not change a line that a person wrote, so it neither takes the entry out nor gives it a time limit.</summary>
     [Test]
     public async Task TheCallersServerInAnotherFormIsKeptAndSaid()
     {
@@ -143,7 +135,10 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(mine);
     }
 
-    /// <summary>A row with RegisterAI's id that holds another server would be replaced without a word, so nothing is written; the same server under that id in the app's profile is taken over by the home file, and shows again when RegisterAI's line goes.</summary>
+    /// <summary>
+    /// In the harness a row replaces an earlier one with the same id. The same server in the app's profile shows
+    /// again once RegisterAI's line is gone.
+    /// </summary>
     [Test]
     public async Task ARowWithTheSameIdIsReplacedOnlyWhenItIsTheSameServer()
     {
@@ -162,7 +157,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((removed.Action, removed.Error, removed.After.State, removed.After.Entry!.Command)).IsEqualTo((Change.Removed, null, State.Foreign, Theirs));
     }
 
-    /// <summary>The caller's own server that a person registered in the app as well is what the harness shows once RegisterAI's line is gone, so the entry is not gone, and that is said.</summary>
+    /// <summary>The harness shows the entry of the app once RegisterAI's line is gone.</summary>
     [Test]
     public async Task TheCallersServerThatIsInTheAppAsWellIsNotGone()
     {
@@ -175,7 +170,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((removed.Action, removed.After.State, removed.Error)).IsEqualTo((Change.Failed, State.Ours, $"'{bench.DeepSeekFile}' was written, but the entry is still in '{app}', naming '{bench.Server}'."));
     }
 
-    /// <summary>A write that did not happen is a failure also when the entry reads as asked, because only the names of its variables are compared; and one that has too little time left is not begun.</summary>
+    /// <summary>The first time another program has the file open, and the second time too little time is left.</summary>
     [Test]
     public async Task AWriteThatDidNotHappenIsAFailure()
     {
@@ -193,7 +188,7 @@ internal sealed class DeepSeekHarnessTests
             await Assert.That(held.Error!).StartsWith($"'{bench.DeepSeekFile}' could not be replaced: ");
         }
 
-        // The read before it takes all but 2 of the 30 seconds.
+        // The read before it takes 28 of the 30 seconds.
         bench.Runner.Answer = _ =>
         {
             clock.Pass(28);
@@ -208,7 +203,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).IsEqualTo(written);
     }
 
-    /// <summary>What a person added in the caller's own line stays when that is written again, a switch that is off as well; in a line that is taken over it belonged to the other server, and goes.</summary>
+    /// <summary>What was added to a line that is taken over belonged to the other server, and goes.</summary>
     [Test]
     public async Task WhatWasAddedStaysInTheCallersLineAlone()
     {
@@ -229,9 +224,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("work");
     }
 
-    /// <summary>The harness's own settings editor breaks RegisterAI's line over more than one. The entry still gets a time limit, another version and its removal.</summary>
-    /// <param name="action">What is done.</param>
-    /// <param name="options">The options, with <c>@</c> for the server.</param>
+    /// <summary>The harness's own settings editor breaks RegisterAI's line over more than one.</summary>
     [Test]
     [Arguments("register", "--tool-timeout 5 -- @")]
     [Arguments("register", "--replace -- @ --stdio")]
@@ -249,11 +242,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((await File.ReadAllTextAsync(bench.DeepSeekFile)).Split('\n').Length).IsEqualTo(action is "register" ? 3 : 2);
     }
 
-    /// <summary>
-    /// The caller's own server in the file of the app's profile: the answer names that file, and what
-    /// has to be done by hand there. A new version of it goes in the home file, and a server that is
-    /// switched off stays so there.
-    /// </summary>
+    /// <summary>A new version of the entry goes into the home file, and stays switched off there.</summary>
     [Test]
     public async Task TheCallersServerInTheAppIsNamedThereAndStaysSwitchedOff()
     {
@@ -279,7 +268,7 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
-    /// <summary>A server in the list of the app's MCP manager is in a row of a package that the app's file changes: that file is the one that is named.</summary>
+    /// <summary>The server is in a row of a package that the app's file patches, so that file is the one to name.</summary>
     [Test]
     public async Task TheCallersServerInTheMcpManagerIsNamedThere()
     {
@@ -296,14 +285,14 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(removed.Error!).EndsWith($"The entry is in '{app}'.");
     }
 
-    /// <summary>A server that a row of the person's own switches off stays off by that row alone: RegisterAI adds no switch to its line, which would keep it off once the row is gone.</summary>
+    /// <summary>A switch in RegisterAI's own line would keep the server off once the person's row is gone.</summary>
     [Test]
     public async Task ASwitchInARowOfItsOwnIsNotPutInTheLineToo()
     {
         using var bench = Installed("ds-switch");
         _ = await RunAsync(bench, "register", "--", bench.Server);
 
-        // The model does not know a row that only changes another, so its answer is given that change.
+        // The model does not know a row that only changes another, so the change is put into its answer.
         bench.Runner.Answer = arguments =>
         {
             var printed = HarnessModel.Run(Path.Combine(bench.Harnesses, "node.exe"), arguments, bench.Profile, name => name is "DSH_HOME" ? bench.Scratch.In("composed") : null).Output.Replace("  config:\n    serverName", "  disabled: true\n  config:\n    serverName", StringComparison.Ordinal).Trim();
@@ -317,7 +306,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("disabled");
     }
 
-    /// <summary>Nothing stays of a try, also when another program, such as one that looks for viruses, still has the copy open.</summary>
+    /// <summary>Another program, such as a virus scanner, can still have the copy open.</summary>
     [Test]
     public async Task NothingStaysOfATryWhenTheCopyIsHeld()
     {
@@ -337,7 +326,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(Left(bench)).IsEqualTo("cordis.patch.yml");
     }
 
-    /// <summary>The harness cuts every kind of blank off the end of what it prints, and so off the last value, which is not another one for that.</summary>
+    /// <summary>The harness cuts the blanks off the end of what it prints, and so off the last value.</summary>
     [Test]
     public async Task AValueThatEndsInABlankIsTheSameValue()
     {
@@ -346,7 +335,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((await RunAsync(bench, "register", "--env", "TOKEN=abc\u00a0", "--", bench.Server)).Error).IsNull();
     }
 
-    /// <summary>The copy the harness tries holds what a variable is set to, and is gone also when RegisterAI is ended during the try.</summary>
+    /// <summary>The copy that the harness tries holds the values of the variables.</summary>
     [Test]
     public async Task TheCopyGoesWithARegisterAIThatIsEnded()
     {
@@ -368,7 +357,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(File.Exists(copy)).IsTrue();
         await tool.KillAsync();
 
-        // Another program, such as one that looks for viruses, can have it open for a moment more.
+        // A virus scanner can have it open for a moment more.
         var ended = Stopwatch.StartNew();
 
         while (File.Exists(copy) && ended.Elapsed < Tool.Budget)
@@ -379,8 +368,6 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(File.Exists(copy)).IsFalse();
     }
 
-    /// <summary>A file the harness cannot read is said to be so with the place and without its text, by every verb, and stays as it is.</summary>
-    /// <param name="verb">The verb.</param>
     [Test]
     [Arguments("status")]
     [Arguments("register")]
@@ -402,10 +389,6 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(Left(bench)).IsEqualTo("cordis.patch.yml profiles");
     }
 
-    /// <summary>A harness that fails, or prints another form than RegisterAI reads, makes the entry not known, and nothing is written when it does so with the new file.</summary>
-    /// <param name="exitCode">How it exits, null when it did not in time.</param>
-    /// <param name="printed">What it prints.</param>
-    /// <param name="problem">What is said.</param>
     [Test]
     [Arguments(1, "hush-hush", "DeepSeek Harness exited 1 when it was asked for its configuration")]
     [Arguments(null, "", "DeepSeek Harness did not finish in time and was stopped when it was asked for its configuration")]
@@ -434,7 +417,7 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
-    /// <summary>What the harness printed counts only when nothing holds its output any more: there may be more of it.</summary>
+    /// <summary>While a program holds the output, there can be more of it to come.</summary>
     [Test]
     public async Task WhatIsPrintedWhileAProgramHoldsTheOutputIsNotTaken()
     {
@@ -445,9 +428,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((await RunAsync(bench, "status")).Error!).EndsWith("DeepSeek Harness left a program that holds its output when it was asked for its configuration.");
     }
 
-    /// <summary>A new entry that the harness shows with one part other than asked is not written.</summary>
-    /// <param name="part">The part.</param>
-    /// <param name="shown">What the harness shows for it, null when it shows the entry as asked.</param>
+    /// <summary>The harness shows the entry with this part changed, or as asked where shown is null.</summary>
     [Test]
     [Arguments("", null)]
     [Arguments("Demo\\demo-mcp.exe", "Demo\\other.exe")]
@@ -469,7 +450,6 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(File.Exists(bench.DeepSeekFile)).IsEqualTo(shown is null);
     }
 
-    /// <summary>A file that somebody changes while the harness tries the new one is left as that made it.</summary>
     [Test]
     public async Task AFileThatChangesMeanwhileIsLeft()
     {
@@ -491,7 +471,6 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(Left(bench)).IsEqualTo("cordis.patch.yml");
     }
 
-    /// <summary>A name longer than the harness takes is refused before anything runs, also in a dry run and beside harnesses that take it, and status answers for it.</summary>
     [Test]
     public async Task ANameTheHarnessDoesNotTakeIsRefused()
     {
@@ -512,7 +491,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That((await bench.RunAsync("register", "--name", name[1..], "--harness", "deepseek-harness", "--", bench.Server)).ExitCode).IsEqualTo(0);
     }
 
-    /// <summary>A time limit is written with a new entry, changed and taken out in one that is kept, whose command line then stays as it is, and left alone where it is not named; a dry run says the same and writes nothing.</summary>
+    /// <summary>The command line of a kept entry stays as it is, and so does a limit that the call does not name.</summary>
     [Test]
     public async Task ATimeLimitIsWrittenChangedAndTakenOut()
     {
@@ -534,7 +513,7 @@ internal sealed class DeepSeekHarnessTests
         await Assert.That(await File.ReadAllTextAsync(bench.DeepSeekFile)).DoesNotContain("TimeoutMs");
     }
 
-    /// <summary>A time limit that only the harness can work out, or that has no end, is said to be not known.</summary>
+    /// <summary>Only the harness can work out an expression, and the other two have no end.</summary>
     [Test]
     [Arguments("!!js process.env.X")]
     [Arguments("Infinity")]
@@ -551,8 +530,7 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
-    /// <summary>A server's tools always run without a question: approve asks for what is there already, and unset is told that it changes nothing, with exit code 0, because no approval of RegisterAI's is left.</summary>
-    /// <param name="word">What is asked.</param>
+    /// <summary>The harness never asks. An unset is told that it changes nothing, and is no error, because no approval of RegisterAI's is left.</summary>
     [Test]
     [Arguments("approve")]
     [Arguments("unset")]
@@ -570,8 +548,7 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
-    /// <summary>Both forms run as programs of their own with every argument and path as it was given, the app without its window, through the published executable.</summary>
-    /// <param name="app">Whether it is the app, and not the npm package.</param>
+    /// <summary>The app and the npm package, through the published executable. The app has to run without its window.</summary>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -621,7 +598,7 @@ internal sealed class DeepSeekHarnessTests
     private static async Task<HarnessResult> RunAsync(Bench bench, string verb, params string[] rest) =>
         (await bench.RunAsync([verb, "--name", "demo", "--harness", "deepseek-harness", "--owned-root", bench.Root, .. rest])).Results.Single();
 
-    /// <summary>What a register with these options did, and the two time limits of the entry after it, which the harness reads too.</summary>
+    /// <summary>What register did, and the two time limits after it, which status has to read the same.</summary>
     private static async Task<string> Limits(Bench bench, params string[] options)
     {
         var result = await RunAsync(bench, "register", [.. options, "--", bench.Server, "--stdio"]);
@@ -631,7 +608,7 @@ internal sealed class DeepSeekHarnessTests
         return result.Error ?? (options.Contains("--dry-run") || held == read ? $"{result.Action} {held.StartupTimeout?.ToString() ?? "-"} {held.ToolTimeout?.ToString() ?? "-"}" : "not as it reads");
     }
 
-    /// <summary>Whether the harness is asked to try a new file, and not for what the person has.</summary>
+    /// <summary>Whether the call has the harness try a new file.</summary>
     private static bool IsTrial(IReadOnlyList<string> arguments) => arguments.Any(argument => argument.EndsWith("registerai-candidate.yml", StringComparison.Ordinal));
 
     private static string AppFile(Bench bench, string text)
@@ -645,7 +622,7 @@ internal sealed class DeepSeekHarnessTests
     /// <summary>What is in the home folder and in the folder for temporary files.</summary>
     private static string Left(Bench bench) => string.Join(' ', new[] { bench.Variables["DSH_HOME"]!, bench.Machine.Temporary }.SelectMany(Directory.GetFileSystemEntries).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
-    /// <summary>A second row with the id of RegisterAI's own keeps the entry there without RegisterAI's line: nothing is taken out, and a dry run says so as well.</summary>
+    /// <summary>Without RegisterAI's line, the second row still gives the entry.</summary>
     [Test]
     public async Task ASecondRowOfTheSameIdKeepsTheEntryAndIsSaid()
     {
@@ -663,7 +640,7 @@ internal sealed class DeepSeekHarnessTests
         }
     }
 
-    /// <summary>RegisterAI's own row can have a time limit that a later row changes. That is no success.</summary>
+    /// <summary>The later row wins over RegisterAI's own.</summary>
     [Test]
     public async Task ATimeLimitThatAnotherRowChangesIsNotReportedAsSet()
     {

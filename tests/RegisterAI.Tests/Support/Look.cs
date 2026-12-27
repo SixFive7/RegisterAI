@@ -5,13 +5,11 @@ using System.Text.Json;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>What the fake harness found around itself, as <see cref="FakeHarness.FirstLook"/> wrote it.</summary>
-/// <param name="Pid">Its process id.</param>
-/// <param name="Arguments">Its argument vector.</param>
-/// <param name="Directory">The folder it runs in.</param>
-/// <param name="Environment">Its variables, each value as a digest.</param>
-/// <param name="JobLimits">The limit flags of the innermost job it is in, or null when it is in none.</param>
-/// <param name="OnConsole">How many processes share its console, itself included.</param>
+/// <summary>
+/// What the fake harness found around itself, as its FirstLook wrote it, with a digest for the value of each variable.
+/// JobLimits are the flags of the innermost job it is in, or null when it is in none. OnConsole counts the processes on its
+/// console, itself included.
+/// </summary>
 internal sealed record Look(
     int Pid,
     IReadOnlyList<string> Arguments,
@@ -20,21 +18,17 @@ internal sealed record Look(
     uint? JobLimits,
     uint OnConsole)
 {
-    /// <summary>The looks in a file, in the order the processes started.</summary>
-    /// <param name="file">The file <c>FAKEHARNESS_LOOK</c> named.</param>
-    /// <returns>The looks.</returns>
+    /// <summary>The looks in the order in which the processes started.</summary>
     public static async Task<List<Look>> ReadAsync(string file)
     {
-        // Whoever gave the file its name may still have it open for a moment, to rename it.
+        // The process that gave the file its name can still have it open for a moment.
         await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream);
 
         return [.. (await reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Parse)];
     }
 
-    /// <summary>The one look in a file that a process left behind is still to write.</summary>
-    /// <param name="file">The file.</param>
-    /// <returns>The look.</returns>
+    /// <summary>Waits for the look of a process that a harness left behind.</summary>
     public static async Task<Look> WaitAsync(string file)
     {
         using var limit = new CancellationTokenSource(Tool.Budget);

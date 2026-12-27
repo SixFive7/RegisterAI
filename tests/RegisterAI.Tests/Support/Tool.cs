@@ -6,22 +6,13 @@ using RegisterAI.Harnesses;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>
-/// Runs the published RegisterAI.exe the way a caller does, in an environment that
-/// points every harness at scratch folders.
-/// </summary>
+/// <summary>Runs the published executable as a caller does, with every harness pointed at scratch folders.</summary>
 internal static class Tool
 {
-    /// <summary>How long one run of the tool may take before the test calls it hung.</summary>
+    /// <summary>How long one run may take before a test calls it hung.</summary>
     public static TimeSpan Budget { get; } = TimeSpan.FromSeconds(90);
 
-    /// <summary>
-    /// The variables every run gets: each harness's configuration folder, the profile
-    /// variables and the temporary folder point into the scratch folder, so neither the
-    /// tool nor a harness it starts can reach a real configuration through them.
-    /// </summary>
-    /// <param name="scratch">The test's scratch folder.</param>
-    /// <returns>The variables.</returns>
+    /// <summary>Points the profile, the folder for temporary files and the configuration of each harness into the scratch folder, so that no run reaches a real one through them.</summary>
     public static Dictionary<string, string?> Sandbox(Scratch scratch)
     {
         var profile = Directory.CreateDirectory(scratch.In("profile")).FullName;
@@ -46,27 +37,16 @@ internal static class Tool
         return variables;
     }
 
-    /// <summary>Runs the published executable.</summary>
-    /// <param name="environment">The variables, from <see cref="Sandbox"/>.</param>
-    /// <param name="arguments">The command line.</param>
-    /// <returns>What it did.</returns>
     public static Task<ChildResult> RunAsync(IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
         Child.RunAsync(Published.Require(), arguments, Budget, environment: environment);
 
-    /// <summary>Starts the published executable and returns while it runs.</summary>
-    /// <param name="environment">The variables, from <see cref="Sandbox"/>.</param>
-    /// <param name="arguments">The command line.</param>
-    /// <returns>The running tool.</returns>
     public static RunningChild Start(IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
         Child.Start(Published.Require(), arguments, environment: environment);
 
     /// <summary>
-    /// Reads stdout as exactly one JSON document: UTF-8 with no byte order mark, LF
-    /// line ends, one trailing line feed, and nothing before or after it. What its results say
-    /// to a person is checked as well.
+    /// Reads stdout as one JSON document in UTF-8 without a byte order mark, with one line feed at its end, no carriage return
+    /// and nothing else. What its results say to a person is checked as well.
     /// </summary>
-    /// <param name="result">The run.</param>
-    /// <returns>The document.</returns>
     public static JsonDocument Document(ChildResult result)
     {
         var bytes = result.OutputBytes;
@@ -86,8 +66,7 @@ internal static class Tool
             throw new InvalidOperationException($"stdout does not end in '}}' and one line feed: {result.Output}");
         }
 
-        // JsonDocument refuses anything after the first document, so a second
-        // document or a stray line is an exception here and not a pass.
+        // JsonDocument refuses anything after the first document.
         return PersonText.Checked(JsonDocument.Parse(bytes));
     }
 }

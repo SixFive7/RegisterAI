@@ -6,19 +6,11 @@ using System.Text.Json.Nodes;
 
 namespace RegisterAI.FakeHarness;
 
-/// <summary>
-/// A model of Claude Code's MCP commands: <c>mcp add</c> and <c>mcp remove</c> edit the same
-/// JSON file the real one edits.
-/// </summary>
+/// <summary>The MCP commands of Claude Code. mcp add and mcp remove change the same JSON file as the real ones.</summary>
 internal static class ClaudeCodeModel
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    /// <summary>Answers one call.</summary>
-    /// <param name="arguments">The argument vector.</param>
-    /// <param name="workingDirectory">Where it runs.</param>
-    /// <param name="variable">Reads the environment it runs with.</param>
-    /// <returns>What it printed and exited with.</returns>
     public static ModelOutcome Run(IReadOnlyList<string> arguments, string workingDirectory, Func<string, string?> variable)
     {
         if (arguments.Count < 3 || arguments[0] != "mcp" || arguments[1] is not ("add" or "remove"))
@@ -26,8 +18,7 @@ internal static class ClaudeCodeModel
             return new ModelOutcome(1, string.Empty, "error: unknown command\n");
         }
 
-        // claude mcp add [options] <name> <command> [args...], where -e takes every
-        // value up to the next option: a name written after -e is read as a value.
+        // -e takes every value up to the next option, so a name written after it is read as a value.
         var scope = "local";
         var environment = new JsonObject();
         var positional = new List<string>();

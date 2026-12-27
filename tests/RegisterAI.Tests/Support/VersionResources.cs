@@ -7,16 +7,10 @@ using System.Text;
 namespace RegisterAI.Tests.Support;
 
 /// <summary>
-/// Copies of the fake harness's executable carrying a version resource of a test's choosing,
-/// for the search routes that take a file only when its product name is Claude Code.
+/// Copies of the fake harness's executable with a product name in their version resource, because some searches take a file
+/// only when that name is Claude Code. Windows reads the first translation that a resource lists, and FileVersionInfo moves on to
+/// other tables when that one has no FileVersion, so the one table here has it.
 /// </summary>
-/// <remarks>
-/// The resource is written the way a linker writes one: a <c>VS_VERSIONINFO</c> block with
-/// its fixed part, one string table for US English in Unicode, and the translation that
-/// names that table. Windows reads the strings of the first translation a resource lists,
-/// and <c>FileVersionInfo</c> moves on to other tables when that one has no
-/// <c>FileVersion</c>, so the table carries one.
-/// </remarks>
 internal static partial class VersionResources
 {
     private const ushort EnglishUnitedStates = 0x0409;
@@ -40,20 +34,12 @@ internal static partial class VersionResources
     });
 
     /// <summary>
-    /// Puts an executable that names the product Claude Code at a path. It is one file for the
-    /// whole run, made once, and each path is a hard link to it: a virus scanner looks at every
-    /// new program, and hundreds of tests have one that is read and never started.
+    /// Makes a hard link to one file that is made once for the whole run. A virus scanner looks at every new program, and
+    /// hundreds of tests need one that is read and never started.
     /// </summary>
-    /// <param name="path">The path, where nothing is yet.</param>
     public static void LinkClaudeCode(string path) => _ = File.CreateHardLink(path, Placeholder.Value.Name);
 
-    /// <summary>
-    /// Writes a copy of the fake harness's executable whose version resource names a product,
-    /// or which has no resources at all.
-    /// </summary>
-    /// <param name="target">The file to write; its folder is created.</param>
-    /// <param name="productName">The product name, or null for a file with no version resource.</param>
-    /// <returns>The file.</returns>
+    /// <summary>Copies the executable with this product name in its version resource, or without any resource when it is null.</summary>
     public static string Write(string target, string? productName)
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -78,7 +64,6 @@ internal static partial class VersionResources
         return target;
     }
 
-    /// <summary>A whole <c>VS_VERSIONINFO</c> block naming the product.</summary>
     private static byte[] Resource(string productName)
     {
         (string Key, string Value)[] strings =
@@ -102,7 +87,7 @@ internal static partial class VersionResources
             [Node("StringFileInfo", 1, [], 0, [table]), Node("VarFileInfo", 1, [], 0, [Node("Translation", 0, translation, 4, [])])]);
     }
 
-    /// <summary><c>VS_FIXEDFILEINFO</c>: version 1.0.0.0 of an application for 32-bit Windows.</summary>
+    /// <summary>VS_FIXEDFILEINFO: version 1.0.0.0 of an application for 32-bit Windows.</summary>
     private static byte[] FixedPart()
     {
         uint[] fields = [0xFEEF04BD, 0x00010000, 0x00010000, 0, 0x00010000, 0, 0x3F, 0, 0x00040004, 1, 0, 0, 0];
@@ -117,9 +102,8 @@ internal static partial class VersionResources
     }
 
     /// <summary>
-    /// One node of a version resource: its length, the length of its value, its type, its
-    /// key, then its value and its children, each starting on a 32-bit boundary. The length
-    /// leaves out the padding after the node.
+    /// One node: its length, the length of its value, its type and its key, and then its value and its children, each on a
+    /// 32-bit boundary. The length leaves out the padding after the node.
     /// </summary>
     private static byte[] Node(string key, ushort type, byte[] value, ushort valueLength, byte[][] children)
     {

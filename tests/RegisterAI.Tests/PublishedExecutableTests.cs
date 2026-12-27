@@ -7,15 +7,9 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The published executable is one file that needs nothing Windows does not provide.
-/// </summary>
 internal sealed class PublishedExecutableTests
 {
-    /// <summary>
-    /// Every library the executable imports, directly or delay-loaded, is an API set or a
-    /// file in the Windows system folder: no .NET runtime and no C++ redistributable.
-    /// </summary>
+    /// <summary>The executable needs no .NET runtime and no C++ redistributable.</summary>
     [Test]
     public async Task ItImportsOnlyLibrariesWindowsProvides()
     {
@@ -25,13 +19,11 @@ internal sealed class PublishedExecutableTests
         await Assert.That(string.Join(", ", foreign)).IsEmpty();
         await Assert.That(imports).Contains("KERNEL32.dll");
 
-        // The control: the reader finds imports in a binary that has them, and the rule
-        // refuses a library Windows does not ship.
         await Assert.That(IsProvidedByWindows("vcruntime140.dll")).IsFalse();
         await Assert.That(IsProvidedByWindows("api-ms-win-crt-runtime-l1-1-0.dll")).IsTrue();
     }
 
-    /// <summary>The published folder holds the executable and the debug files nothing ships, and no other file.</summary>
+    /// <summary>The .pdb and the .xml are made by the build and are not released.</summary>
     [Test]
     public async Task ThePublishedFolderHoldsOneExecutableAndNothingItNeeds()
     {
@@ -49,8 +41,8 @@ internal sealed class PublishedExecutableTests
         var header = reader.PEHeaders.PEHeader!;
         var names = new List<string>();
 
-        // An import descriptor is 20 bytes with the name's address at 12; a delay-import
-        // descriptor is 32 bytes with it at 4. Both tables end with a descriptor of zeros.
+        // An import descriptor is 20 bytes with the address of the name at 12, and a delay-import descriptor is 32 bytes with it
+        // at 4. Both tables end with a descriptor of zeros.
         foreach (var (directory, size, at) in new[] { (header.ImportTableDirectory, 20, 12), (header.DelayImportTableDirectory, 32, 4) })
         {
             if (directory.RelativeVirtualAddress is 0)
@@ -79,11 +71,7 @@ internal sealed class PublishedExecutableTests
         return names;
     }
 
-    /// <summary>
-    /// Whether Windows itself ships a library: an API set, or one of the system libraries
-    /// a NativeAOT program links against. A file in the system folder is not enough,
-    /// because redistributable installers put their libraries there too.
-    /// </summary>
+    /// <summary>An API set or a library of the list below. Being in the system folder is not enough, because redistributable installers put their libraries there too.</summary>
     private static bool IsProvidedByWindows(string library) =>
         library.StartsWith("api-ms-win-", StringComparison.OrdinalIgnoreCase)
         || WindowsLibraries.Contains(library, StringComparer.OrdinalIgnoreCase);

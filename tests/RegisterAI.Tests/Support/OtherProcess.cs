@@ -5,29 +5,21 @@ using System.Diagnostics;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>
-/// A process this suite did not start itself: a fake harness RegisterAI started, or the
-/// stand-in that harness left behind. It is held by its handle from the moment it is
-/// opened, and disposing it ends it.
-/// </summary>
+/// <summary>A process that the tests did not start themselves: a fake harness that RegisterAI started, or what that left behind. Disposing it ends it.</summary>
 internal sealed class OtherProcess : IDisposable
 {
     private readonly Process _process;
 
     private OtherProcess(Process process) => _process = process;
 
-    /// <summary>Whether it is still there.</summary>
     public bool Running => !_process.HasExited;
 
     /// <summary>Opens a process by the id it wrote down itself, and refuses one that runs another file.</summary>
-    /// <param name="pid">Its process id.</param>
-    /// <param name="executable">The file it runs, a copy in the test's own scratch folder.</param>
-    /// <returns>The process.</returns>
     public static OtherProcess Open(int pid, string executable)
     {
         var process = Process.GetProcessById(pid);
 
-        // The handle first: from here on the id cannot come to mean another process.
+        // From here on the id cannot come to mean another process.
         _ = process.SafeHandle;
 
         return string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase)
@@ -35,15 +27,11 @@ internal sealed class OtherProcess : IDisposable
             : throw new InvalidOperationException($"Process {pid} does not run '{executable}'.");
     }
 
-    /// <summary>Opens the stand-in a harness left behind, once it has written its file.</summary>
-    /// <param name="file">The file <c>FAKEHARNESS_STARTS</c> named.</param>
-    /// <param name="executable">The fake harness it runs as.</param>
-    /// <returns>The process.</returns>
+    /// <summary>Opens the process that a harness left behind, once that has written its file.</summary>
     public static async Task<OtherProcess> LeftBehindAsync(string file, string executable) =>
         Open((await Look.WaitAsync(file)).Pid, executable);
 
-    /// <summary>Waits for it to end by itself or by somebody else's hand.</summary>
-    /// <returns>Whether it ended before the suite's budget for one run was over, which is there to catch a process that never ends.</returns>
+    /// <summary>Whether it ends within Tool.Budget.</summary>
     public async Task<bool> EndedAsync()
     {
         using var limit = new CancellationTokenSource(Tool.Budget);
@@ -60,7 +48,6 @@ internal sealed class OtherProcess : IDisposable
         }
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         if (!_process.HasExited)

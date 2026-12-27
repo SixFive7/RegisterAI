@@ -8,26 +8,17 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// The published executable against the fake harness, out of process: golden documents,
-/// a repeat, a timeout, a non-ASCII path through every hop, and the documents' shape
-/// against the schema describe publishes.
-/// </summary>
+/// <summary>The published executable with the fake harnesses, each as a process of its own.</summary>
 internal sealed class EndToEndTests
 {
-    /// <summary>
-    /// Register, status and unregister, each against a committed golden document with the
-    /// scratch folder and the version replaced by placeholders.
-    /// </summary>
     [Test]
     public async Task RegisterRepeatStatusAndUnregisterMatchTheContract()
     {
         using var scratch = Scratch.Create("golden");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "Demo")).FullName;
-        var server = Path.Combine(root, "demo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
+        var root = scratch.In("apps", "Demo");
+        var server = Scratch.Write(Path.Combine(root, "demo-mcp.exe"));
 
         string[][] runs =
         [
@@ -65,24 +56,13 @@ internal sealed class EndToEndTests
         }
     }
 
-    /// <summary>
-    /// The Codex settings through the published executable and the fake harness as a
-    /// process: written in one conversation with app-server over its pipes, read back,
-    /// reported by status, and left alone by a repeat that starts no app-server. No
-    /// app-server it starts begins the plugin sync, which would take its lock under
-    /// <c>.tmp</c> in Codex's home and leave a stand-in for the sync's git running after
-    /// it, holding the app-server's output. An app-server that never answers
-    /// is stopped when the budget is spent, and one that is not there exits at once; in
-    /// both the entry stays registered, and the exit code is 6.
-    /// </summary>
     [Test]
     public async Task TheCodexSettingsAreWrittenOverAppServersPipesAndReadBack()
     {
         using var scratch = Scratch.Create("settings");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var server = Path.Combine(Directory.CreateDirectory(scratch.In("apps")).FullName, "demo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
+        var server = Scratch.Write(scratch.In("apps", "demo-mcp.exe"));
 
         string[] register(params string[] options) => ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, .. options, "--", server];
 
@@ -113,11 +93,8 @@ internal sealed class EndToEndTests
             await Assert.That(ResultText.Ran(result)).IsEqualTo("list get");
         }
 
-        // A talk starts only while what a write needs is left: 3 s of a --timeout of 10, or
-        // of the default 30. On a loaded machine on 2026-12-21 the list and the get before
-        // it left 1.2 s of a --timeout of 3, where 1.5 s was needed. The silent app-server is
-        // stopped when the budget is spent, so its arm takes its whole --timeout; the absent
-        // one exits at once and keeps the default.
+        // A --timeout of 3 was too short on a loaded PC on 2026-12-21: the list and the get left 1.2 s, and the app-server
+        // is started only while 1.5 s are left. The silent one takes the whole time, and the absent one ends at once.
         foreach (var (mode, timeout, why) in new (string, string[], string)[]
         {
             ("silent", ["--timeout", "10"], "tool_timeout_sec should be 800 and is not known: 'codex app-server' did not answer in time and was stopped"),
@@ -143,13 +120,10 @@ internal sealed class EndToEndTests
             await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(50));
         }
 
+        // Codex's plugin sync makes this folder, and RegisterAI starts the app-server without it.
         await Assert.That(Directory.Exists(Path.Combine(sandbox["CODEX_HOME"]!, ".tmp"))).IsFalse();
     }
 
-    /// <summary>
-    /// A harness that hangs is stopped when the run's budget is spent: the run fails with
-    /// exit code 1 well before the harness would have finished.
-    /// </summary>
     [Test]
     public async Task AHangingHarnessIsStoppedWhenTheBudgetIsSpent()
     {
@@ -174,11 +148,7 @@ internal sealed class EndToEndTests
         await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(50));
     }
 
-    /// <summary>
-    /// Programs that register their servers at the same moment, as at the start of Windows, each
-    /// find theirs in every harness afterwards, and none is left when they take them out at the
-    /// same moment.
-    /// </summary>
+    /// <summary>Programs that start with Windows register their servers at the same moment.</summary>
     [Test]
     public async Task CallsAtTheSameMomentDoNotUndoEachOther()
     {
@@ -214,20 +184,14 @@ internal sealed class EndToEndTests
         await Assert.That(await together("status")).IsEqualTo("0:absent,absent,absent");
     }
 
-    /// <summary>
-    /// A server path with a non-ASCII letter is written and read back unchanged by both
-    /// harnesses: through the argument vector, Claude Code's file, Codex's list output and
-    /// the document.
-    /// </summary>
     [Test]
     public async Task ANonAsciiPathSurvivesEveryHop()
     {
         using var scratch = Scratch.Create("utf8");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var root = Directory.CreateDirectory(scratch.In("apps", "D" + "\u00EB" + "mo")).FullName;
-        var server = Path.Combine(root, "d" + "\u00EB" + "mo-mcp.exe");
-        await File.WriteAllTextAsync(server, "a server");
+        var root = scratch.In("apps", "D" + "\u00EB" + "mo");
+        var server = Scratch.Write(Path.Combine(root, "d" + "\u00EB" + "mo-mcp.exe"));
 
         var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "claude-code", "--harness", "codex", "--owned-root", root, .. fakes.Arguments, "--", server]);
 
@@ -243,20 +207,13 @@ internal sealed class EndToEndTests
         }
     }
 
-    /// <summary>
-    /// One call that names no harness is enough for a program that knows none of them: each
-    /// is registered, has the time limits it knows, says which it does not, and carries the
-    /// name a person knows it by.
-    /// </summary>
     [Test]
     public async Task ACallThatNamesNoHarnessGivesEachWhatItHas()
     {
         using var scratch = Scratch.Create("nonamed");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var server = scratch.In("demo-mcp.exe");
-
-        await File.WriteAllTextAsync(server, "a server");
+        var server = Scratch.Write(scratch.In("demo-mcp.exe"));
 
         async Task<string> run(params string[] arguments)
         {
@@ -277,20 +234,14 @@ internal sealed class EndToEndTests
             "Claude Code: removed absent -\nCodex: removed absent -\nDeepSeek Harness: removed absent -");
     }
 
-    /// <summary>
-    /// What the page for installers tells a program with a switch for each harness to do: the call at
-    /// a start leaves out what is switched off, its answer shows an entry that is still there, one
-    /// more call takes that away, and the next start without the option puts it back.
-    /// </summary>
+    /// <summary>The calls that docs/installers.md gives a program with a switch for each harness.</summary>
     [Test]
     public async Task AProgramLeavesOutTheHarnessAPersonSwitchedOff()
     {
         using var scratch = Scratch.Create("switchedoff");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var server = scratch.In("demo-mcp.exe");
-
-        await File.WriteAllTextAsync(server, "a server");
+        var server = Scratch.Write(scratch.In("demo-mcp.exe"));
 
         async Task<string> run(string verb, params string[] options)
         {
@@ -310,10 +261,6 @@ internal sealed class EndToEndTests
         await Assert.That(await run("register")).IsEqualTo("Claude Code: none ours approve\nCodex: added ours approve - -\nDeepSeek Harness: none ours approve - -");
     }
 
-    /// <summary>
-    /// The documents hold the shape describe publishes: the keys each object must have
-    /// and may have, and every published word from its list.
-    /// </summary>
     [Test]
     public async Task TheDocumentsHoldTheShapeDescribePublishes()
     {
@@ -382,7 +329,7 @@ internal sealed class EndToEndTests
         }
     }
 
-    /// <summary>The document with the scratch folder and the version replaced by placeholders.</summary>
+    /// <summary>The document with placeholders for the scratch folder and the version, as in the files in Golden.</summary>
     private static string Normalize(string output, string scratch)
     {
         var escaped = JsonSerializer.Serialize(scratch)[1..^1];

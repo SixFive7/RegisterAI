@@ -6,7 +6,6 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>What only Claude Code does: how its file is read, its commands are spelled and a command's variables are expanded.</summary>
 internal sealed class ClaudeCodeHarnessTests
 {
     [Test]
@@ -34,11 +33,7 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(await File.ReadAllTextAsync(preferred)).Contains("demo");
     }
 
-    /// <summary>
-    /// A Claude Code file that is not UTF-8 is read the way one that is not JSON is, with a
-    /// byte order mark or without one, and the error says why. A file in UTF-8 with the
-    /// mark is read all the same.
-    /// </summary>
+    /// <summary>The files are in Latin-1, in Latin-1 behind the byte order mark of UTF-8, and in UTF-16. One in UTF-8 with that mark is read.</summary>
     [Test]
     public async Task AClaudeFileThatIsNotUtf8IsUnreadableAndSaysSo()
     {
@@ -46,7 +41,6 @@ internal sealed class ClaudeCodeHarnessTests
         const string Command = "C:\\Apps\\D\u00EBmo\\demo-mcp.exe";
         var json = "{\"mcpServers\": {\"demo\": {\"type\": \"stdio\", \"command\": \"" + Command.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}}}";
 
-        // JSON in Latin-1, where Claude Code writes UTF-8: the letter is one byte and not two.
         var latin1 = Encoding.Latin1.GetBytes(json);
         byte[][] contents = [latin1, [0xEF, 0xBB, 0xBF, .. latin1], [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(json)]];
         var file = bench.ClaudeUserFile;
@@ -78,10 +72,7 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(marked.Results[0].Error).IsNull();
     }
 
-    /// <summary>
-    /// A file with a word mistyped is unreadable, and the error says where reading stops
-    /// and repeats nothing of the file: a variable's value may stand on the same line.
-    /// </summary>
+    /// <summary>The value of a variable can be on the same line, so the error only says where reading stops.</summary>
     [Test]
     public async Task AnErrorAboutADamagedFileRepeatsNothingOfIt()
     {
@@ -94,7 +85,6 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(status.Results[0].Error).IsEqualTo($"'{bench.ClaudeUserFile}' is not readable JSON (reading stops at line 2, byte 12), so what is registered there is not known.");
     }
 
-    /// <summary>Claude Code's own commands: the scope named, the variables after the name, and the separator.</summary>
     [Test]
     public async Task TheCommandsNameTheScopeAndEndTheOptions()
     {
@@ -104,11 +94,7 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(string.Join(' ', Bench.Claude.RemoveArguments("demo"))).IsEqualTo("mcp remove demo --scope user");
     }
 
-    /// <summary>
-    /// Claude Code expands ${NAME} and ${NAME:-default} and leaves an unset name as
-    /// written; Codex expands nothing, so the same spelling is the caller's own in one
-    /// harness and foreign in the other.
-    /// </summary>
+    /// <summary>Claude Code leaves an unset name as it is written. The same command can be the caller's own there and foreign in Codex.</summary>
     [Test]
     public async Task ClaudeCodeExpandsBracedVariablesAndCodexExpandsNothing()
     {
@@ -131,13 +117,12 @@ internal sealed class ClaudeCodeHarnessTests
         await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, Bench.Claude, bench.Machine))).IsEqualTo(State.Ours);
         await Assert.That(Ownership.Classify(entry, request, Ownership.Resolve(Spelled, Bench.Codex, bench.Machine))).IsEqualTo(State.Foreign);
 
-        // Named exactly, the spelling is the caller's own in Codex too, and stale there,
-        // because Codex cannot start it.
+        // When the call names this same text, it is the caller's own in Codex too, and stale, because Codex cannot start it.
         var named = Bench.Parse("status", "--name", "demo", "--", Spelled);
 
         await Assert.That(Ownership.Classify(entry, named, Ownership.Resolve(Spelled, Bench.Codex, bench.Machine))).IsEqualTo(State.OursStale);
 
-        // The folder a variable holds can be two folders, so what follows it does not take it away.
+        // A variable can hold more than one folder, so where a '..' behind it leads is not known.
         var other = new Entry(Path.Combine(bench.Root, @"${BRANCH}\..\demo-mcp.exe"), [], [], IsStdio: true);
 
         await Assert.That(Ownership.NamesCommand(other, Bench.Parse("status", "--name", "demo", "--", Path.Combine(bench.Root, "demo-mcp.exe")))).IsFalse();

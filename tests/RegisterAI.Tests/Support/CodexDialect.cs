@@ -6,31 +6,16 @@ using RegisterAI.Harnesses.Codex;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>
-/// What a Codex answers to the commands register uses for an entry's settings, as one
-/// line, so that the fake and the real harness can be held to the same line.
-/// </summary>
+/// <summary>What a Codex answers to the commands register uses for an entry's settings, as one line, so that the fake and the real one can be held to the same line.</summary>
 internal static class CodexDialect
 {
     /// <summary>
-    /// The line, as codex-cli 0.178.0-alpha.5 answered it on 2026-12-15: every write
-    /// taken, the three refusals with code -32600, an exit of 0 when its input ends, no
-    /// plugin sync started with the arguments RegisterAI starts it with, the settings
-    /// printed back after the entry's <c>env</c> line, the override refused for a name
-    /// with no entry, and the settings gone after the add.
+    /// The answers of codex-cli 0.178.0-alpha.5 on 2026-12-15. RegisterAI's arguments keep the plugin sync from starting, and
+    /// adding an entry again drops its settings.
     /// </summary>
     public const string Expected = "add 0 | app-server ok ok ok ok ok -32600/bad-word -32600/no-server -32600/no-method exit 0 | plugin-sync not-started | get 0 approve 60 700 after-env | get-absent 1 invalid-transport | plain-get-absent 1 no-server | re-add 0 | get 0 - - -";
 
-    /// <summary>
-    /// Adds an entry, writes its three settings through <c>codex app-server</c>, started
-    /// with RegisterAI's arguments, over its pipes with a bad word, a server that does not
-    /// exist and a method that does not exist beside them, looks for the plugin sync's
-    /// folder in the home, reads the settings with <c>codex mcp get</c>, and adds the entry
-    /// again.
-    /// </summary>
-    /// <param name="codex">The harness.</param>
-    /// <param name="scratch">A scratch folder of its own, which becomes its home.</param>
-    /// <returns>The line.</returns>
+    /// <summary>Among the writes are a bad word, and a server and a method that do not exist.</summary>
     public static async Task<string> SettingsHeardAsync(string codex, Scratch scratch)
     {
         var sandbox = Tool.Sandbox(scratch);
@@ -102,7 +87,7 @@ internal static class CodexDialect
             "get " + gotAgain.ExitCode + " " + Settings(gotAgain.Output));
     }
 
-    /// <summary>The three settings as RegisterAI reads them from what <c>codex mcp get</c> printed.</summary>
+    /// <summary>The three settings as RegisterAI reads them.</summary>
     private static string Settings(string said)
     {
         var settings = CodexSettings.FromGet(said, "demo");
@@ -110,11 +95,7 @@ internal static class CodexDialect
         return settings.Problem is { } problem ? "unread: " + problem : string.Join(' ', CodexSetting.All.Select(setting => setting.In(settings) ?? "-"));
     }
 
-    /// <summary>
-    /// Where the settings stand in what <c>codex mcp get</c> printed. After the
-    /// <c>env</c> line, an argument holding a line break comes before them, which is why
-    /// RegisterAI reads each key only below that line.
-    /// </summary>
+    /// <summary>Whether the settings stand below the env line. RegisterAI reads them only there, because an argument with a line break can look like a setting.</summary>
     private static string Placement(string said)
     {
         var lines = said.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
@@ -128,7 +109,6 @@ internal static class CodexDialect
         return settings.Count == 0 ? "no-settings" : env >= 0 && settings.TrueForAll(index => index > env) ? "after-env" : "before-env";
     }
 
-    /// <summary>A refusal as its code and the words that say which refusal it is.</summary>
     private static string Refusal(JsonNode error)
     {
         var message = error["message"]?.GetValue<string>() ?? string.Empty;

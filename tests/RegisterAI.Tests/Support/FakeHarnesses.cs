@@ -6,31 +6,23 @@ using RegisterAI.Harnesses;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>The fake harness's build, installed into a scratch folder under the name of every harness it plays.</summary>
-/// <param name="Programs">Each harness's program there.</param>
+/// <summary>The fake harness in a scratch folder, under the name of every harness it plays.</summary>
 internal sealed record FakeHarnesses(IReadOnlyDictionary<Harness, string> Programs)
 {
     private static string Build => AppContext.BaseDirectory;
 
-    /// <summary>The fake's executable in its build folder.</summary>
     public static string Executable { get; } = Path.Combine(Build, "FakeHarness.exe");
 
-    /// <summary>The fake as Claude Code.</summary>
     public string Claude => Programs[Bench.Claude];
 
-    /// <summary>The fake as Codex.</summary>
     public string Codex => Programs[Bench.Codex];
 
     /// <summary>
-    /// The <c>--harness-exe</c> arguments that point the tool at every fake. A run of the
-    /// published executable that names no harness needs them all: it takes the profile
+    /// Points RegisterAI at every fake. A call that names no harness needs them all: the published executable takes the profile
     /// folder from the account, so its search would find what is installed on this machine.
     /// </summary>
     public string[] Arguments => [.. Programs.SelectMany(program => new[] { "--harness-exe", program.Key.Info.Id + "=" + program.Value })];
 
-    /// <summary>Copies the fake's build into a scratch folder under every name it plays.</summary>
-    /// <param name="scratch">The test's scratch folder.</param>
-    /// <returns>The executables.</returns>
     public static FakeHarnesses Install(Scratch scratch)
     {
         var target = Directory.CreateDirectory(scratch.In("harnesses")).FullName;
@@ -50,8 +42,7 @@ internal sealed record FakeHarnesses(IReadOnlyDictionary<Harness, string> Progra
         return new FakeHarnesses(HarnessList.All.ToDictionary(harness => harness, harness => Path.Combine(target, harness.Info.Executable)));
     }
 
-    /// <summary>Puts what an npm install of DeepSeek Harness has beside its <c>node.exe</c>: the batch file it is found by, and the script that is started.</summary>
-    /// <param name="folder">The folder of <c>node.exe</c>.</param>
+    /// <summary>Adds the other files of an npm install of DeepSeek Harness: the batch file it is found by, and the script that is started.</summary>
     public static void LayOutDeepSeek(string folder)
     {
         var script = Path.Combine(folder, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");

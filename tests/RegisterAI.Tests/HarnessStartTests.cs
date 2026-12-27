@@ -16,29 +16,20 @@ using RegisterAI.Tests.Support;
 namespace RegisterAI.Tests;
 
 /// <summary>
-/// How RegisterAI starts a harness and what becomes of it: the job it is in, what reaches
-/// it and what does not, and who lives on when RegisterAI ends. The published executable
-/// does the starting, so what is measured is what a caller gets.
+/// How RegisterAI starts a harness, and what becomes of that harness when RegisterAI ends. No test here measures
+/// speed: a wait that ends in vain fails only after Tool.Budget.
 /// </summary>
-/// <remarks>
-/// No test here says that anything was fast. A wait ends with <see cref="Tool.Budget"/>,
-/// and a process that has to outlive something runs for minutes past it.
-/// </remarks>
 internal sealed class HarnessStartTests
 {
-    /// <summary>Kill on job close, and a breakaway for who asks for one, and nothing else.</summary>
+    /// <summary>Kill on job close, and a breakaway for a process that asks for one.</summary>
     private const uint JobLimits = 0x2000 | BreakawayOk;
 
     private const uint BreakawayOk = 0x800;
 
-    /// <summary>The folder a user-scope call runs in: the profile Windows names, which no variable moves.</summary>
+    /// <summary>The folder that RegisterAI runs every harness in: the profile that Windows names, whatever USERPROFILE says.</summary>
     private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    /// <summary>
-    /// Arguments that a start through a shell, a wrong quoting or a wrong encoding would
-    /// change: an empty one, blanks of every kind, quotes, backslashes before a quote and
-    /// at the end, and the characters cmd.exe and PowerShell read as their own.
-    /// </summary>
+    /// <summary>Arguments that a shell, a wrong quoting or a wrong encoding would change.</summary>
     private static readonly string[] Awkward =
     [
         "", " ", "two words", " outer blanks ", "tab\there", "line\nbreak", "\u00A0", "a\u2003b",
@@ -47,11 +38,7 @@ internal sealed class HarnessStartTests
         "D\u00EBmo", "\u65E5\u672C\u8A9E", "\uD83D\uDE00", "--", "-c", "--flag=a b", "a=b;c,d",
     ];
 
-    /// <summary>
-    /// Every harness RegisterAI starts, for a read, a write and the conversation with
-    /// app-server alike, is in RegisterAI's job from its own first look, and has a console of
-    /// its own, which has no window.
-    /// </summary>
+    /// <summary>OnConsole counts the processes on the harness's console. With 1 it has a console of its own, which has no window.</summary>
     [Test]
     public async Task EveryHarnessStartsInTheJobAndWithoutAWindow()
     {
@@ -62,7 +49,7 @@ internal sealed class HarnessStartTests
 
         sandbox[FirstLook.Variable] = look;
 
-        // The control: a harness started by the suite is in no such job.
+        // The control: a harness that the tests start themselves is in no such job.
         _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
 
         await Assert.That((await Look.ReadAsync(look)).Single().JobLimits).IsNotEqualTo(JobLimits);
@@ -81,12 +68,7 @@ internal sealed class HarnessStartTests
         }
     }
 
-    /// <summary>
-    /// RegisterAI ended from outside while a harness runs takes along that harness and what
-    /// it started: for a command that hangs, and for an app-server that does not even read
-    /// its input, so that the end of its input is not what ends it.
-    /// </summary>
-    /// <param name="call">The call during which RegisterAI is ended.</param>
+    /// <summary>The stuck app-server does not read its input, so the end of that input is not what ends it.</summary>
     [Test]
     [Arguments("list")]
     [Arguments("app-server")]
@@ -125,13 +107,9 @@ internal sealed class HarnessStartTests
     }
 
     /// <summary>
-    /// RegisterAI that runs to its own end leaves alone what a harness started, after a
-    /// command and after the conversation with app-server alike, and the run is the same
-    /// as without it. RegisterAI's output ends with RegisterAI, and so does every other
-    /// pipe its caller handed on to it: what lives on was given none of them. It may still
-    /// start a process outside the job it is left in.
+    /// What lives on holds none of the pipes that RegisterAI was given, neither its output nor another handle of
+    /// its caller. It may still start a process outside the job.
     /// </summary>
-    /// <param name="call">The call that leaves a process behind.</param>
     [Test]
     [Arguments("list")]
     [Arguments("app-server")]
@@ -166,66 +144,30 @@ internal sealed class HarnessStartTests
         await Assert.That(standIn.Running).IsTrue();
     }
 
-    /// <summary>
-    /// A process that a harness left behind with the harness's own output in its hands holds
-    /// up neither the run nor the end of RegisterAI's output. What that harness printed is
-    /// not in the document, which says why; its exit code is, and the entry is read back.
-    /// </summary>
+    /// <summary>A write whose output is held by a process it left behind counts by its exit code.</summary>
     [Test]
     public async Task AProcessThatHoldsAHarnessesOutputHoldsNothingUp()
     {
-        using var scratch = Scratch.Create("start-holding");
-        var fakes = FakeHarnesses.Install(scratch);
-        var sandbox = Tool.Sandbox(scratch);
-        var left = scratch.In("left-behind.json");
+        var (exitCode, result) = await RegisterWhileHeldAsync("add");
 
-        sandbox[StandIn.Variable] = "add|" + left + "|holding";
-
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
-        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
-        var run = await tool.EndAsync(Tool.Budget);
-
-        using var document = Tool.Document(run);
-        var result = document.RootElement.GetProperty("results")[0];
-
-        await Assert.That(run.TimedOut).IsFalse();
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(exitCode).IsEqualTo(0);
         await Assert.That(result.GetProperty("action").GetString()).IsEqualTo("added");
         await Assert.That(result.GetProperty("ran")[1].GetProperty("exitCode").GetInt32()).IsEqualTo(0);
         await Assert.That(result.GetProperty("said").GetString()!).StartsWith("(its output could not be read to its end, because a process it started still holds it)");
-        await Assert.That(standIn.Running).IsTrue();
     }
 
-    /// <summary>
-    /// A reading whose answer such a process holds is no answer: it exited 0, and what is
-    /// registered is still not known, so nothing is written and the error says why.
-    /// </summary>
+    /// <summary>The output can be incomplete, so what is registered is not known, although the command exited 0.</summary>
     [Test]
     public async Task AReadingWhoseOutputIsHeldIsNoAnswer()
     {
-        using var scratch = Scratch.Create("start-held-reading");
-        var fakes = FakeHarnesses.Install(scratch);
-        var sandbox = Tool.Sandbox(scratch);
-        var left = scratch.In("left-behind.json");
+        var (exitCode, result) = await RegisterWhileHeldAsync("list");
 
-        sandbox[StandIn.Variable] = "list|" + left + "|holding";
-
-        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
-        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
-        var run = await tool.EndAsync(Tool.Budget);
-
-        using var document = Tool.Document(run);
-        var result = document.RootElement.GetProperty("results")[0];
-
-        await Assert.That(run.ExitCode).IsEqualTo(4);
+        await Assert.That(exitCode).IsEqualTo(4);
         await Assert.That(ResultText.Ran(result)).IsEqualTo("list");
         await Assert.That(result.GetProperty("error").GetString())
             .IsEqualTo("What Codex has registered is not known: 'codex mcp list --json' exited 0, saying: (its output could not be read to its end, because a process it started still holds it). Nothing was changed.");
     }
 
-    /// <summary>
-    /// Every argument reaches the harness as it was given.
-    /// </summary>
     [Test]
     public async Task EveryArgumentReachesTheHarnessUnchanged()
     {
@@ -248,12 +190,7 @@ internal sealed class HarnessStartTests
         await Assert.That(Quoted(add.Arguments)).IsEqualTo(Quoted(["mcp", "add", "demo", "--", @"C:\Apps\Demo\demo-mcp.exe", .. Awkward]));
     }
 
-    /// <summary>
-    /// A batch file named with <c>--harness-exe</c> is a usage error, and nothing is started:
-    /// cmd.exe would change the arguments on the way. The extension counts in capitals as well, and with the dot after it
-    /// that Windows drops from a name. The error names the file and says to name the
-    /// program it runs.
-    /// </summary>
+    /// <summary>Windows drops a dot at the end of a name, so codex3.cmd with a dot behind it is a batch file too.</summary>
     [Test]
     public async Task ABatchFileNamedWithHarnessExeIsAUsageErrorAndNothingIsStarted()
     {
@@ -296,10 +233,6 @@ internal sealed class HarnessStartTests
         await Assert.That(File.Exists(look)).IsFalse();
     }
 
-    /// <summary>
-    /// The harness's environment is RegisterAI's own, with nothing changed, and every call,
-    /// the app-server's included, runs in the profile folder.
-    /// </summary>
     [Test]
     public async Task TheHarnessGetsRegisterAIsEnvironmentUnchanged()
     {
@@ -311,7 +244,7 @@ internal sealed class HarnessStartTests
         sandbox[FirstLook.Variable] = look;
         sandbox["DEMO_VALUE"] = "d\u00EBmo = \"x\" %PATH%";
 
-        // What an ordinary start hands on.
+        // The environment as an ordinary start hands it on, to compare with.
         _ = await Child.RunAsync(fakes.Codex, ["mcp", "list", "--json"], Tool.Budget, environment: sandbox);
 
         var run = await Tool.RunAsync(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
@@ -329,10 +262,6 @@ internal sealed class HarnessStartTests
         }
     }
 
-    /// <summary>
-    /// A harness's standard input is at its end from the start: a harness that reads it to
-    /// the end before it answers gets nothing and goes on.
-    /// </summary>
     [Test]
     public async Task AHarnessThatReadsItsInputFindsTheEndOfIt()
     {
@@ -350,11 +279,7 @@ internal sealed class HarnessStartTests
         await Assert.That(document.RootElement.GetProperty("results")[0].GetProperty("state").GetString()).IsEqualTo("absent");
     }
 
-    /// <summary>
-    /// What a harness prints arrives whole from both of its streams, as UTF-8, however much
-    /// it is, with the harness's own exit code. Each stream here is many times what a pipe
-    /// holds, so a stream that was read only after the other would stop the harness.
-    /// </summary>
+    /// <summary>Each stream is many times what a pipe holds, so a stream that was read only after the other would stop the harness.</summary>
     [Test]
     public async Task WhatAHarnessPrintsArrivesWholeFromBothStreams()
     {
@@ -377,12 +302,8 @@ internal sealed class HarnessStartTests
     }
 
     /// <summary>
-    /// Output that is not UTF-8 makes the command that printed it a failed one, reported
-    /// where a failure of that command is reported, and RegisterAI goes on: the entries'
-    /// read is unreadable and the run refused, a write failed, the settings' read leaves
-    /// them not known, and the conversation stops at that line, so its settings are not
-    /// set. Each message names the harness. What was printed is read to its end, more than
-    /// a pipe holds, with U+FFFD for what is not UTF-8.
+    /// Each failure is told where a failure of that command belongs. The output is longer than a pipe holds, and
+    /// U+FFFD stands for each byte that is not UTF-8.
     /// </summary>
     [Test]
     public async Task OutputThatIsNotUtf8IsAFailureOfTheCommandThatPrintedIt()
@@ -390,28 +311,13 @@ internal sealed class HarnessStartTests
         using var scratch = Scratch.Create("start-not-utf8");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var script = scratch.In("script.json");
         var many = string.Concat(Enumerable.Repeat("D\u00EBmo ", 30000));
-        var file = scratch.In("demo-mcp.exe");
+        var file = Scratch.Write(scratch.In("demo-mcp.exe"));
         string[] codex = ["--name", "demo", "--harness", "codex", .. fakes.Arguments];
         string[] server = ["--", file];
 
-        // The runs' results, after a script that answers one command in Latin-1.
-        async Task<(int ExitCode, JsonElement Result)> run(string[] arguments, params string[] command)
-        {
-            await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray([.. command.Select(part => JsonValue.Create(part))]), ["stdout"] = many, ["stderr"] = "caf\u00E9\n", ["latin1"] = true }) }.ToJsonString());
-
-            var done = await Tool.RunAsync(sandbox, arguments);
-            using var document = Tool.Document(done);
-            var results = document.RootElement.GetProperty("results");
-
-            await Assert.That(results.GetArrayLength()).IsEqualTo(1).Because(done.Output);
-
-            return (done.ExitCode, results[0].Clone());
-        }
-
-        await File.WriteAllTextAsync(file, "a server");
-        sandbox[HarnessModel.ScriptVariable] = script;
+        async Task<(int ExitCode, JsonElement Result)> run(string[] arguments, params string[] command) =>
+            await RunAsync(scratch, sandbox, arguments, new JsonObject { ["args"] = Texts(command), ["stdout"] = many, ["stderr"] = "caf\u00E9\n", ["latin1"] = true });
 
         var (listed, list) = await run(["status", .. codex], "mcp", "list");
 
@@ -429,13 +335,9 @@ internal sealed class HarnessStartTests
             await Assert.That(add.GetProperty("said").GetString() == many.Replace('\u00EB', '\uFFFD').Trim() + "\ncaf\uFFFD").IsTrue();
         }
 
-        sandbox.Remove(HarnessModel.ScriptVariable);
-
-        var (registered, _) = await run(["register", .. codex, .. server], "none");
+        var (registered, _) = await RunAsync(scratch, sandbox, ["register", .. codex, .. server]);
 
         await Assert.That(registered).IsEqualTo(0);
-
-        sandbox[HarnessModel.ScriptVariable] = script;
 
         var (read, get) = await run(["status", .. codex, .. server], "-c", "mcp_servers.demo.enabled=true", "mcp", "get");
 
@@ -443,10 +345,9 @@ internal sealed class HarnessStartTests
         await Assert.That(get.GetProperty("state").GetString()).IsEqualTo("ours");
         await Assert.That(ResultText.Settings(get)).StartsWith("unread: 'codex mcp get demo' printed output that is not UTF-8, saying: caf\uFFFD.");
 
-        sandbox.Remove(HarnessModel.ScriptVariable);
         sandbox[AppServerModel.ModeVariable] = "latin1";
 
-        var (talked, talk) = await run(["register", .. codex, "--tool-timeout", "700", .. server], "none");
+        var (talked, talk) = await RunAsync(scratch, sandbox, ["register", .. codex, "--tool-timeout", "700", .. server]);
 
         await Assert.That(talked).IsEqualTo(6);
         await Assert.That(talk.GetProperty("action").GetString()).IsEqualTo("none");
@@ -457,11 +358,8 @@ internal sealed class HarnessStartTests
     }
 
     /// <summary>
-    /// A harness's standard output is UTF-8 or it is not, whatever mark it starts with: a
-    /// UTF-8 mark at the very start is skipped, and a mark for UTF-16, at the start or in a
-    /// later read, is two bytes that are not UTF-8, so the command failed. Its standard
-    /// error decides nothing and is said as it is, a mark at its start skipped and U+FFFD for
-    /// each byte that is not UTF-8. What a reading parses is the standard output alone.
+    /// A UTF-8 mark at the start of a stream is skipped, and a UTF-16 mark is two bytes that are not UTF-8. On
+    /// standard error those do not make the command fail.
     /// </summary>
     [Test]
     public async Task AMarkMakesNoOutputAnotherEncodingAndStandardErrorDecidesNothing()
@@ -477,8 +375,7 @@ internal sealed class HarnessStartTests
 
         environment[HarnessModel.ScriptVariable] = script;
 
-        // The bytes each command writes to its two streams, in hex with a '|' where it
-        // pauses, then whether it printed UTF-8, what it printed and what it said.
+        // The bytes for the two streams are in hex, with a '|' for a pause.
         foreach (var (output, error, utf8, printed, said) in new (string, string?, bool, string, string)[]
         {
             (hex("Demo\n", Encoding.UTF8), null, true, "Demo", "Demo"),
@@ -504,12 +401,8 @@ internal sealed class HarnessStartTests
     }
 
     /// <summary>
-    /// A conversation's output ends at its first line that is not UTF-8, and not a line
-    /// before it, also when that line came in the same read as the lines before it. A line
-    /// is not UTF-8 when it holds U+FFFD for a byte that was not, a sequence its own line
-    /// feed cuts off among them; a U+FFFD the harness wrote is a character like any other.
-    /// Once the output has ended it stays ended. A UTF-8 mark at the very start is skipped,
-    /// and a mark for UTF-16 is not UTF-8.
+    /// A line that is not UTF-8 ends the output for good, also when it came in the same read as the lines before
+    /// it. A U+FFFD that the harness wrote itself is a character like any other.
     /// </summary>
     [Test]
     public async Task AConversationEndsAtItsFirstLineThatIsNotUtf8AndNotBefore()
@@ -525,8 +418,7 @@ internal sealed class HarnessStartTests
 
         environment[HarnessModel.ScriptVariable] = script;
 
-        // The bytes each harness writes in one go, then whether they were UTF-8 and the
-        // lines the talk gets before the end.
+        // The harness writes the bytes in one go. The lines are what the talk gets of them.
         foreach (var (output, utf8, lines) in new (string, bool, string[])[]
         {
             (hex("line1\nD", Encoding.UTF8) + "EB" + hex("mo\nline3\n", Encoding.UTF8), false, ["line1"]),
@@ -547,7 +439,7 @@ internal sealed class HarnessStartTests
                 Tool.Budget,
                 async (conversation, token) =>
                 {
-                    // On past the end, to see that it stays there.
+                    // Reads on past the end, to see that it stays there.
                     for (var ends = 0; ends < 3 && received.Count < 10;)
                     {
                         var line = await conversation.ReceiveAsync(token);
@@ -565,11 +457,8 @@ internal sealed class HarnessStartTests
     }
 
     /// <summary>
-    /// What a harness writes to its standard error fails none of its commands and answers
-    /// none of RegisterAI's questions, and it is said as it is. A list that warns there, in
-    /// UTF-8 or not, reads as the list it printed; a get that writes a line there that looks
-    /// like one of its settings is read from its standard output; and an app-server that
-    /// warns there in Latin-1 and then says nothing did not answer in time.
+    /// A list with a warning there is read as usual, a line there that looks like a setting is not read, and an
+    /// app-server that only warns did not answer.
     /// </summary>
     [Test]
     public async Task WhatAHarnessWritesToItsStandardErrorFailsNothingAndAnswersNothing()
@@ -577,30 +466,14 @@ internal sealed class HarnessStartTests
         using var scratch = Scratch.Create("start-stderr");
         var fakes = FakeHarnesses.Install(scratch);
         var sandbox = Tool.Sandbox(scratch);
-        var script = scratch.In("script.json");
-        var file = scratch.In("demo-mcp.exe");
+        var file = Scratch.Write(scratch.In("demo-mcp.exe"));
         var warning = "WARN codex_core::config: unknown feature key in config: caf\u00E9\n";
         string[] codex = ["--name", "demo", "--harness", "codex", .. fakes.Arguments];
 
-        // The run's one result, after a script that answers one command with this output
-        // and this error.
-        async Task<(int ExitCode, JsonElement Result)> run(string[] arguments, string[] command, string output, string error, bool latin1)
-        {
-            await File.WriteAllTextAsync(script, new JsonObject { ["rules"] = new JsonArray(new JsonObject { ["args"] = new JsonArray([.. command.Select(part => JsonValue.Create(part))]), ["stdout"] = output, ["stderr"] = error, ["latin1"] = latin1 }) }.ToJsonString());
+        async Task<(int ExitCode, JsonElement Result)> run(string[] arguments, string[] command, string output, string error, bool latin1) =>
+            await RunAsync(scratch, sandbox, arguments, new JsonObject { ["args"] = Texts(command), ["stdout"] = output, ["stderr"] = error, ["latin1"] = latin1 });
 
-            var done = await Tool.RunAsync(sandbox, arguments);
-            using var document = Tool.Document(done);
-            var results = document.RootElement.GetProperty("results");
-
-            await Assert.That(results.GetArrayLength()).IsEqualTo(1).Because(done.Output);
-
-            return (done.ExitCode, results[0].Clone());
-        }
-
-        await File.WriteAllTextAsync(file, "a server");
-        sandbox[HarnessModel.ScriptVariable] = script;
-
-        // Each arm as one line, so that a failure shows all of them.
+        // One line for each call, so that a failure shows all of them.
         var seen = new List<string>();
         var meant = new List<string>();
 
@@ -612,13 +485,9 @@ internal sealed class HarnessStartTests
             meant.Add(Quoted([$"list, {(latin1 ? "Latin-1" : "UTF-8")}", "absent", string.Empty, "exit 0"]));
         }
 
-        sandbox.Remove(HarnessModel.ScriptVariable);
-
-        var (registered, _) = await run(["register", .. codex, "--tool-timeout", "700", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
+        var (registered, _) = await RunAsync(scratch, sandbox, ["register", .. codex, "--tool-timeout", "700", "--", file]);
 
         await Assert.That(registered).IsEqualTo(0);
-
-        sandbox[HarnessModel.ScriptVariable] = script;
 
         var shown = $"demo\n  enabled: true\n  transport: stdio\n  command: {file}\n  args: -\n  cwd: -\n  env: -\n  tool_timeout_sec: 700\n  default_tools_approval_mode: approve\n  remove: codex mcp remove demo\n";
         var (read, get) = await run(["status", .. codex, "--", file], ["-c", "mcp_servers.demo.enabled=true", "mcp", "get"], shown, "WARN codex_core::config: an older value is ignored:\n  tool_timeout_sec: 5\n", latin1: false);
@@ -626,10 +495,9 @@ internal sealed class HarnessStartTests
         seen.Add(Quoted(["get", ResultText.Settings(get), $"exit {read}"]));
         meant.Add(Quoted(["get", "approve - 700", "exit 0"]));
 
-        sandbox.Remove(HarnessModel.ScriptVariable);
         sandbox[AppServerModel.ModeVariable] = "warn-stuck";
 
-        var (talked, talk) = await run(["register", .. codex, "--tool-timeout", "800", "--timeout", "10", "--", file], ["none"], string.Empty, string.Empty, latin1: false);
+        var (talked, talk) = await RunAsync(scratch, sandbox, ["register", .. codex, "--tool-timeout", "800", "--timeout", "10", "--", file]);
 
         seen.Add(Quoted(["app-server", ResultText.Advice(talk, "settings-not-set") ?? "no advice", $"exit {talked}"]));
         meant.Add(Quoted(["app-server", "RegisterAI could not confirm this setting for the entry: tool_timeout_sec should be 800 and is not known: 'codex app-server' did not answer in time and was stopped, saying: WARN codex_core::config: unknown feature key in config: caf\uFFFD. The server itself is registered.", "exit 6"]));
@@ -637,11 +505,7 @@ internal sealed class HarnessStartTests
         await Assert.That(string.Join('\n', seen)).IsEqualTo(string.Join('\n', meant));
     }
 
-    /// <summary>
-    /// A read in a conversation ends with its token while the harness runs on and says
-    /// nothing, and the conversation goes on from there: its input is ended, and the
-    /// harness exits by itself.
-    /// </summary>
+    /// <summary>The harness says nothing and runs on. The conversation goes on after the read, and the harness exits by itself when its input ends.</summary>
     [Test]
     public async Task AReadThatWaitsEndsWithItsToken()
     {
@@ -678,12 +542,7 @@ internal sealed class HarnessStartTests
         await Assert.That(outcome.ExitCode).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// A start that Windows refuses is an outcome with Windows' own reason, for a command and
-    /// for a conversation, and never an exception: a file that is not there, one this
-    /// account may not run or may not read, one somebody holds open for himself, a folder
-    /// to run in that is not there, and a command line longer than Windows takes.
-    /// </summary>
+    /// <summary>The numbers are the error codes of Windows, whose own text is the reason.</summary>
     [Test]
     public async Task AStartThatFailsSaysWhy()
     {
@@ -723,15 +582,9 @@ internal sealed class HarnessStartTests
     }
 
     /// <summary>
-    /// A batch file and a file that is not a Windows program are refused before Windows is
-    /// asked for them: cmd.exe would read a batch file's arguments a second time, and for a
-    /// file that is not a program Windows may put up its dialog for a 16-bit application and
-    /// wait for a person. A program starts with <c>MZ</c> and has <c>PE\0\0</c> where the four
-    /// bytes at 0x3C point. Refused are a shell script where npm keeps Claude Code until its
-    /// install script has run, a text file, an empty file, a DOS header that points at a
-    /// 16-bit header and one that points past the end, a batch file named by its main stream
-    /// and by a name that keeps its dot, and a batch file by name, in capitals and with the
-    /// dot Windows drops. None of these is started here, also where the refusal is missing.
+    /// Windows can open a dialog for a file that is no program, so RegisterAI first looks for MZ at the start and
+    /// for PE and two zero bytes where the four bytes at 0x3C point. The first file is the shell script that npm
+    /// keeps as claude.exe until Claude Code's install script has run.
     /// </summary>
     [Test]
     public async Task AFileThatIsNotAWindowsProgramIsRefused()
@@ -741,8 +594,7 @@ internal sealed class HarnessStartTests
         var program = Path.Combine(folder, "program.exe");
         var batch = Encoding.ASCII.GetBytes("@echo off\r\nexit /b 7\r\n");
 
-        // A name that ends with a dot can only be made, and removed, past Windows' own
-        // reading of the path.
+        // Only a path that starts with \\?\ can make and remove a name that ends in a dot.
         var kept = @"\\?\" + Path.Combine(folder, "kept.cmd") + ".";
 
         File.Copy(FakeHarnesses.Executable, program);
@@ -756,7 +608,7 @@ internal sealed class HarnessStartTests
             return path;
         }
 
-        // A DOS header whose four bytes at 0x3C point at what follows it, or past the end.
+        // A DOS header whose four bytes at 0x3C are this pointer, with this text behind it.
         static byte[] dos(uint pointer, string after)
         {
             var header = new byte[64];
@@ -800,10 +652,6 @@ internal sealed class HarnessStartTests
         }
     }
 
-    /// <summary>
-    /// A harness named with <c>--harness-exe</c> that this account may not run is reported as
-    /// that, in Windows' own words.
-    /// </summary>
     [Test]
     public async Task AHarnessThisAccountMayNotRunIsReportedAsThat()
     {
@@ -823,7 +671,7 @@ internal sealed class HarnessStartTests
             .IsEqualTo($"What Codex has registered is not known: 'codex mcp list --json' could not be started: An error occurred trying to start process '{fakes.Codex}' with working directory '{Profile}'. {Marshal.GetPInvokeErrorMessage(5).TrimEnd('.')}.");
     }
 
-    /// <summary>Takes a right on a file away from everybody, this account included.</summary>
+    /// <summary>Denies everybody a right on a file, this account included.</summary>
     private static string Deny(string file, FileSystemRights right)
     {
         var info = new FileInfo(file);
@@ -835,7 +683,46 @@ internal sealed class HarnessStartTests
         return file;
     }
 
-    /// <summary>Writes the fake harness's script with one rule.</summary>
+    /// <summary>Registers with Codex while a process that this command of it left behind holds the command's output.</summary>
+    private static async Task<(int ExitCode, JsonElement Result)> RegisterWhileHeldAsync(string call)
+    {
+        using var scratch = Scratch.Create("start-held");
+        var fakes = FakeHarnesses.Install(scratch);
+        var sandbox = Tool.Sandbox(scratch);
+        var left = scratch.In("left-behind.json");
+
+        sandbox[StandIn.Variable] = call + "|" + left + "|holding";
+
+        using var tool = Tool.Start(sandbox, ["register", "--name", "demo", "--harness", "codex", .. fakes.Arguments, "--", @"C:\Apps\Demo\demo-mcp.exe"]);
+        using var standIn = await OtherProcess.LeftBehindAsync(left, fakes.Codex);
+        var run = await tool.EndAsync(Tool.Budget);
+
+        await Assert.That(run.TimedOut).IsFalse();
+        await Assert.That(standIn.Running).IsTrue();
+
+        return (run.ExitCode, Only(run));
+    }
+
+    /// <summary>One run for one harness, with a rule for what the fake answers to one command.</summary>
+    private static async Task<(int ExitCode, JsonElement Result)> RunAsync(Scratch scratch, Dictionary<string, string?> sandbox, string[] arguments, JsonObject? rule = null)
+    {
+        sandbox[HarnessModel.ScriptVariable] = rule is null ? null : await ScriptAsync(scratch, rule);
+
+        var run = await Tool.RunAsync(sandbox, arguments);
+
+        return (run.ExitCode, Only(run));
+    }
+
+    private static JsonElement Only(ChildResult run)
+    {
+        using var document = Tool.Document(run);
+
+        return document.RootElement.GetProperty("results").EnumerateArray().Single().Clone();
+    }
+
+    private static JsonArray Texts(string[] texts) => [.. texts.Select(text => JsonValue.Create(text))];
+
+    /// <summary>Writes a script for the fake harness that has one rule.</summary>
     private static async Task<string> ScriptAsync(Scratch scratch, JsonObject rule)
     {
         var script = scratch.In("script.json");
@@ -844,10 +731,10 @@ internal sealed class HarnessStartTests
         return script;
     }
 
-    /// <summary>A list as one line of JSON, so a failure shows every character.</summary>
+    /// <summary>One line of JSON, so that a failure shows every character.</summary>
     private static string Quoted(IEnumerable<string> values) => JsonSerializer.Serialize(values);
 
-    /// <summary>The names of the variables two environments do not agree on.</summary>
+    /// <summary>The names of the variables that differ.</summary>
     private static string Differences(IReadOnlyDictionary<string, string> one, IReadOnlyDictionary<string, string> other) =>
         string.Join(' ', one.Keys.Union(other.Keys, StringComparer.OrdinalIgnoreCase)
             .Where(name => one.GetValueOrDefault(name) != other.GetValueOrDefault(name))

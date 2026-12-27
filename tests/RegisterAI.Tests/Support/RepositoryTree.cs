@@ -3,17 +3,11 @@
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>The repository this suite was built from, read as files.</summary>
 internal static class RepositoryTree
 {
-    /// <summary>The folder holding <c>RegisterAI.slnx</c>.</summary>
     public static string Root { get; } = FindRoot();
 
-    /// <summary>
-    /// Every file a commit made now would hold: tracked files, and untracked files
-    /// that no ignore rule covers. Relative, with forward slashes.
-    /// </summary>
-    /// <returns>The files that exist on disk.</returns>
+    /// <summary>What a commit made now would hold: the tracked files, and the others that are not ignored. The paths have forward slashes.</summary>
     public static async Task<IReadOnlyList<string>> FilesAsync()
     {
         var listed = await Child.RunAsync(
@@ -33,14 +27,10 @@ internal static class RepositoryTree
             .Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>A repository-relative path made absolute.</summary>
-    /// <param name="relative">The path, with forward slashes.</param>
-    /// <returns>The absolute path.</returns>
     public static string FullPath(string relative) =>
         Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
-    /// <summary>A file's text, with the byte order mark where it has one.</summary>
-    /// <param name="relative">The path, with forward slashes.</param>
+    /// <summary>The text of a file, with its byte order mark when it has one.</summary>
     public static async Task<string> ReadTextAsync(string relative) => Child.Utf8.GetString(await File.ReadAllBytesAsync(FullPath(relative)));
 
     private static string FindRoot()

@@ -11,14 +11,10 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// No run fails in silence: whatever keeps <c>status</c>, <c>register</c> or
-/// <c>unregister</c> from doing all that was asked gives an exit code that is not 0 and an
-/// error in the document, and a document that cannot be written gives both on its own.
-/// </summary>
+/// <summary>Whatever keeps a run from doing all that was asked gives an exit code other than 0 and an error in the document.</summary>
 internal sealed class FailureTests
 {
-    /// <summary>What a harness command can come to beside doing its work.</summary>
+    /// <summary>How a harness command can end without doing its work.</summary>
     private static readonly (string How, RunOutcome Outcome)[] Faults =
     [
         ("exits 1", new RunOutcome(1, "it went wrong", false, null) { Printed = string.Empty }),
@@ -28,7 +24,7 @@ internal sealed class FailureTests
         ("exits 0 and does nothing", new RunOutcome(0, string.Empty, false, null) { Printed = string.Empty }),
     ];
 
-    /// <summary>What can be wrong with a file RegisterAI has to read.</summary>
+    /// <summary>What can be wrong with a file that RegisterAI reads.</summary>
     private static readonly (string How, Action<Bench, string> Plant)[] Unreadable =
     [
         ("is not JSON", (_, file) => File.WriteAllText(file, "{ // mine\n}")),
@@ -43,11 +39,7 @@ internal sealed class FailureTests
         ("is held open", (bench, file) => bench.Held.Add(new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))),
     ];
 
-    /// <summary>
-    /// The whole rule, one row for each failure the fake harnesses and the planted faults can
-    /// produce, and rows that must succeed as the control. A command is the verb, the harness
-    /// and the options beyond the name, the owned root and the server.
-    /// </summary>
+    /// <summary>The runs that must give an error, and those that must not. The name, the owned root and the server are left out of a command, and added when it runs.</summary>
     private static IEnumerable<Row> Rows()
     {
         string[] codex = ["register", "codex"];
@@ -55,8 +47,7 @@ internal sealed class FailureTests
         string[] withoutCodex = ["unregister", "codex"];
         string[] withoutClaude = ["unregister", "claude-code"];
 
-        // Every way the app-server misbehaves: a new entry then lacks its approval, and the
-        // caller's own entry is not written again.
+        // When the app-server misbehaves, a new entry can lack its approval, and the caller's own entry can stay as it was.
         foreach (var mode in AppServerModel.Modes)
         {
             string[] options = ["--env", "DEMO=value", "--timeout", mode is "silent" or "stuck" or "warn-stuck" ? "1" : "30"];
@@ -174,7 +165,7 @@ internal sealed class FailureTests
         yield return new("a harness that cannot be started at all", 1, claude, bench => bench.Runner.Throws = true);
         yield return new("a defect in RegisterAI", 1, claude, bench => bench.Runner.Answer = _ => throw new NotSupportedException("planted"));
 
-        // The control: all of it was done, or a person or their organisation chose otherwise.
+        // Here all of it was done, or a person or their organisation chose otherwise. The two rows with exit code 6 are the exception.
         foreach (var harness in new[] { "claude-code", "codex", "deepseek-harness", "all" })
         {
             yield return new($"{harness}, a new entry", 0, ["register", harness], HasDeepSeek);
@@ -206,10 +197,7 @@ internal sealed class FailureTests
         yield return new("a name that gets no approval, unset", 0, [.. claude, "--name", "demo__x", "--tool-approval", "unset"]);
     }
 
-    /// <summary>
-    /// The rows of the harness whose file RegisterAI writes: each call that fails, before the
-    /// write and after it, each state of the file, and each entry RegisterAI does not change.
-    /// </summary>
+    /// <summary>The rows of DeepSeek Harness, whose file RegisterAI writes itself.</summary>
     private static IEnumerable<Row> DeepSeekRows()
     {
         const string Call = "--profile";
@@ -259,7 +247,7 @@ internal sealed class FailureTests
             yield return new($"cordis.patch.yml {how}, unregister", 1, [.. unregister, "--timeout", "1"], OwnDeepSeek + plant);
         }
 
-        // A comment is all of it that is not UTF-8, which the harness reads past.
+        // Only a comment in it is not UTF-8, and the harness reads past that.
         yield return new("cordis.patch.yml has a letter that is not UTF-8", 1, register, HasDeepSeek + (bench => File.WriteAllBytes(bench.DeepSeekFile, [.. "# caf"u8, 0xE9, .. "\n[]\n"u8])));
 
         foreach (var (how, command, exitCode) in new[] { ("another's", @"D:\Other\demo-mcp.exe", 3), ("the caller's", null, 1) })
@@ -285,10 +273,6 @@ internal sealed class FailureTests
         yield return new("dsh, the time is spent before the entry is read back", 1, register, HasDeepSeek + Spend(Call, 30));
     }
 
-    /// <summary>
-    /// Each row ends with its exit code, and an error is in the document, for the whole run
-    /// or for a harness, where the row says so: with every exit code but 0.
-    /// </summary>
     [Test]
     public async Task NoFailureIsSilent()
     {
@@ -304,10 +288,6 @@ internal sealed class FailureTests
         }
     }
 
-    /// <summary>
-    /// A defect ends in a document with exit code 1 that names it, with the exception on
-    /// standard error, and says where a person finds what the harnesses hold now.
-    /// </summary>
     [Test]
     public async Task ADefectIsSaidInTheDocumentAndOnStandardError()
     {
@@ -323,13 +303,7 @@ internal sealed class FailureTests
         await Assert.That(error).StartsWith("System.NotSupportedException: planted\n");
     }
 
-    /// <summary>
-    /// The published executable with a standard output nobody reads ends with an exit code
-    /// that is not 0 and says why on standard error, also when it did all that was asked.
-    /// </summary>
-    /// <param name="command">The command line, before the fake harnesses.</param>
-    /// <param name="exitCode">How it ends.</param>
-    /// <param name="own">The exit code the document would have held.</param>
+    /// <summary>Nobody reads standard output. <paramref name="own"/> is the exit code the run would have had otherwise.</summary>
     [Test]
     [Arguments("--version", 1, 0)]
     [Arguments("describe", 1, 0)]
@@ -358,12 +332,7 @@ internal sealed class FailureTests
         }
     }
 
-    /// <summary>
-    /// A standard output that is not there, or that cannot be written, is a failure as well,
-    /// in Windows' words; without a standard error too, the exit code alone says it.
-    /// </summary>
-    /// <param name="there">Whether there is a handle, which is then one that only reads.</param>
-    /// <param name="why">What Windows says of it.</param>
+    /// <summary>Windows gives error 5 for a handle that only reads, and 6 where there is none. The first run cannot write to standard error either, so only its exit code tells.</summary>
     [Test]
     [Arguments(true, 5)]
     [Arguments(false, 6)]
@@ -429,26 +398,11 @@ internal sealed class FailureTests
 
     private static Action<Bench> Mode(string mode) => bench => bench.Variables[AppServerModel.ModeVariable] = mode;
 
-    /// <summary>Has the calls of one verb end this way, all of them or those from one to another.</summary>
+    /// <summary>Makes the calls of one verb end this way: all of them, or those from one number to another.</summary>
     private static Action<Bench> Answers(string verb, RunOutcome outcome, int from = 1, int to = int.MaxValue) => bench => bench.Runner.Answer = _ =>
         bench.Runner.Verbs[^1] == verb && bench.Runner.Verbs.Count(each => each == verb) is var nth && nth >= from && nth <= to ? outcome : null;
 
-    /// <summary>Stops the clock, and lets this many of the run's 30 seconds pass in the first call of one verb.</summary>
-    private static Action<Bench> Spend(string verb, double seconds) => bench =>
-    {
-        var clock = new StoppedClock();
-
-        bench.Clock = clock;
-        bench.Runner.Answer = _ =>
-        {
-            if (bench.Runner.Verbs[^1] == verb && bench.Runner.Verbs.Count(each => each == verb) is 1)
-            {
-                clock.Pass(seconds);
-            }
-
-            return null;
-        };
-    };
+    private static Action<Bench> Spend(string verb, double seconds) => bench => bench.Spend(verb, seconds);
 
     private static async Task<string> RunAsync(Row row)
     {
@@ -467,7 +421,7 @@ internal sealed class FailureTests
             document["results"]!.AsArray().Append(document).Any(item => (string?)item!["error"] is { Length: > 0 }));
     }
 
-    /// <summary>One command line through the whole of the product but its process.</summary>
+    /// <summary>One command line through all of RegisterAI but its process.</summary>
     private static async Task<(int ExitCode, string Output, string Error)> RunAsync(Bench bench, string[] arguments)
     {
         var (output, error) = (bench.Scratch.In("output"), bench.Scratch.In("error"));
@@ -483,20 +437,14 @@ internal sealed class FailureTests
         return (exitCode, await File.ReadAllTextAsync(output), await File.ReadAllTextAsync(error));
     }
 
-    /// <summary>One way a run can go.</summary>
-    /// <param name="Name">What goes wrong, or what must succeed.</param>
-    /// <param name="ExitCode">The exit code that says so.</param>
-    /// <param name="Command">The verb, the harness and further options, or a whole command line of one word.</param>
-    /// <param name="Plant">What makes it go that way.</param>
+    /// <summary>One way a run can go. The command is a verb, a harness and further options, or a whole command line of one word.</summary>
     private sealed record Row(string Name, int ExitCode, string[] Command, Action<Bench>? Plant = null)
     {
-        /// <summary>Whether an error is in the document: with every exit code but 0, and for a harness that a call for all did not find.</summary>
+        /// <summary>Whether there is an error in the document. A call for every harness has one for a missing harness, and still ends with exit code 0.</summary>
         public bool Said { get; init; } = ExitCode is not 0;
 
-        /// <summary>How the row has to end.</summary>
         public string Meant => Reads(ExitCode, Said);
 
-        /// <summary>How a run ended, in words.</summary>
         public static string Reads(int exitCode, bool said) => $"exit code {exitCode} with {(said ? "an" : "no")} error";
     }
 }

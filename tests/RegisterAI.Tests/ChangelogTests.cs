@@ -6,7 +6,7 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>CHANGELOG.md has the shape <c>build\New-ReleaseNotes.ps1</c> makes a release page of.</summary>
+/// <summary>CHANGELOG.md has the shape that build\New-ReleaseNotes.ps1 makes a release page of.</summary>
 internal sealed partial class ChangelogTests
 {
     private const string Legend = """
@@ -62,7 +62,6 @@ internal sealed partial class ChangelogTests
         await Assert.That(string.Join('\n', Wrong(Right))).IsEmpty();
     }
 
-    /// <summary>One mistake in a changelog that is right otherwise is found.</summary>
     [Test]
     [Arguments("✨ **A thing", "🎉 **A thing")]
     [Arguments("- ✨ **A thing", "- **A thing")]
@@ -135,7 +134,6 @@ internal sealed partial class ChangelogTests
         ["-NoProfile", "-File", Path.Combine(RepositoryTree.Root, "build", "New-ReleaseNotes.ps1"), "-Version", version, "-Changelog", scratch.In("CHANGELOG.md"), "-Destination", scratch.In("page.md")],
         TimeSpan.FromMinutes(1));
 
-    /// <summary>What is not in the shape, a sentence for each.</summary>
     private static List<string> Wrong(string changelog)
     {
         var sections = SectionStart().Split(changelog);
@@ -186,7 +184,7 @@ internal sealed partial class ChangelogTests
     [GeneratedRegex("^### (.*)$", RegexOptions.Multiline)]
     private static partial Regex Group();
 
-    /// <summary>A full stop within the headline has no blank after it, as in a version or a file name.</summary>
+    /// <summary>A full stop inside the headline has no blank after it, as in a version or a file name.</summary>
     [GeneratedRegex(@"^- (\S+) \*\*((?:[^*.!?]|[.!?](?! ))+\.)\*\*")]
     private static partial Regex Entry();
 }

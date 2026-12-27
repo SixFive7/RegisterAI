@@ -3,17 +3,12 @@
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>The NativeAOT executable <c>build\Publish.ps1</c> writes, which is what ships.</summary>
+/// <summary>The NativeAOT executable that build\Publish.ps1 writes, which is the one that is released.</summary>
 internal static class Published
 {
-    /// <summary>Where the executable is published.</summary>
     public static string Executable { get; } = Path.Combine(RepositoryTree.Root, "artifacts", "publish", "RegisterAI.exe");
 
-    /// <summary>
-    /// The executable, refused when it is missing or older than a source file,
-    /// because a test of a stale binary says nothing about the code in the tree.
-    /// </summary>
-    /// <returns>Its path.</returns>
+    /// <summary>Refuses an executable that is missing or older than a source file, because a test of it says nothing about the code.</summary>
     public static string Require()
     {
         if (!File.Exists(Executable))
@@ -25,7 +20,7 @@ internal static class Published
         var built = File.GetLastWriteTimeUtc(Executable);
         var source = Path.Combine(RepositoryTree.Root, "src", "RegisterAI");
         var newer = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
-            .Where(file => !IsBuildOutput(source, file))
+            .Where(file => Path.GetRelativePath(source, file).Split('\\')[0] is not ("bin" or "obj"))
             .Where(file => File.GetLastWriteTimeUtc(file) > built)
             .ToList();
 
@@ -33,12 +28,5 @@ internal static class Published
             ? Executable
             : throw new InvalidOperationException(
                 $"'{Executable}' is older than {newer.Count} source file(s), the first being '{newer[0]}'. Run: pwsh build/Publish.ps1");
-    }
-
-    private static bool IsBuildOutput(string source, string file)
-    {
-        var first = Path.GetRelativePath(source, file).Split(Path.DirectorySeparatorChar)[0];
-
-        return first is "bin" or "obj";
     }
 }

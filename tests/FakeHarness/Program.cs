@@ -8,8 +8,7 @@ using RegisterAI.FakeHarness;
 var executable = Environment.ProcessPath ?? "fake.exe";
 var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
-// The stand-in for the git the app-server's plugin sync starts: it holds whatever it
-// inherited until the hold is over, and does nothing else.
+// The stand-in for the git that the plugin sync of app-server starts. It only keeps the handles it inherited.
 if (args is [AppServerModel.StandInArgument])
 {
     await Task.Delay(AppServerModel.PluginSyncHold);
@@ -98,15 +97,14 @@ if (outcome.SleepMilliseconds > 0)
 
 return outcome.ExitCode;
 
-// Its file appears whole, so whoever waits for it never reads half a line.
+// The file appears whole, so that nobody who waits for it reads half a line.
 async Task lookAsync(string into)
 {
     await File.WriteAllTextAsync(into + ".partial", FirstLook.Take(args));
     File.Move(into + ".partial", into);
 }
 
-// A stream's text, or the bytes a rule gives in hex in its place, sent in the parts its
-// '|' marks with a pause between them.
+// The text, or the bytes that a rule gives in hex instead, with a pause at each '|'.
 static async Task writeAsync(Stream stream, string? bytes, byte[] text)
 {
     if (bytes is null)
@@ -128,7 +126,7 @@ static async Task writeAsync(Stream stream, string? bytes, byte[] text)
     }
 }
 
-// codex app-server: a line in, its answers out, until the input ends or it ends itself.
+// codex app-server answers each line, until its input ends or it ends itself.
 async Task<int> converseAsync()
 {
     var server = AppServerModel.Start(args, Environment.GetEnvironmentVariable, out var refused);
@@ -157,8 +155,7 @@ async Task<int> converseAsync()
         await Task.Delay(StandIn.Hold);
     }
 
-    // A byte order mark in front of the first line is left in it, where it makes the
-    // line unreadable JSON, as it would for the real one.
+    // A byte order mark stays in the first line, which is then no JSON, as it is for the real one.
 #pragma warning disable RS0030 // The model of codex app-server is a conversation over stdin; the fake harness is the one program here that reads it.
     using var input = new StreamReader(Console.OpenStandardInput(), utf8, detectEncodingFromByteOrderMarks: false);
 #pragma warning restore RS0030
@@ -189,8 +186,7 @@ async Task<int> converseAsync()
     return server.ExitCode;
 }
 
-// Starts a stand-in the way the real sync starts git: with its output piped back, and
-// with every handle this process may hand on, which is what keeps them open after it.
+// As the real sync starts git: with its output piped back and with every handle that can be inherited, which git then keeps open.
 void startStandIn(params string[] arguments)
 {
 #pragma warning disable RS0030 // It is to hand on its handles, which HarnessProcess and Child do not.

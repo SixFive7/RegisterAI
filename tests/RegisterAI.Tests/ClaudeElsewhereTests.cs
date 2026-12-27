@@ -9,23 +9,16 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// Claude Code's permission rules outside the user's settings.json, an organisation's and a
-/// project's: which of them wins over the approval, and how status and register say so.
-/// </summary>
+/// <summary>Claude Code's permission rules outside the user's settings.json: an organisation's, and those of a project.</summary>
 internal sealed class ClaudeElsewhereTests
 {
-    /// <summary>Where an organisation's policy for Claude Code is in either hive.</summary>
+    /// <summary>An organisation's policy for Claude Code, in either hive of the registry.</summary>
     public const string PolicyValue = @"\SOFTWARE\Policies\ClaudeCode\Settings";
 
     private const string Overridden = "approval-overridden";
     private const string Approved = "{\"permissions\":{\"allow\":[\"mcp__demo__*\"]}}";
 
-    /// <summary>
-    /// A project's rule wins in that project alone: the approval is written and reads
-    /// <c>approve</c>, and the advice names the rule and its file, for status and register.
-    /// Both of a project's files count, and of two rules the deny is named.
-    /// </summary>
+    /// <summary>A project's rule wins in that project alone, so the approval is written all the same.</summary>
     [Test]
     public async Task AProjectsRuleIsNamedAndLeavesTheApprovalAsItIs()
     {
@@ -54,12 +47,7 @@ internal sealed class ClaudeElsewhereTests
         }
     }
 
-    /// <summary>
-    /// The user's own settings.json is not a project's file, also when the profile folder is
-    /// one of the projects; a folder on a network path is not looked at; one folder listed in
-    /// two spellings counts once; and nothing is read once the time is up, which is said of each
-    /// project that has settings of its own.
-    /// </summary>
+    /// <summary>The profile can be one of the projects, and its settings.json is still the user's. Once the time is up, each project with a <c>.claude</c> folder is named as not read.</summary>
     [Test]
     public async Task OnlyAProjectsOwnFilesOnALocalDriveAreRead()
     {
@@ -79,9 +67,6 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(late.Advice(new ClaudeApproval(ApprovalWords.Approve, null))!).StartsWith($"'{bench.Profile}', '{folder}' were not read, ");
     }
 
-    /// <summary>An organisation's file that is empty sets nothing: it hides no rule of a place that comes after it, and nothing is said of it.</summary>
-    /// <param name="policy">The user's registry policy, or null.</param>
-    /// <param name="word">The word.</param>
     [Test]
     [Arguments(null, "approve")]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "deny")]
@@ -103,7 +88,7 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(status.Advice.Any(item => item.Text.Contains(file, StringComparison.Ordinal))).IsFalse();
     }
 
-    /// <summary>A byte order mark, which some editors put before the text, hides no rule: neither in Claude Code's user file, which lists the projects, nor in an organisation's.</summary>
+    /// <summary>Some editors put a byte order mark before the text.</summary>
     [Test]
     public async Task AByteOrderMarkHidesNoRule()
     {
@@ -119,15 +104,7 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(read.Word(new ClaudeApproval(ApprovalWords.None, null))).IsEqualTo("ask");
     }
 
-    /// <summary>
-    /// An organisation's rule holds in every project, so it is the word: a deny wins over an
-    /// ask and an ask over the user's approval, whichever file each is in, and its approval
-    /// counts where the user's file says nothing. The advice names the rule and the place.
-    /// </summary>
-    /// <param name="managed">What the organisation's file holds.</param>
-    /// <param name="user">What the user's settings.json holds.</param>
-    /// <param name="word">The word.</param>
-    /// <param name="advice">How the advice begins, with <c>@</c> for the file, or null for none.</param>
+    /// <summary>A deny wins over an ask and an ask over an approval, whichever file each is in. In the advice, <c>@</c> stands for the file.</summary>
     [Test]
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__*\"]}}", Approved, "ask", "An organisation's ask rule mcp__* in '@' wins over the user's settings, so Claude Code asks before each of the server's tools.")]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", Approved, "deny", "An organisation's deny rule mcp__demo in '@' wins over the user's settings, so Claude Code does not offer the server's tools.")]
@@ -162,11 +139,7 @@ internal sealed class ClaudeElsewhereTests
         }
     }
 
-    /// <summary>
-    /// A settings file that is there and cannot be read is named by status and register, an
-    /// organisation's and a project's alike, because a rule in it could win. A project's
-    /// that is not JSON is not, because Claude Code leaves its rules out as well.
-    /// </summary>
+    /// <summary>A rule in such a file could win. A project's file that is not JSON is not named, because Claude Code leaves its rules out as well.</summary>
     [Test]
     public async Task ASettingsFileThatCannotBeReadIsNamed()
     {
@@ -193,10 +166,7 @@ internal sealed class ClaudeElsewhereTests
         }
     }
 
-    /// <summary>
-    /// A project's file is somebody else's as often as not: one of more than a megabyte is
-    /// not read, nor one that would come from elsewhere first, and both are named.
-    /// </summary>
+    /// <summary>Anybody can have written a project's file, so one of more than a megabyte is not read, nor one that Windows has to fetch first.</summary>
     [Test]
     public async Task AProjectsFileThatIsTooLargeOrKeptElsewhereIsNamedAndNotRead()
     {
@@ -210,11 +180,7 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That((await StatusAsync(bench)).Advice.Single(item => item.Code is Overridden).Text).StartsWith($"'{large}', '{away}' were not read, ");
     }
 
-    /// <summary>Nothing is said of what cannot win: a project's rule where only an organisation's count, a project's ask where Claude Code asks already, and a file in a place that does not count.</summary>
-    /// <param name="machine">The machine's registry policy.</param>
-    /// <param name="file">managed-settings.json, or null.</param>
-    /// <param name="list">The list of the project's rule.</param>
-    /// <param name="user">What the user's settings.json holds.</param>
+    /// <summary>A project's rule cannot win where only an organisation's count, nor its ask where Claude Code asks already. An organisation's file does not count beside a policy in the registry.</summary>
     [Test]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", null, "deny", Approved)]
     [Arguments("{\"model\":\"any\"}", null, "ask", "{}")]
@@ -231,7 +197,7 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That((await StatusAsync(bench)).Advice.Any(item => item.Code is Overridden)).IsFalse();
     }
 
-    /// <summary>Claude Code's user file is read as deep as its settings.json: for the entry, for the projects, and for another entry the rule covers.</summary>
+    /// <summary>.NET reads 64 levels deep unless it is asked for more, and this file has 100.</summary>
     [Test]
     public async Task ADeeplyNestedUserFileIsRead()
     {
@@ -248,7 +214,6 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(ClaudeElsewhere.HoldsAnywhere(bench.ClaudeUserFile, "demo")).IsTrue();
     }
 
-    /// <summary>A folder of an organisation's parts that cannot be listed is named, because a rule in one of them could win.</summary>
     [Test]
     public async Task AFolderOfPartsThatCannotBeListedIsNamed()
     {
@@ -273,17 +238,7 @@ internal sealed class ClaudeElsewhereTests
         }
     }
 
-    /// <summary>
-    /// Which of an organisation's places counts: the machine's registry policy before the
-    /// file, the first that holds a policy alone unless it says merge, the file with its
-    /// folder of parts, of which the last that has a key gives its value, and the user's
-    /// registry policy only where no other is present, one that cannot be read included.
-    /// </summary>
-    /// <param name="machine">The machine's registry policy, or null.</param>
-    /// <param name="file">managed-settings.json, or null.</param>
-    /// <param name="part">A part in managed-settings.d, or null.</param>
-    /// <param name="user">The user's registry policy, or null.</param>
-    /// <param name="word">The word, over an approval in the user's settings.</param>
+    /// <summary>The machine's registry key goes before the files, and those before the user's registry key. The user's own settings approve the server in every row.</summary>
     [Test]
     [Arguments("{\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "ask")]
     [Arguments("{\"managedSourcesBehavior\":\"merge\",\"permissions\":{\"ask\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", null, null, "deny")]
@@ -328,11 +283,7 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That((await StatusAsync(bench)).Before.Held.ToolApproval).IsEqualTo(word);
     }
 
-    /// <summary>
-    /// The write follows the user's own file alone: an organisation's ask rule does not keep
-    /// register from writing the approval, and an entry that is not the caller's gets no
-    /// advice about rules.
-    /// </summary>
+    /// <summary>An organisation's ask rule does not keep register from writing the approval.</summary>
     [Test]
     public async Task TheWriteFollowsTheUsersFileAlone()
     {
@@ -354,10 +305,6 @@ internal sealed class ClaudeElsewhereTests
         await Assert.That(foreign.Advice.Any(item => item.Code is Overridden)).IsFalse();
     }
 
-    /// <summary>Where an organisation's rule decides, register says that alone, and not what the user's own rule would have done.</summary>
-    /// <param name="managed">What the organisation's file holds.</param>
-    /// <param name="user">What the user's settings.json holds.</param>
-    /// <param name="word">The word.</param>
     [Test]
     [Arguments("{\"allowManagedPermissionRulesOnly\":true,\"permissions\":{\"allow\":[\"mcp__demo\"]}}", "{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "approve")]
     [Arguments("{\"permissions\":{\"deny\":[\"mcp__demo\"]}}", "{\"permissions\":{\"ask\":[\"mcp__*\"]}}", "deny")]
@@ -379,10 +326,8 @@ internal sealed class ClaudeElsewhereTests
 
     private static string Rules(string list, string rule) => $"{{\"permissions\":{{\"{list}\":[\"{rule}\"]}}}}";
 
-    /// <summary>A settings file of a project folder in scratch.</summary>
     private static string Project(Bench bench, string name, string file, string text) => Write(Path.Combine(bench.Scratch.In("projects"), name, ".claude", file), text);
 
-    /// <summary>A file in the folder of an organisation's settings.</summary>
     private static string Managed(Bench bench, string file, string text) => Write(Path.Combine(bench.Machine.ProgramFiles, "ClaudeCode", file), text);
 
     private static string Write(string file, string text)
@@ -393,7 +338,7 @@ internal sealed class ClaudeElsewhereTests
         return file;
     }
 
-    /// <summary>Claude Code's user file with the caller's entry and these project folders of the scratch.</summary>
+    /// <summary>Claude Code's user file with the caller's entry, and with these folders as its projects.</summary>
     private static void List(Bench bench, params string[] names) =>
         WriteProjects(bench, [.. names.Select(name => Key(Path.Combine(bench.Scratch.In("projects"), name)))]);
 
@@ -405,6 +350,6 @@ internal sealed class ClaudeElsewhereTests
         File.WriteAllText(bench.ClaudeUserFile, root.ToJsonString());
     }
 
-    /// <summary>A folder as Claude Code writes it as a key.</summary>
+    /// <summary>Claude Code names a project by its folder, with forward slashes.</summary>
     private static string Key(string folder) => folder.Replace('\\', '/');
 }

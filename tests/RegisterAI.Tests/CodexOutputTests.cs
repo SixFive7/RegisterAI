@@ -6,21 +6,13 @@ using RegisterAI.Tests.Support;
 
 namespace RegisterAI.Tests;
 
-/// <summary>
-/// What Codex printed when a call failed, as it reaches the result: an error that quotes
-/// the config.toml it stopped in shows the values of the entry's variables.
-/// </summary>
+/// <summary>What Codex prints when a call fails can quote config.toml, and with it the values of variables.</summary>
 internal sealed class CodexOutputTests
 {
     /// <summary>
-    /// An app-server that stops at its first write with a panic that quotes its whole
-    /// config.toml is quoted in the result without the values of the entry's variables,
-    /// whether it stopped writing a setting of a new entry or writing the caller's own
-    /// entry in place; also when the value is so long that the quote is cut in the middle
-    /// of it.
+    /// The app-server stops at its first write, which is a setting of a new entry or the entry in place, and quotes
+    /// config.toml. With 400 letters more, the value is longer than the 300 characters that RegisterAI repeats.
     /// </summary>
-    /// <param name="replace">Whether the entry is there and rewritten in place; otherwise it is added with a setting.</param>
-    /// <param name="longer">How many letters the value has beyond its first nine.</param>
     [Test]
     [Arguments(false, 0)]
     [Arguments(false, 400)]
@@ -39,18 +31,15 @@ internal sealed class CodexOutputTests
 
         string[] options = replace ? ["--replace"] : ["--tool-timeout", "700"];
         var result = (await bench.RunAsync([.. register, .. options, "--", bench.Server])).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
-        await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(ResultText.All(result)).Contains("TOML parse error at line");
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7");
     }
 
     /// <summary>
-    /// A setting the app-server refuses with a message that repeats the entry's variable is
-    /// reported without its value, also when the value has more than one line, when the
-    /// message is cut inside it, and when the message ends at the line feed it ends with.
+    /// The message has 180 characters before the value, and RegisterAI cuts a message at 200. The other values have
+    /// two lines, or end in a line feed.
     /// </summary>
-    /// <param name="value">The value.</param>
     [Test]
     [Arguments("Wq7\nZx9")]
     [Arguments("Wq7-0123456789-0123456789-0123456789")]
@@ -61,19 +50,11 @@ internal sealed class CodexOutputTests
         bench.Variables[AppServerModel.ModeVariable] = "refuse-repeat";
 
         var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--tool-timeout", "700", "--", bench.Server])).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(result.Error!).Contains("Codex refused the write: Invalid configuration: ");
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true || text?.Contains("Zx9", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7").And.DoesNotContain("Zx9");
     }
 
-    /// <summary>
-    /// A <c>codex mcp get</c> or <c>codex mcp list</c> that fails with an error that quotes a
-    /// line of config.toml is quoted without the value of the entry's variable: in the
-    /// entry's settings and in the advice about the settings that could not be read back,
-    /// or in the error of a run that could not read what Codex has registered.
-    /// </summary>
-    /// <param name="verb">The command that fails.</param>
     [Test]
     [Arguments("get")]
     [Arguments("list")]
@@ -86,20 +67,12 @@ internal sealed class CodexOutputTests
             : null;
 
         var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=Wq7\"Zx\\Yk", "--tool-timeout", "700", "--", bench.Server])).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, result.Before.Held.Settings?.Error, result.After.Held.Settings?.Error, .. result.Advice.Select(item => item.Text)];
 
-        await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(ResultText.All(result)).Contains("TOML parse error at line");
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7");
     }
 
-    /// <summary>
-    /// A read whose output a process Codex left behind holds gives that as the reason, and
-    /// not that Codex printed something else: of the entry's settings, and of the entry once
-    /// it is written.
-    /// </summary>
-    /// <param name="verb">The command that is held.</param>
-    /// <param name="from">From which call on.</param>
-    /// <param name="exitCode">How the run ends.</param>
+    /// <summary>The read of the settings is held each time, and the list only from its second time on, after the entry was written.</summary>
     [Test]
     [Arguments("get", 1, 6)]
     [Arguments("list", 2, 1)]
@@ -120,9 +93,7 @@ internal sealed class CodexOutputTests
         await Assert.That(run.Results[0].Error!).DoesNotContain("did not take");
     }
 
-    /// <summary>A value is found in what a command printed also where that lost the line feed the value ends with, or ends the value's lines another way.</summary>
-    /// <param name="value">The value.</param>
-    /// <param name="printed">What the command printed.</param>
+    /// <summary>A command can lose the line feed at the end of a value, or end the lines of a value in another way.</summary>
     [Test]
     [Arguments("Wq7-Zx9\n", "cannot set Wq7-Zx9")]
     [Arguments("Wq7-Zx9\nWq7-Zx8", "cannot set Wq7-Zx9\r\nWq7-Zx8")]
@@ -134,18 +105,12 @@ internal sealed class CodexOutputTests
             : null;
 
         var result = (await bench.RunAsync(["register", "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, "--env", "DEMO_TOKEN=" + value, "--replace", "--", bench.Server])).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
 
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true)).IsEmpty();
-        await Assert.That(texts.Any(text => text?.Contains("<redacted>", StringComparison.Ordinal) is true)).IsTrue();
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7");
+        await Assert.That(ResultText.All(result)).Contains("<redacted>");
     }
 
-    /// <summary>
-    /// A rewrite that gives a variable a new value does not repeat the old one, which this
-    /// run was not given, when the app-server stops with an error that quotes its line or
-    /// refuses the write with one.
-    /// </summary>
-    /// <param name="mode">What the app-server does.</param>
+    /// <summary>RegisterAI is not given the old value, so it leaves out the whole line that Codex quotes.</summary>
     [Test]
     [Arguments("crash-quote-config")]
     [Arguments("refuse-quote-config")]
@@ -158,19 +123,12 @@ internal sealed class CodexOutputTests
         bench.Variables[AppServerModel.ModeVariable] = mode;
 
         var result = (await bench.RunAsync(register("new-value-Zx9"))).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text), .. result.Ran.SelectMany(ran => ran.Argv)];
 
-        await Assert.That(texts.Any(text => text?.Contains("TOML parse error at line", StringComparison.Ordinal) is true)).IsTrue();
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true || text?.Contains("Zx9", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(ResultText.All(result)).Contains("TOML parse error at line");
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7").And.DoesNotContain("Zx9");
     }
 
-    /// <summary>
-    /// When Codex cannot read config.toml at all, RegisterAI knows no value in it, so the
-    /// lines the error quotes are left out for every verb, whoever's server they are of.
-    /// Where the error was and what was wrong stay.
-    /// </summary>
-    /// <param name="verb">The verb.</param>
-    /// <param name="end">How the message ends its lines.</param>
+    /// <summary>RegisterAI knows no value in a file that Codex cannot read, so it leaves out every line that the error quotes.</summary>
     [Test]
     [Arguments("status", "\n")]
     [Arguments("unregister", "\n")]
@@ -187,20 +145,14 @@ internal sealed class CodexOutputTests
 
         string[] command = verb is "register" ? ["--", bench.Server] : [];
         var result = (await bench.RunAsync([verb, "--name", "demo", "--harness", "codex", "--owned-root", bench.Root, .. command])).Results[0];
-        string?[] texts = [result.Said, result.Error, result.Manual, .. result.Advice.Select(item => item.Text)];
 
         await Assert.That(result.Error!).Contains("TOML parse error at line 11, column 9");
         await Assert.That(result.Error!).Contains("11 | <redacted>");
         await Assert.That(result.Error!).Contains("invalid basic string");
-        await Assert.That(texts.Where(text => text?.Contains("Wq7", StringComparison.Ordinal) is true || text?.Contains("Zx9", StringComparison.Ordinal) is true)).IsEmpty();
+        await Assert.That(ResultText.All(result)).DoesNotContain("Wq7").And.DoesNotContain("Zx9");
     }
 
-    /// <summary>
-    /// A list that fails after Codex printed it holds the variables of every server with their
-    /// values, of which RegisterAI was given none, so nothing of it is repeated. What Codex
-    /// wrote beside it is.
-    /// </summary>
-    /// <param name="how">How it fails.</param>
+    /// <summary>The list holds the variables of every server, and RegisterAI was given none of their values.</summary>
     [Test]
     [Arguments("exit")]
     [Arguments("time")]
@@ -221,13 +173,10 @@ internal sealed class CodexOutputTests
     }
 
     /// <summary>
-    /// The other shape of Codex's error, for a value of a wrong kind, names the value in the
-    /// sentence. It is left out there as well, and its kind and its key stay. A message
-    /// without a value in it is not touched.
+    /// The error for a value of a wrong kind names the value in the sentence itself. The first three are as
+    /// codex-cli 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed them on 2026-12-25, the third as a line of JSON
+    /// from its app-server.
     /// </summary>
-    /// <param name="message">What Codex printed.</param>
-    /// <param name="shown">What RegisterAI repeats of it.</param>
-    /// <remarks>The first three as codex-cli 0.179.0-alpha.5.1 and 0.180.0-alpha.5.1 printed them, measured 2026-12-25; the third is its app-server's warning, a line of JSON.</remarks>
     [Test]
     [Arguments("invalid type: string \"TOKEN=Wq7\", expected a map\n    in `mcp_servers.other.env`", "invalid type: string <redacted>, expected a map in `mcp_servers.other.env`")]
     [Arguments("invalid type: integer `987654321`, expected a string\n    in `mcp_servers.other.env.TOKEN`", "invalid type: integer <redacted>, expected a string in `mcp_servers.other.env.TOKEN`")]

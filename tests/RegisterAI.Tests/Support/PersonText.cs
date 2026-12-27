@@ -6,17 +6,11 @@ using System.Text.RegularExpressions;
 
 namespace RegisterAI.Tests.Support;
 
-/// <summary>
-/// Holds what a result says to a person to words a person knows. A program shows a result's error
-/// and its advice as they are, and whoever reads them there passed no option and sees no document.
-/// </summary>
+/// <summary>Holds errors and advice to words a person knows. A program can show them to somebody who passed no option and sees no document.</summary>
 internal static partial class PersonText
 {
     private static readonly string[] Options = [.. CommandLine.Options.Select(option => option.Name)];
 
-    /// <summary>Checks the texts of a run.</summary>
-    /// <param name="run">The run.</param>
-    /// <returns>The run.</returns>
     public static async Task<EngineResult> CheckedAsync(Task<EngineResult> run)
     {
         var done = await run;
@@ -29,9 +23,6 @@ internal static partial class PersonText
         return done;
     }
 
-    /// <summary>Checks the texts of a document's results.</summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The document.</returns>
     public static JsonDocument Checked(JsonDocument document)
     {
         if (document.RootElement.TryGetProperty("results", out var results))
